@@ -1,0 +1,2 @@
+- add annotation for `clojure.core/regex?`
+  - also add internal excludes for existing vars called `regex?`

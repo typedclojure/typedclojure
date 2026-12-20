@@ -12,6 +12,7 @@
             [clojure.core.typed.current-impl :as impl]
             [clojure.core.typed.util-vars :as vs]
             [typed.cljc.checker.type-rep :as r]
+            [typed.cljc.runtime.env :as cenv]
             [typed.cljc.checker.var-env :as var-env])
   (:import (clojure.lang Var)))
 

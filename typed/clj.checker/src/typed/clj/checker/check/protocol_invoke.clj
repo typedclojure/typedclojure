@@ -7,7 +7,8 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure typed.clj.checker.check.protocol-invoke
-  (:require [typed.cljc.checker.check :as check]
+  (:require [clojure.core.typed.current-impl :as impl]
+            [typed.cljc.checker.check :as check]
             [typed.cljc.checker.check-below :as below]
             [typed.cljc.checker.check.funapp :as funapp]
             [typed.cljc.checker.type-rep :as r]
