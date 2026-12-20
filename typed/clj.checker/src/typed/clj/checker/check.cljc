@@ -44,6 +44,7 @@
             [typed.clj.checker.check.reify :as reify]
             [typed.clj.checker.check.special.cast :as special-cast-jvm]
             [typed.clj.checker.check.special.seq-huh :as special-seq?]
+            [typed.clj.checker.check.special.to-array :as to-array]
             [typed.clj.checker.check.the-var :as the-var]
             [typed.clj.checker.mm-env :as mm]
             [typed.clj.checker.parse-unparse :as prs]
@@ -477,46 +478,12 @@
   [expr expected opts]
   (special-not/check-special-not expr expected opts))
 
-;to-array
 (defmethod -invoke-special 'clojure.core/to-array
-  [{:keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(or (nil? %)
-              (and (-> % u/expr-type r/TCResult?)
-                   (vector? (:args %))))]}
-  (when (= 1 (count args)) 
-    (let [[ctarget :as cargs] (mapv #(check-expr % nil opts) args)
-          targett (-> ctarget u/expr-type r/ret-t)]
-      ;(prn "to-array" targett)
-      (cond
-        ;; handle seq-to-map-for-destructuring expansion introduced in Clojure 1.11
-        (sub/subtype? targett r/-any-kw-args-seq opts)
-        (let [res (reduce (fn [t union-t]
-                            (if-some [intersection-ts
-                                      (seq (keep #(do (assert ((some-fn r/KwArgsSeq? r/CountRange?)
-                                                               %)
-                                                              (print-str "TODO" (class %)))
-                                                      (when (r/KwArgsSeq? %)
-                                                        (c/KwArgsSeq->KwArgsArray %)))
-                                                 (c/flatten-intersections [union-t])))]
-                              (c/Un [t (c/In intersection-ts opts)]
-                                    opts)
-                              t))
-                          (r/Bottom)
-                          (c/flatten-unions [targett]))
-              _ (assert (not (sub/subtype? res (r/Bottom) opts))
-                        targett)]
-          (assoc expr
-                 :args cargs
-                 u/expr-type (below/maybe-check-below
-                               (r/ret res)
-                               expected
-                               opts)))))))
+  [expr expected opts]
+  (to-array/check-to-array expr expected opts))
 
-;get
 (defmethod -invoke-special 'clojure.core/get
-  [{fexpr :fn :keys [args] :as expr} expected opts]
-  {:post [(or (nil? %)
-              (-> % u/expr-type r/TCResult?))]}
+  [expr expected opts]
   (get/invoke-get expr expected opts))
 
 (defmethod -host-call-special '[:static-call clojure.lang.RT/get]

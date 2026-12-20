@@ -26,10 +26,9 @@
                              (complement u/expr-type))
                  args)
          ((some-fn nil? r/TCResult?) expected)]
-   :post [((some-fn nil?
-                    (comp r/TCResult? u/expr-type))
-           %)]}
-  (when (#{2 3} (count args))
+   :post [(or (nil? %)
+              (-> % u/expr-type r/TCResult?))]}
+  (when (<= 2 (count args) 3)
     (when (keyword? (-> args second :form))
       (let [expr (cond-> (-> expr
                              (update :args #(mapv (fn [e] (check-expr e nil opts)) %)))
