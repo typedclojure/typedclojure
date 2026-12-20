@@ -37,6 +37,7 @@
             [typed.clj.checker.check.field :as field]
             [typed.clj.checker.check.host-interop :as host-interop]
             [typed.clj.checker.check.import :as import]
+            [typed.clj.checker.check.keyword-invoke :as keyword-invoke]
             [typed.clj.checker.check.maybe-class :as maybe-class]
             [typed.clj.checker.check.method :as method]
             [typed.clj.checker.check.new :as new]
