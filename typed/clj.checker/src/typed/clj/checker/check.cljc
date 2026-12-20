@@ -43,6 +43,7 @@
             [typed.clj.checker.check.protocol-invoke :as protocol-invoke]
             [typed.clj.checker.check.reify :as reify]
             [typed.clj.checker.check.special.cast :as special-cast-jvm]
+            [typed.clj.checker.check.special.push-thread-bindings :as push-thread-bindings]
             [typed.clj.checker.check.special.seq-huh :as special-seq?]
             [typed.clj.checker.check.special.to-array :as to-array]
             [typed.clj.checker.check.the-var :as the-var]
@@ -606,56 +607,9 @@
   [expr expected opts]
   (protocol-invoke/check-protocol-invoke expr expected opts))
 
-;binding
-;FIXME use `check-normal-def`
-;FIXME record checked-var-def info
 (defmethod -invoke-special 'clojure.core/push-thread-bindings
-  [{[bindings-expr :as args] :args :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [((every-pred vector? #(= 1 (count %))) (:args %))
-          (-> % u/expr-type r/TCResult?)]}
-  (when-not (= 1 (count args))
-    (err/int-error (str "push-thread-bindings expected one argument, given " (count args)) opts))
-  (let [bindings-expr (-> bindings-expr (ana2/analyze-outer-root opts) (ana2/run-pre-passes opts))
-        bindings-expr (cond-> bindings-expr 
-                        (= :invoke (-> bindings-expr :op))
-                        (update :fn ana2/run-passes opts))
-        ; only support (push-thread-bindings (hash-map ~@[var bnd ...]))
-        ; like `binding`s expansion
-        _ (when-not (and (= :invoke (-> bindings-expr :op))
-                         (= #'hash-map (-> bindings-expr :fn :var))
-                         (even? (count (-> bindings-expr :args))))
-            (err/nyi-error (str "Can only check push-thread-bindings with a well-formed call to hash-map as first argument"
-                                " (like bindings expansion)")
-                           opts))
-        new-bindings-exprs (partition 2 (-> bindings-expr :args))
-        cargs
-        [(assoc bindings-expr
-                :args
-                (into []
-                      (mapcat (fn [[var-expr bnd-expr]]
-                                (let [{:keys [op var] :as var-expr} (-> var-expr (ana2/analyze-outer-root opts) (ana2/run-pre-passes opts))]
-                                  (when-not (= :the-var op)
-                                    (err/int-error (str "push-thread-bindings must have var literals for keys") opts))
-                                  (let [expected (var-env/type-of (coerce/var->symbol var) opts)
-                                        cvar-expr (check-expr var-expr nil opts)
-                                        cexpr (check-expr bnd-expr (r/ret expected) opts)
-                                        actual (-> cexpr u/expr-type r/ret-t)]
-                                    (when-not (sub/subtype? actual expected opts)
-                                      (err/tc-delayed-error (str "Expected binding for "
-                                                                 (coerce/var->symbol var)
-                                                                 " to be: " (prs/unparse-type expected opts)
-                                                                 ", Actual: " (prs/unparse-type actual opts))
-                                                            opts))
-                                    [cvar-expr cexpr]))))
-                      new-bindings-exprs))]]
-    (-> expr
-        ; push-thread-bindings is unannotated
-        #_(update :fn check-expr nil opts)
-        (assoc :args cargs
-               u/expr-type (below/maybe-check-below
-                             (r/ret r/-nil)
-                             expected
-                             opts)))))
+  [expr expected opts]
+  (push-thread-bindings/check-special-push-thread-bindings expr expected opts))
 
 (defn typing-rule-opts [expr]
   {:post [(map? %)]}
