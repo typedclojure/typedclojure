@@ -44,6 +44,7 @@
             [typed.clj.checker.check.protocol-invoke :as protocol-invoke]
             [typed.clj.checker.check.reify :as reify]
             [typed.clj.checker.check.special.cast :as special-cast-jvm]
+            [typed.clj.checker.check.special.equals :as =]
             [typed.clj.checker.check.special.push-thread-bindings :as push-thread-bindings]
             [typed.clj.checker.check.special.seq-huh :as special-seq?]
             [typed.clj.checker.check.special.to-array :as to-array]
@@ -600,16 +601,9 @@
     ; (quote {...})
     (second opts)))
 
-;=
 (defmethod -invoke-special 'clojure.core/=
-  [{:keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(vector? (:args %))
-          (-> % u/expr-type r/TCResult?)]}
-  (let [cargs (mapv #(check-expr % nil opts) args)]
-    (-> expr
-        (update :fn check-expr nil opts)
-        (assoc :args cargs
-               u/expr-type (equiv/tc-equiv := (map u/expr-type cargs) expected opts)))))
+  [expr expected opts]
+  (=/check-special-= expr expected opts))
 
 ;not=
 (defmethod -invoke-special 'clojure.core/not=
