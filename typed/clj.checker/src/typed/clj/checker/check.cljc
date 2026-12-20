@@ -21,8 +21,6 @@
             [clojure.core.typed.util-vars :as vs]
             #?(:cljr [clojure.clr.io :as io]
                :default [clojure.java.io :as io])
-            [clojure.pprint :as pprint]
-            [clojure.set :as cljset]
             [clojure.string :as str]
             [clojure.tools.reader :as reader]
             [clojure.tools.reader.reader-types :as readers]
@@ -33,9 +31,11 @@
             [typed.clj.checker.analyze-clj :as ana-clj]
             [typed.clj.checker.array-ops :as arr-ops]
             [typed.clj.checker.assoc-utils :as assoc-u]
+            [typed.clj.checker.check.case :as case]
             [typed.clj.checker.check.deftype :as deftype]
             [typed.clj.checker.check.field :as field]
             [typed.clj.checker.check.host-interop :as host-interop]
+            [typed.clj.checker.check.import :as import]
             [typed.clj.checker.check.method :as method]
             [typed.clj.checker.check.reify :as reify]
             [typed.clj.checker.check.type-hints :as type-hints]
@@ -49,10 +49,9 @@
             [typed.cljc.analyzer :as ana2]
             [typed.cljc.analyzer.env :as env]
             [typed.cljc.checker.check :as check]
-            [typed.cljc.checker.check-impl :refer [-check]]
             [typed.cljc.checker.check-below :as below]
+            [typed.cljc.checker.check-impl :refer [-check]]
             [typed.cljc.checker.check.apply :as apply]
-            [typed.cljc.checker.check.case :as case]
             [typed.cljc.checker.check.cli :as cli]
             [typed.cljc.checker.check.def :as def]
             [typed.cljc.checker.check.funapp :as funapp]
@@ -75,25 +74,16 @@
             [typed.cljc.checker.cs-gen :as cgen]
             [typed.cljc.checker.cs-rep :as crep]
             [typed.cljc.checker.datatype-env :as dt-env]
-            [typed.cljc.checker.proposition-ops :as fo]
-            [typed.cljc.checker.proposition-rep :as fl]
-            [typed.cljc.checker.fold-rep :as fold]
-            [typed.cljc.checker.frees :as frees]
             [typed.cljc.checker.inst :as inst]
             [typed.cljc.checker.lex-env :as lex]
             [typed.cljc.checker.ns-deps-utils :as ns-depsu]
             [typed.cljc.checker.ns-options :as ns-opts]
             [typed.cljc.checker.object-rep :as obj]
-            [typed.cljc.checker.open-result :as open-result]
-            [typed.cljc.checker.path-rep :as pe]
+            [typed.cljc.checker.proposition-ops :as fo]
+            [typed.cljc.checker.proposition-rep :as fl]
             [typed.cljc.checker.protocol-env :as ptl-env]
-            [typed.cljc.checker.subst :as subst]
-            [typed.cljc.checker.subst-obj :as subst-obj]
-            [typed.cljc.checker.tvar-bnds :as tvar-bnds]
-            [typed.cljc.checker.tvar-env :as tvar-env]
             [typed.cljc.checker.type-ctors :as c]
             [typed.cljc.checker.type-rep :as r]
-            [typed.cljc.checker.update :as update]
             [typed.cljc.checker.utils :as u]
             [typed.cljc.checker.var-env :as var-env]
             [typed.cljc.runtime.env :as cenv]
@@ -202,7 +192,7 @@
                  _ (assert type-errors)
                  ;_ (prn "groups" (binding [*print-level* 4
                  ;                          *print-length* 3]
-                 ;                  (clojure.pprint/pprint (update-vals groups count #_#(mapv :form %)))))
+                 ;                  ((requiring-resolve 'clojure.pprint/pprint) (update-vals groups count #_#(mapv :form %)))))
                  bndings (get-thread-bindings)
                  chker1 (fn [{:keys [form sform pos]}]
                           (fn []
@@ -997,7 +987,7 @@
     ;(prn (:fl t))
     (let [opts (prs/with-unparse-ns opts (cu/expr-ns expr opts))] 
       (if (fl/PropositionSet? (:fl t))
-        (do (pprint/pprint (prs/unparse-proposition-set (:fl t) opts))
+        (do ((requiring-resolve 'clojure.pprint/pprint) (prs/unparse-proposition-set (:fl t) opts))
             (flush))
         (prn (:fl t)))
       (prn (prs/unparse-object (:o t) opts)))
@@ -1738,73 +1728,15 @@
 
 (defmethod -check ::jana2/import
   [expr expected opts]
-  (assoc expr
-         u/expr-type (below/maybe-check-below
-                       (r/ret r/-nil)
-                       expected
-                       opts)))
+  (import/check-import expr expected opts))
 
 (defmethod -check ::jana2/case-test
-  [{:keys [test] :as expr} expected {::check/keys [check-expr] :as opts}]
-  (let [ctest (check-expr test expected opts)]
-    (assoc expr
-           :test ctest
-           u/expr-type (u/expr-type ctest))))
+  [expr expected opts]
+  (case/check-case-test expr expected opts))
 
 (defmethod -check ::jana2/case
-  [{target :test :keys [tests thens default] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [((every-pred vector?
-                       (con/every-c? (every-pred
-                                       (comp #{:case-test} :op)
-                                       :test)))
-           (:tests %))
-          ((every-pred vector?
-                       (con/every-c? (every-pred
-                                       (comp #{:case-then} :op)
-                                       :then)))
-           (:thens %))
-          (-> % u/expr-type r/TCResult?)]}
-  ; tests have no duplicates
-  (let [opts (-> opts
-                 (assoc ::vs/current-env (:env expr))
-                 (assoc ::vs/current-expr expr))
-        ctarget (check-expr target nil opts)
-        target-ret (u/expr-type ctarget)
-        _ (assert (r/TCResult? target-ret))
-        ctests (mapv #(check-expr % nil opts) tests)
-        tests-rets (map u/expr-type ctests)
-        ; Can we derive extra information from 'failed'
-        ; tests? Delegate to check-case-thens for future enhancements.
-        cthens (case/check-case-thens target-ret tests-rets thens expected opts)
-        cdefault (let [flag+ (volatile! true)
-                       neg-tst-fl (let [val-ts (map (comp #(c/fully-resolve-type % opts) r/ret-t) tests-rets)]
-                                    (if (every? r/Value? val-ts)
-                                      (fo/-not-proposition-at (c/Un val-ts opts)
-                                                         (r/ret-o target-ret))
-                                      fl/-top))
-                       env-default (update/env+ (lex/lexical-env opts) [neg-tst-fl] flag+ opts)
-                       _ (when-not @flag+
-                           ;; FIXME should we ignore this branch?
-                           (u/tc-warning "Local became bottom when checking case default" opts))]
-                   ;(prn "neg-tst-fl" neg-tst-fl)
-                   ;(prn "env-default" env-default)
-                   (check-expr default expected (var-env/with-lexical-env opts env-default)))
-        ;; FIXME this is a duplicated expected test, already done able
-        case-result (let [type (c/Un (map (comp :t u/expr-type) (cons cdefault cthens)) opts)
-                          ; TODO
-                          filter (fo/-FS fl/-top fl/-top)
-                          ; TODO
-                          object obj/-empty]
-                      (below/maybe-check-below
-                        (r/ret type filter object)
-                        expected
-                        opts))]
-    (assoc expr
-           :test ctarget
-           :tests ctests
-           :thens cthens
-           :default cdefault
-           u/expr-type case-result)))
+  [expr expected opts]
+  (case/check-case expr expected opts))
 
 ;; public ops
 
@@ -1822,7 +1754,7 @@
          ((some-fn nil? r/TCResult?) expected)]
    :post [(r/TCResult? (u/expr-type %))]}
   ;(prn "check-expr" op)
-  ;(clojure.pprint/pprint (emit-form/emit-form expr))
+  ;((requiring-resolve 'clojure.pprint/pprint) (emit-form/emit-form expr))
   ;; to keep :post condition
   (loop [expr expr]
     (assert (not (u/expr-type expr))
