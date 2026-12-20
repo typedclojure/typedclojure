@@ -62,7 +62,6 @@
             [typed.cljc.checker.check.cli :as cli]
             [typed.cljc.checker.check.get :as get]
             [typed.cljc.checker.check.invoke :as invoke]
-            [typed.cljc.checker.check.invoke-kw :as invoke-kw]
             [typed.cljc.checker.check.isa :as isa]
             [typed.cljc.checker.check.meta-ann :as meta-ann]
             [typed.cljc.checker.check.monitor :as monitor]
@@ -371,13 +370,6 @@
                         u/expr-type (cu/error-ret expected))}
         opts))))
 
-(defn set-erase-atoms [expr cred]
-  {:pre [(u/expr-type cred)]}
-  (let [_ (some-> expr ::with-meta/erase-atom (reset! true))
-        _ (some-> expr ::replace-invoke-atom (reset! cred))]
-    nil))
-
-
 (defmulti -invoke-special (fn [{{:keys [form env] :as fexpr} :fn :as expr} expected opts]
                             {:pre [(= :invoke (:op expr))
                                    (= :unanalyzed (:op fexpr))]
@@ -583,25 +575,9 @@
       (assoc :op :prim-invoke
              ::op ::jana2/prim-invoke)))
 
-;;TODO when cu/should-rewrite?, add type hints for ILookupThunk
 (defmethod -check ::ana2/keyword-invoke
-  [{kw :keyword :keys [target] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:pre [(and (= :const (:op kw))
-              (keyword? (:val kw)))]
-   :post [(r/TCResult? (u/expr-type %))]}
-  (impl/assert-clojure opts)
-  (let [ckw (check-expr kw nil opts)
-        ctarget (check-expr target nil opts)]
-    (assoc expr
-           :keyword ckw
-           :target ctarget
-           u/expr-type (invoke-kw/invoke-keyword
-                         expr
-                         (u/expr-type ckw)
-                         (u/expr-type ctarget)
-                         nil
-                         expected
-                         opts))))
+  [expr expected opts]
+  (keyword-invoke/check-keyword-invoke expr expected opts))
 
 (defmethod -check ::ana2/protocol-invoke
   [expr expected opts]
