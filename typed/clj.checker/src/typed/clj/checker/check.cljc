@@ -37,6 +37,7 @@
             [typed.clj.checker.check.host-interop :as host-interop]
             [typed.clj.checker.check.import :as import]
             [typed.clj.checker.check.method :as method]
+            [typed.clj.checker.check.protocol-invoke :as protocol-invoke]
             [typed.clj.checker.check.reify :as reify]
             [typed.clj.checker.check.type-hints :as type-hints]
             [typed.clj.checker.ctor-override-env :as ctor-override]
@@ -743,24 +744,9 @@
                          expected
                          opts))))
 
-;; TODO refactor into own file
-(defn protocol-invoke [{:keys [protocol-fn target args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  (let [cprotocol-fn (check-expr protocol-fn nil opts)
-        ctarget (check-expr target nil opts)
-        cargs (mapv #(check-expr % nil opts) args)
-        ftype (u/expr-type cprotocol-fn)
-        argtys (map u/expr-type (cons ctarget cargs))
-        actual (funapp/check-funapp cprotocol-fn (cons ctarget cargs) ftype argtys expected {} opts)]
-    (assoc expr
-           :target ctarget
-           :protocol-fn cprotocol-fn
-           :args cargs
-           u/expr-type actual)))
-
-(defmethod -check ::ana2/protocol-invoke ; protocol methods
+(defmethod -check ::ana2/protocol-invoke
   [expr expected opts]
-  (impl/assert-clojure opts)
-  (protocol-invoke expr expected opts))
+  (protocol-invoke/check-protocol-invoke expr expected opts))
 
 ;binding
 ;FIXME use `check-normal-def`
