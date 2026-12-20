@@ -39,6 +39,7 @@
             [typed.clj.checker.check.method :as method]
             [typed.clj.checker.check.protocol-invoke :as protocol-invoke]
             [typed.clj.checker.check.reify :as reify]
+            [typed.clj.checker.check.special.cast :as special-cast-jvm]
             [typed.clj.checker.check.type-hints :as type-hints]
             [typed.clj.checker.ctor-override-env :as ctor-override]
             [typed.clj.checker.mm-env :as mm]
@@ -420,31 +421,9 @@
 
 (defmulti -host-call-special #'host-call-qname)
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;; Keyword lookups
-
-
-; only handle special case that the first argument is literal class
 (defmethod -invoke-special 'clojure.core/cast
-  [{:keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(or (nil? %)
-              (and (r/TCResult? (u/expr-type %))
-                   (vector? (:args %))))]}
-  (when (= 2 (count args))
-    (let [cargs (mapv #(check-expr % nil opts) args)
-          ct (-> (first cargs) u/expr-type r/ret-t (c/fully-resolve-type opts))]
-      (when (and (r/Value? ct) (class? (:val ct)))
-        (let [v-t (-> (check-expr (second args) nil opts) u/expr-type r/ret-t)
-              t (c/In [v-t (c/Un [r/-nil (c/RClass-of-with-unknown-params (:val ct) opts)]
-                                 opts)]
-                      opts)]
-          (-> expr
-              (update :fn check-expr nil opts)
-              (assoc :args cargs
-                     u/expr-type (below/maybe-check-below
-                                   (r/ret t)
-                                   expected
-                                   opts))))))))
+  [expr expected opts]
+  (special-cast-jvm/check-special-cast expr expected opts))
 
 ; ignore some keyword argument related intersections
 (defmethod -invoke-special 'clojure.core/seq?
