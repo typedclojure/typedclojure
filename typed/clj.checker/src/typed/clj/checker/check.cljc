@@ -68,6 +68,7 @@
             [typed.cljc.checker.check.print-env :as print-env]
             [typed.cljc.checker.check.special.cast :as cast]
             [typed.cljc.checker.check.special.loop :as special-loop]
+            [typed.cljc.checker.check.special.not :as special-not]
             [typed.cljc.checker.check.unanalyzed :as unanalyzed]
             [typed.cljc.checker.check.utils :as cu]
             [typed.cljc.checker.check.with-meta :as with-meta]
@@ -607,24 +608,9 @@
                              expected
                              opts)))))
 
-;not
 (defmethod -invoke-special 'clojure.core/not
-  [{:keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(or (nil? %)
-              (and (-> % u/expr-type r/TCResult?)
-                   (vector? (:args %))))]}
-  (when (= 1 (count args)) 
-    (let [[ctarget :as cargs] (mapv #(check-expr % nil opts) args)
-          {fs+ :then fs- :else} (-> ctarget u/expr-type r/ret-f)]
-      (assoc expr
-             :args cargs
-             u/expr-type (below/maybe-check-below
-                           (r/ret (prs/parse-type 'boolean opts) 
-                                  ;flip filters
-                                  (fo/-FS fs- fs+)
-                                  obj/-empty)
-                           expected
-                           opts)))))
+  [expr expected opts]
+  (special-not/check-special-not expr expected opts))
 
 ;to-array
 (defmethod -invoke-special 'clojure.core/to-array
