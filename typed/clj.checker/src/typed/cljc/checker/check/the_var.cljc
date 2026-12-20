@@ -12,7 +12,6 @@
             #?(:clj [io.github.frenchy64.fully-satisfies.requiring-resolve :refer [requiring-resolve]])))
 
 (defn check-the-var [expr expected opts]
-  ((impl/impl-case opts
-      :clojure (requiring-resolve 'typed.clj.checker.check/check-the-var)
-      :cljs (requiring-resolve 'typed.cljs.checker.check/check-the-var))
-     expr expected opts))
+  (impl/assert-clojure opts)
+  ((requiring-resolve 'typed.clj.checker.check.the-var/check-the-var)
+   expr expected opts))

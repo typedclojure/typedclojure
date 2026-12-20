@@ -375,33 +375,6 @@
         _ (some-> expr ::replace-invoke-atom (reset! cred))]
     nil))
 
-(defn check-the-var
-  [{:keys [^Var var env] :as expr} expected opts]
-  {:pre [(var? var)]}
-  (impl/assert-clojure opts)
-  (let [checker (cenv/checker opts)
-        id (coerce/var->symbol var)
-        macro? (.isMacro var)
-        _ (when-not (or macro?
-                        (var-env/used-var? checker id))
-            (var-env/add-used-var checker id))
-        t (var-env/lookup-Var-nofail id opts)
-        t (cond
-            t t
-            macro? r/-any
-            ;; :infer-vars are enabled for this namespace, this
-            ;; var object is the dynamic type
-            (should-infer-vars? expr opts) (r/-unchecked id)
-            :else (err/tc-delayed-error (str "Unannotated var reference: " id)
-                                        {:form (ast-u/emit-form-fn expr opts)
-                                         :return (r/TCError-maker)}
-                                        opts))]
-    (assoc expr
-           u/expr-type (below/maybe-check-below
-                         (r/ret (c/-name `t/Var t)
-                                (fo/-true-proposition))
-                         expected
-                         (assoc opts ::vs/current-expr expr)))))
 
 (defmulti -invoke-special (fn [{{:keys [form env] :as fexpr} :fn :as expr} expected opts]
                             {:pre [(= :invoke (:op expr))
