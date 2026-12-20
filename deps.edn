@@ -190,7 +190,7 @@
    :exec-fn typed.clojure.main/exec}},
  :deps
  {selmer/selmer {:mvn/version "1.12.62"},
-  org.clojure/clojure {:mvn/version "1.13.0-alpha11"},
+  org.clojure/clojure {:mvn/version "1.13.0-alpha12"},
   org.typedclojure/typed.clj.checker
   {:deps/manifest :deps, :local/root "typed/clj.checker"},
   org.typedclojure/typed.clj.analyzer
