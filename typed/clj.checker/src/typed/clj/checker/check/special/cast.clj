@@ -7,7 +7,8 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure typed.clj.checker.check.special.cast
-  (:require [typed.cljc.checker.check-below :as below]
+  (:require [typed.cljc.checker.check :as check]
+            [typed.cljc.checker.check-below :as below]
             [typed.cljc.checker.type-ctors :as c]
             [typed.cljc.checker.type-rep :as r]
             [typed.cljc.checker.utils :as u]))
