@@ -32,6 +32,7 @@
             [typed.clj.checker.array-ops :as arr-ops]
             [typed.clj.checker.assoc-utils :as assoc-u]
             [typed.clj.checker.check.case :as case]
+            [typed.clj.checker.check.def :as def]
             [typed.clj.checker.check.deftype :as deftype]
             [typed.clj.checker.check.field :as field]
             [typed.clj.checker.check.host-interop :as host-interop]
@@ -57,7 +58,6 @@
             [typed.cljc.checker.check-impl :refer [-check]]
             [typed.cljc.checker.check.apply :as apply]
             [typed.cljc.checker.check.cli :as cli]
-            [typed.cljc.checker.check.def :as def]
             [typed.cljc.checker.check.funapp :as funapp]
             [typed.cljc.checker.check.get :as get]
             [typed.cljc.checker.check.invoke :as invoke]
@@ -1540,24 +1540,10 @@
                                                    (give-up rexpr))))
             :else (give-up expr))))))
 
-(defn check-def
-  [{:keys [var env] :as expr} expected opts]
-  (impl/assert-clojure opts)
-  (let [checker (cenv/checker opts)
-        prs-ns (cu/expr-ns expr opts)
-        mvar (meta var)
-        qsym (coerce/var->symbol var)
-        opts (-> opts
-                 (assoc ::vs/current-env env)
-                 (assoc ::prs/parse-type-in-ns prs-ns))]
-    ; annotation side effect
-    ;; TODO convert to type provider
-    (when-let [[_ tsyn] (find mvar :ann)]
-      (let [ann-type (prs/parse-type tsyn opts)]
-        (var-env/add-var-type checker qsym ann-type opts)))
-    (when (:no-check mvar)
-      (var-env/add-nocheck-var checker qsym))
-    (def/check-def expr expected opts)))
+
+(defmethod -check ::ana2/def
+  [expr expected opts]
+  (def/check-def expr expected opts))
 
 (defmethod -check ::jana2/deftype
   [expr expected opts]
