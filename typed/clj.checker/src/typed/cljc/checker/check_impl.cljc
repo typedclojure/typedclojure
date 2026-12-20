@@ -23,7 +23,6 @@
             [typed.cljc.checker.check.local :as local]
             [typed.cljc.checker.check.loop :as loop]
             [typed.cljc.checker.check.map :as map]
-            [typed.cljc.checker.check.new :as new]
             [typed.cljc.checker.check.quote :as quote]
             [typed.cljc.checker.check.recur :as recur]
             [typed.cljc.checker.check.set :as set]
@@ -53,7 +52,6 @@
 (defmethod -check ::ana2/local     [expr expected opts] (local/check-local         expr expected opts))
 (defmethod -check ::ana2/loop      [expr expected opts] (loop/check-loop           expr expected opts))
 (defmethod -check ::ana2/map       [expr expected opts] (map/check-map             expr expected opts))
-(defmethod -check ::ana2/new       [expr expected opts] (new/check-new             expr expected opts))
 (defmethod -check ::ana2/quote     [expr expected opts] (quote/check-quote         expr expected opts))
 (defmethod -check ::ana2/recur     [expr expected opts] (recur/check-recur         expr expected opts))
 (defmethod -check ::ana2/set       [expr expected opts] (set/check-set             expr expected opts))

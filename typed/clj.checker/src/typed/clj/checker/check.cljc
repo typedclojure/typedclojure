@@ -38,13 +38,12 @@
             [typed.clj.checker.check.host-interop :as host-interop]
             [typed.clj.checker.check.import :as import]
             [typed.clj.checker.check.method :as method]
+            [typed.clj.checker.check.new :as new]
             [typed.clj.checker.check.protocol-invoke :as protocol-invoke]
             [typed.clj.checker.check.reify :as reify]
             [typed.clj.checker.check.special.cast :as special-cast-jvm]
             [typed.clj.checker.check.special.seq-huh :as special-seq?]
             [typed.clj.checker.check.the-var :as the-var]
-            [typed.clj.checker.check.type-hints :as type-hints]
-            [typed.clj.checker.ctor-override-env :as ctor-override]
             [typed.clj.checker.mm-env :as mm]
             [typed.clj.checker.parse-unparse :as prs]
             [typed.clj.checker.rclass-env :as rcls]
@@ -58,7 +57,6 @@
             [typed.cljc.checker.check-impl :refer [-check]]
             [typed.cljc.checker.check.apply :as apply]
             [typed.cljc.checker.check.cli :as cli]
-            [typed.cljc.checker.check.funapp :as funapp]
             [typed.cljc.checker.check.get :as get]
             [typed.cljc.checker.check.invoke :as invoke]
             [typed.cljc.checker.check.invoke-kw :as invoke-kw]
@@ -78,8 +76,6 @@
             [typed.cljc.checker.check.with-meta :as with-meta]
             [typed.cljc.checker.cs-gen :as cgen]
             [typed.cljc.checker.cs-rep :as crep]
-            [typed.cljc.checker.datatype-env :as dt-env]
-            [typed.cljc.checker.inst :as inst]
             [typed.cljc.checker.lex-env :as lex]
             [typed.cljc.checker.ns-deps-utils :as ns-depsu]
             [typed.cljc.checker.ns-options :as ns-opts]
@@ -1473,73 +1469,9 @@
 
 (defmethod -new-special :default [expr expected opts])
 
-(defn check-new
-  [expr expected {::check/keys [check-expr] :as opts}]
-  {:post [(-> % u/expr-type r/TCResult?)
-          (vector? (:args %))]}
-  ;(prn ":new" (mapv (juxt :op :tag) (cons (:class expr) (:args expr))))
-  (impl/assert-clojure opts)
-  (let [opts (-> opts
-                 (assoc ::vs/current-env (:env expr))
-                 (assoc ::vs/current-expr expr))]
-    (or (-new-special expr expected opts)
-        (let [checker (cenv/checker opts)
-              inst-types (::inst-ctor-types opts)
-              expr (-> expr
-                       (update :class check-expr nil opts)
-                       (update :args #(let [opts (assoc opts ::inst-ctor-types nil)]
-                                        (mapv (fn [e] (check-expr e nil opts)) %)))
-                       ;delegate eval to check-expr
-                       (ana2/run-post-passes opts))
-              ;; call when we're convinced there's no way to rewrite this AST node
-              ;; in a non-reflective way.
-              give-up (fn [expr]
-                        (let [clssym (cu/NewExpr->qualsym expr)]
-                          (err/tc-delayed-error (str "Unresolved constructor invocation " 
-                                                     (type-hints/suggest-type-hints 
-                                                       nil 
-                                                       nil 
-                                                       (map (comp r/ret-t u/expr-type) (:args expr))
-                                                       {:constructor-call clssym}
-                                                       opts)
-                                                     ".\n\nHint: add type hints")
-                                                {:form (ast-u/emit-form-fn expr opts)
-                                                 :return (assoc expr
-                                                                u/expr-type (cu/error-ret expected))}
-                                                opts)))
-              ;; returns the function type for this constructor, or nil if
-              ;; it is reflective.
-              ctor-fn (fn [expr]
-                        (when (:validated? expr)
-                          (let [clssym (cu/NewExpr->qualsym expr)]
-                            (or (ctor-override/get-constructor-override checker clssym opts)
-                                (and (dt-env/get-datatype checker clssym opts)
-                                     (cu/DataType-ctor-type clssym opts))
-                                (when-let [ctor (cu/NewExpr->Ctor expr)]
-                                  (cu/Constructor->Function ctor opts))))))
-              ;; check a non-reflective constructor
-              check-validated (fn [expr]
-                                (let [ifn (-> (ctor-fn expr)
-                                              (cond-> inst-types
-                                                (inst/manual-inst inst-types {} opts))
-                                              r/ret)
-                                      ;_ (prn "Expected constructor" (prs/unparse-type (r/ret-t ifn) opts))
-                                      res-type (funapp/check-funapp expr (:args expr) ifn (map u/expr-type (:args expr)) expected {} opts)]
-                                  (assoc expr
-                                         u/expr-type res-type)))]
-          ;; try to rewrite, otherwise error on reflection
-          (cond
-            (:validated? expr) (check-validated expr)
-
-            (cu/should-rewrite? opts) (let [expr (update expr :args #(mapv host-interop/add-type-hints %))
-                                            rexpr (host-interop/try-resolve-reflection expr opts)]
-                                        ;; rexpr can only be :new
-                                        (case (:op rexpr)
-                                          (:new) (if (:validated? rexpr)
-                                                   (check-validated rexpr)
-                                                   (give-up rexpr))))
-            :else (give-up expr))))))
-
+(defmethod -check ::ana2/new
+  [expr expected opts]
+  (new/check-new expr expected -new-special opts))
 
 (defmethod -check ::ana2/def
   [expr expected opts]
