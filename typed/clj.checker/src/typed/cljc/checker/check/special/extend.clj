@@ -7,7 +7,8 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure typed.cljc.checker.check.special.extend
-  (:require [clojure.core.typed.current-impl :as impl]
+  (:require [clojure.core.typed.coerce-utils :as coerce]
+            [clojure.core.typed.current-impl :as impl]
             [clojure.core.typed.errors :as err]
             [typed.clj.checker.parse-unparse :as prs]
             [typed.clj.checker.subtype :as sub]
@@ -17,6 +18,7 @@
             [typed.cljc.checker.check.recur-utils :as recur-u]
             [typed.cljc.checker.check.utils :as cu]
             [typed.cljc.checker.proposition-ops :as fo]
+            [typed.cljc.checker.protocol-env :as ptl-env]
             [typed.cljc.checker.type-ctors :as c]
             [typed.cljc.checker.type-rep :as r]
             [typed.cljc.checker.utils :as u]

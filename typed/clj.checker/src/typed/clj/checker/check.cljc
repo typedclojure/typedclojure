@@ -70,7 +70,6 @@
             [typed.cljc.checker.check.special.cast :as cast]
             [typed.cljc.checker.check.special.loop :as special-loop]
             [typed.cljc.checker.check.special.not :as special-not]
-            [typed.cljc.checker.check.special.extend :as special-extend] ;;delete me
             [typed.cljc.checker.check.unanalyzed :as unanalyzed]
             [typed.cljc.checker.check.utils :as cu]
             [typed.cljc.checker.check.with-meta :as with-meta]
@@ -84,7 +83,6 @@
             [typed.cljc.checker.object-rep :as obj]
             [typed.cljc.checker.proposition-ops :as fo]
             [typed.cljc.checker.proposition-rep :as fl]
-            [typed.cljc.checker.protocol-env :as ptl-env]
             [typed.cljc.checker.type-ctors :as c]
             [typed.cljc.checker.type-rep :as r]
             [typed.cljc.checker.utils :as u]
