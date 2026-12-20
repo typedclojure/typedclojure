@@ -28,7 +28,6 @@
             [typed.cljc.checker.check.recur :as recur]
             [typed.cljc.checker.check.set :as set]
             [typed.cljc.checker.check.set-bang :as set!]
-            [typed.cljc.checker.check.the-var :as the-var]
             [typed.cljc.checker.check.throw :as throw]
             [typed.cljc.checker.check.try :as try]
             [typed.cljc.checker.check.var :as var]
