@@ -75,7 +75,7 @@
                                                 (inst/manual-inst inst-types {} opts))
                                               r/ret)
                                       ;_ (prn "Expected constructor" (prs/unparse-type (r/ret-t ifn) opts))
-                                      res-type (funapp/check-funapp expr (:args expr) ifn (mapv u/expr-type (:args expr)) expected {} opts)]
+                                      res-type (funapp/check-funapp expr (:args expr) ifn (map u/expr-type (:args expr)) expected {} opts)]
                                   (assoc expr
                                          u/expr-type res-type)))]
           ;; try to rewrite, otherwise error on reflection
