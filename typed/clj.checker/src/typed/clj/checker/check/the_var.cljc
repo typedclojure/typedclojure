@@ -8,12 +8,18 @@
 
 (ns ^:typed.clojure typed.clj.checker.check.the-var
   (:require [typed.clojure :as t]
+            [clojure.core.typed.ast-utils :as ast-u]
+            [clojure.core.typed.errors :as err]
             [clojure.core.typed.coerce-utils :as coerce]
             [clojure.core.typed.current-impl :as impl]
             [clojure.core.typed.util-vars :as vs]
+            [typed.cljc.checker.check-below :as below]
+            [typed.cljc.checker.proposition-ops :as fo]
+            [typed.cljc.checker.type-ctors :as c]
             [typed.cljc.checker.type-rep :as r]
             [typed.cljc.runtime.env :as cenv]
-            [typed.cljc.checker.var-env :as var-env])
+            [typed.cljc.checker.var-env :as var-env]
+            [typed.cljc.checker.utils :as u])
   (:import (clojure.lang Var)))
 
 (defn check-the-var

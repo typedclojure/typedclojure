@@ -59,7 +59,6 @@
 (defmethod -check ::ana2/recur     [expr expected opts] (recur/check-recur         expr expected opts))
 (defmethod -check ::ana2/set       [expr expected opts] (set/check-set             expr expected opts))
 (defmethod -check ::ana2/set!      [expr expected opts] (set!/check-set!           expr expected opts))
-(defmethod -check ::ana2/the-var   [expr expected opts] (the-var/check-the-var     expr expected opts))
 (defmethod -check ::ana2/throw     [expr expected opts] (throw/check-throw         expr expected opts))
 (defmethod -check ::ana2/try       [expr expected opts] (try/check-try             expr expected opts))
 (defmethod -check ::ana2/var       [expr expected opts] (var/check-var             expr expected opts))

@@ -40,6 +40,8 @@
             [typed.clj.checker.check.protocol-invoke :as protocol-invoke]
             [typed.clj.checker.check.reify :as reify]
             [typed.clj.checker.check.special.cast :as special-cast-jvm]
+            [typed.clj.checker.check.special.seq-huh :as special-seq?]
+            [typed.clj.checker.check.the-var :as the-var]
             [typed.clj.checker.check.type-hints :as type-hints]
             [typed.clj.checker.ctor-override-env :as ctor-override]
             [typed.clj.checker.mm-env :as mm]
@@ -425,27 +427,9 @@
   [expr expected opts]
   (special-cast-jvm/check-special-cast expr expected opts))
 
-; ignore some keyword argument related intersections
 (defmethod -invoke-special 'clojure.core/seq?
-  [{:keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(or (nil? %)
-              (and (r/TCResult? (u/expr-type %))
-                   (vector? (:args %))))]}
-  (when (= 1 (count args))
-    (let [{[ctarget] :args :as cexpr}
-          (-> expr
-              (update :fn check-expr nil opts)
-              (update :args #(mapv (fn [t] (check-expr t nil opts)) %)))
-          targett (-> ctarget u/expr-type r/ret-t (c/fully-resolve-type opts))]
-      (cond 
-        ; records never extend ISeq
-        ;; TODO move this to subtyping
-        (r/Record? targett)
-        (assoc cexpr
-               u/expr-type (below/maybe-check-below
-                             (r/ret r/-false (fo/-false-proposition))
-                             expected
-                             opts))))))
+  [expr expected opts]
+  (special-seq?/check-special-seq? expr expected opts))
 
 (defmethod -invoke-special 'clojure.core/extend
   [expr expected opts]
@@ -1307,6 +1291,8 @@
     {:return (assoc expr
                     u/expr-type (cu/error-ret expected))}
     opts))
+
+(defmethod -check ::ana2/the-var [expr expected opts] (the-var/check-the-var expr expected opts))
 
 (defmethod -check ::jana2/monitor-enter [expr expected opts] (monitor/check-monitor expr expected opts))
 (defmethod -check ::jana2/monitor-exit  [expr expected opts] (monitor/check-monitor expr expected opts))
