@@ -37,6 +37,7 @@
             [typed.clj.checker.check.field :as field]
             [typed.clj.checker.check.host-interop :as host-interop]
             [typed.clj.checker.check.import :as import]
+            [typed.clj.checker.check.maybe-class :as maybe-class]
             [typed.clj.checker.check.method :as method]
             [typed.clj.checker.check.new :as new]
             [typed.clj.checker.check.protocol-invoke :as protocol-invoke]
@@ -1314,15 +1315,8 @@
   (host-interop/check-maybe-host-form expr expected opts))
 
 (defmethod -check ::ana2/maybe-class
-  [expr expected {::check/keys [check-expr] :as opts}]
-  (impl/assert-clojure opts)
-  (let [expr (ana2/run-post-passes expr opts)]
-    (if (= :maybe-class (:op expr))
-      (err/tc-delayed-error (str "Unresolved host interop: " (:form expr)
-                                 "\n\nHint: use *warn-on-reflection* to identify reflective calls")
-                            {:return (assoc expr u/expr-type (or expected r/-error))}
-                            opts)
-      (check-expr expr expected opts))))
+  [expr expected opts]
+  (maybe-class/check-maybe-class expr expected opts))
 
 (defmethod -invoke-special 'clojure.core/instance?
   [{[cls-expr :as args] :args :as expr} expected {::check/keys [check-expr] :as opts}]
