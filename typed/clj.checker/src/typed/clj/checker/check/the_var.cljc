@@ -32,7 +32,7 @@
             macro? r/-any
             ;; :infer-vars are enabled for this namespace, this
             ;; var object is the dynamic type
-            (should-infer-vars? expr opts) (r/-unchecked id)
+            ((requiring-resolve 'typed.clj.checker.check/should-infer-vars?) expr opts) (r/-unchecked id)
             :else (err/tc-delayed-error (str "Unannotated var reference: " id)
                                         {:form (ast-u/emit-form-fn expr opts)
                                          :return (r/TCError-maker)}
