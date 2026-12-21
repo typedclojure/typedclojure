@@ -7,29 +7,22 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure ^:no-doc typed.clj.checker.check
-  #?(:clj (:refer-clojure :exclude [requiring-resolve]))
   (:require [typed.clojure :as t]
-            [typed.cljc.checker.check.cache :as cache]
-            [typed.cljc.checker.proposition-ops :as fo]
-            [clojure.core.typed.ast-utils :as ast-u]
+            #?(:cljr [clojure.clr.io :as io]
+               :default [clojure.java.io :as io])
             [clojure.core.typed.coerce-utils :as coerce]
             [clojure.core.typed.contract-utils :as con]
-            [clojure.core.typed.current-impl :as impl]
             [clojure.core.typed.errors :as err]
             [clojure.core.typed.runtime.configs :as configs]
             [clojure.core.typed.special-form :as spec]
-            [clojure.core.typed.util-vars :as vs]
-            #?(:cljr [clojure.clr.io :as io]
-               :default [clojure.java.io :as io])
+            [clojure.core.typed.util-vars :as-alias vs]
             [clojure.string :as str]
             [clojure.tools.reader :as reader]
             [clojure.tools.reader.reader-types :as readers]
-            #?(:clj [io.github.frenchy64.fully-satisfies.requiring-resolve :refer [requiring-resolve]])
             [typed.clj.analyzer :as jana2]
             [typed.clj.analyzer.passes.emit-form :as emit-form]
             [typed.clj.analyzer.utils :as jtau]
             [typed.clj.checker.analyze-clj :as ana-clj]
-            [typed.clj.checker.array-ops :as arr-ops]
             [typed.clj.checker.check.case :as case]
             [typed.clj.checker.check.def :as def]
             [typed.clj.checker.check.deftype :as deftype]
@@ -67,9 +60,9 @@
             [typed.cljc.analyzer :as ana2]
             [typed.cljc.analyzer.env :as env]
             [typed.cljc.checker.check :as check]
-            [typed.cljc.checker.check-below :as below]
             [typed.cljc.checker.check-impl :refer [-check]]
             [typed.cljc.checker.check.apply :as apply]
+            [typed.cljc.checker.check.cache :as cache]
             [typed.cljc.checker.check.cli :as cli]
             [typed.cljc.checker.check.get :as get]
             [typed.cljc.checker.check.isa :as isa?]
@@ -92,16 +85,14 @@
             [typed.cljc.checker.check.unanalyzed :as unanalyzed]
             [typed.cljc.checker.check.utils :as cu]
             [typed.cljc.checker.check.with-meta :as with-meta]
-            [typed.cljc.checker.cs-gen :as cgen]
-            [typed.cljc.checker.cs-rep :as crep]
+            [typed.cljc.checker.cs-gen :as-alias cgen]
             [typed.cljc.checker.lex-env :as lex]
-            [typed.cljc.checker.ns-deps-utils :as ns-depsu]
             [typed.cljc.checker.type-ctors :as c]
             [typed.cljc.checker.type-rep :as r]
             [typed.cljc.checker.utils :as u]
             [typed.cljc.checker.var-env :as var-env]
             [typed.cljc.runtime.env :as cenv]
-            [typed.cljc.runtime.env-utils :as env-utils])
+            [typed.cljc.runtime.env-utils :as-alias env-utils])
   (:import (clojure.lang Var)))
 
 (declare check-top-level)
@@ -257,6 +248,43 @@
                                 (sort-by :pos results)))]
              (cache/remove-stale-cache-entries ns ns-form-str (map :sform forms-info) slurped opts))))))))
 
+(defn check-ns-and-deps [nsym opts] (cu/check-ns-and-deps nsym check-ns1 opts))
+
+(def ^:private *register-exts (delay (configs/register-clj-config-exts)))
+
+(defn maybe-check-inlineable [{:keys [op form env] :as expr} expected {::check/keys [check-expr] :as opts}]
+  {:pre [(= :unanalyzed op)]}
+  (when (seq? form)
+    (let [v (-> (first form)
+                (ana2/resolve-sym env opts))]
+      (when (var? v)
+        (let [m (meta v)]
+          (when (and (:inline m)
+                     (let [inline-arities-f (:inline-arities m)]
+                       (or (not inline-arities-f)
+                           (inline-arities-f (count (rest form))))))
+            ;; TODO unit test (lack of) double expand/eval
+            (let [expr-noinline 
+                  ;; could pull out the ana2/unmark-top-level to here.
+                  ;; probably would avoid the need for ana2/unmark-eval-top-level.
+                  (ana2/analyze-outer expr (assoc opts ::ana2/macroexpand-1 (fn [form _ _] form)))]
+              (when (= :invoke (:op expr-noinline))
+                (let [{cargs :args
+                       res u/expr-type} (-> expr-noinline
+                                            ;; defer eval to inlining -- would rather an bad type check than a botched eval
+                                            ana2/unmark-top-level
+                                            ana2/unmark-eval-top-level
+                                            (check-expr expected opts))]
+                  (-> expr
+                      (assoc :form (with-meta (cons (first form)
+                                                    ;; technically we just need the :tag of these
+                                                    ;; args, could infer from checked expr-noinline.
+                                                    (map #(emit-form/emit-form % opts) cargs))
+                                              (meta form)))
+                      (ana2/analyze-outer-root opts)
+                      (ana2/run-passes opts)
+                      (assoc u/expr-type res)))))))))))
+
 ;; Extensions
 
 (defn host-call-qname [{:keys [target] :as expr} _expected opts]
@@ -394,44 +422,6 @@
 (defmethod -check ::jana2/prim-invoke [expr expected opts] (prim-invoke/check-prim-invoke expr expected opts))
 (defmethod -check ::jana2/reify [expr expected opts] (reify/check-reify expr expected opts))
 (defmethod -check ::jana2/static-method [expr expected opts] (method/check-method expr expected {} opts))
-
-(defn check-ns-and-deps [nsym opts] (cu/check-ns-and-deps nsym check-ns1 opts))
-
-(def ^:private *register-exts (delay (configs/register-clj-config-exts)))
-
-(defn maybe-check-inlineable [{:keys [op form env] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:pre [(= :unanalyzed op)]}
-  (when (seq? form)
-    (let [v (-> (first form)
-                (ana2/resolve-sym env opts))]
-      (when (var? v)
-        (let [m (meta v)]
-          (when (and (:inline m)
-                     (let [inline-arities-f (:inline-arities m)]
-                       (or (not inline-arities-f)
-                           (inline-arities-f (count (rest form))))))
-            ;; TODO unit test (lack of) double expand/eval
-            (let [expr-noinline 
-                  ;; could pull out the ana2/unmark-top-level to here.
-                  ;; probably would avoid the need for ana2/unmark-eval-top-level.
-                  (ana2/analyze-outer expr (assoc opts ::ana2/macroexpand-1 (fn [form _ _] form)))]
-              (when (= :invoke (:op expr-noinline))
-                (let [{cargs :args
-                       res u/expr-type} (-> expr-noinline
-                                            ;; defer eval to inlining -- would rather an bad type check than a botched eval
-                                            ana2/unmark-top-level
-                                            ana2/unmark-eval-top-level
-                                            (check-expr expected opts))]
-                  (-> expr
-                      (assoc :form (with-meta (cons (first form)
-                                                    ;; technically we just need the :tag of these
-                                                    ;; args, could infer from checked expr-noinline.
-                                                    (map #(emit-form/emit-form % opts) cargs))
-                                              (meta form)))
-                      (ana2/analyze-outer-root opts)
-                      (ana2/run-passes opts)
-                      (assoc u/expr-type res)))))))))))
-
 
 ;; public ops
 
