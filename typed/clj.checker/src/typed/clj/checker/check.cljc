@@ -339,26 +339,7 @@
                                 (ana2/resolve-sym env opts)
                                 (ana2/var->sym opts))))
 
-;debug printing
-(defmethod -invoke-special 'clojure.core.typed/print-env
-  [expr expected opts]
-  {:post [(-> % u/expr-type r/TCResult?)]}
-  (when-not (= 1 (count (:args expr)))
-    (err/int-error (str "Wrong arguments to print-env, Expected 1, found " (count (:args expr))) opts))
-  (let [{[debug-string :as args] :args :as expr} (-> expr
-                                                     (update-in [:args 0] ana2/run-passes opts))]
-    (when-not (= :const (:op debug-string))
-      (err/int-error "Must pass print-env a string literal" opts))
-    ;DO NOT REMOVE
-    (println (:val debug-string))
-    (flush)
-    (print-env/print-env* (prs/with-unparse-ns opts (cu/expr-ns expr opts)))
-    ;DO NOT REMOVE
-    (assoc expr
-           u/expr-type (below/maybe-check-below
-                         (r/ret r/-nil (fo/-false-proposition) obj/-empty)
-                         expected
-                         opts))))
+(defmethod -invoke-special 'clojure.core.typed/print-env [expr expected opts] (print-env/check-print-env expr expected opts))
 
 ;filter printing
 (defmethod -invoke-special 'clojure.core.typed/print-propositionset

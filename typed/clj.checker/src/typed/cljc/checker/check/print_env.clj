@@ -7,10 +7,18 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure typed.cljc.checker.check.print-env
-  (:require [typed.cljc.checker.lex-env :as lex]
-            [typed.cljc.checker.tvar-env :as tvar-env]
+  (:require [clojure.core.typed.errors :as err]
+            [typed.clj.checker.parse-unparse :as prs]
+            [typed.cljc.analyzer :as ana2]
+            [typed.cljc.checker.check-below :as below]
+            [typed.cljc.checker.check.utils :as cu]
+            [typed.cljc.checker.lex-env :as lex]
+            [typed.cljc.checker.object-rep :as obj]
+            [typed.cljc.checker.proposition-ops :as fo]
             [typed.cljc.checker.tvar-bnds :as tvar-bnds]
-            [typed.clj.checker.parse-unparse :as prs]))
+            [typed.cljc.checker.tvar-env :as tvar-env]
+            [typed.cljc.checker.type-rep :as r]
+            [typed.cljc.checker.utils :as u]))
 
 (defn print-env*
   ([opts] (print-env* (lex/lexical-env opts) opts))
@@ -39,3 +47,24 @@
            ;:tvar-scope tvar-scope
            ;:tvar-bnds tvar-bounds
            }))))
+
+;; -invoke-special 'clojure.core.typed/print-env
+(defn check-print-env
+  [expr expected opts]
+  {:post [(-> % u/expr-type r/TCResult?)]}
+  (when-not (= 1 (count (:args expr)))
+    (err/int-error (str "Wrong arguments to print-env, Expected 1, found " (count (:args expr))) opts))
+  (let [{[debug-string :as args] :args :as expr} (-> expr
+                                                     (update-in [:args 0] ana2/run-passes opts))]
+    (when-not (= :const (:op debug-string))
+      (err/int-error "Must pass print-env a string literal" opts))
+    ;DO NOT REMOVE
+    (println (:val debug-string))
+    (flush)
+    (print-env* (prs/with-unparse-ns opts (cu/expr-ns expr opts)))
+    ;DO NOT REMOVE
+    (assoc expr
+           u/expr-type (below/maybe-check-below
+                         (r/ret r/-nil (fo/-false-proposition) obj/-empty)
+                         expected
+                         opts))))
