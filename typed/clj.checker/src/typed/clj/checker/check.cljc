@@ -45,6 +45,7 @@
             [typed.clj.checker.check.reify :as reify]
             [typed.clj.checker.check.special.cast :as special-cast-jvm]
             [typed.clj.checker.check.special.equals :as =]
+            [typed.clj.checker.check.special.instance-huh :as special-instance?]
             [typed.clj.checker.check.special.not-equals :as not=]
             [typed.clj.checker.check.special.push-thread-bindings :as push-thread-bindings]
             [typed.clj.checker.check.special.seq-huh :as special-seq?]
@@ -1205,36 +1206,8 @@
   (maybe-class/check-maybe-class expr expected opts))
 
 (defmethod -invoke-special 'clojure.core/instance?
-  [{[cls-expr :as args] :args :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:pre [(every? (comp #{:unanalyzed} :op) args)]
-   :post [((some-fn nil?
-                    (comp r/TCResult? u/expr-type))
-           %)]}
-  (when-not (= 2 (count args))
-    (err/int-error (str "Wrong number of arguments to clojure.core/instance?,"
-                        " expected 2, given " (count (:args expr)))
-                   opts))
-  (when-let [cls (when (symbol? (:form cls-expr))
-                   (let [cls (ana2/resolve-sym (:form cls-expr)
-                                               (:env cls-expr)
-                                               opts)]
-                     (when (class? cls)
-                       cls)))]
-    (let [{[cls-expr cexpr] :args :as expr}
-          (-> expr
-              (update :args #(mapv (fn [e t] (check-expr e t opts))
-                                   %
-                                   [(r/ret (c/RClass-of #?(:cljr Type :default Class) opts))
-                                    nil])))
-          inst-of (c/RClass-of-with-unknown-params cls opts)
-          expr-tr (u/expr-type cexpr)]
-      (assoc expr
-             u/expr-type (below/maybe-check-below
-                           (r/ret (c/Un [r/-true r/-false] opts)
-                                  (fo/-FS (fo/-proposition-at inst-of (r/ret-o expr-tr))
-                                          (fo/-not-proposition-at inst-of (r/ret-o expr-tr))))
-                           expected
-                           opts)))))
+  [expr expected opts]
+  (special-instance?/check-special-instance? expr expected opts))
 
 (defmethod -invoke-special 'clojure.core/satisfies?
   [{[cls-expr :as args] :args :as expr} expected {::check/keys [check-expr] :as opts}]
