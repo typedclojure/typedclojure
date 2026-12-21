@@ -7,7 +7,7 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure ^:no-doc typed.clj.checker.check
-  (:refer-clojure :exclude [#?(:clj requiring-resolve)])
+  #?(:clj (:refer-clojure :exclude [requiring-resolve]))
   (:require [typed.clojure :as t]
             [typed.cljc.checker.check.cache :as cache]
             [typed.cljc.checker.proposition-ops :as fo]
@@ -42,6 +42,7 @@
             [typed.clj.checker.check.maybe-class :as maybe-class]
             [typed.clj.checker.check.method :as method]
             [typed.clj.checker.check.new :as new]
+            [typed.clj.checker.check.prim-invoke :as prim-invoke]
             [typed.clj.checker.check.protocol-invoke :as protocol-invoke]
             [typed.clj.checker.check.reify :as reify]
             [typed.clj.checker.check.special.cast :as special-cast-jvm]
@@ -573,13 +574,8 @@
                                  opts)))))))
 
 (defmethod -check ::jana2/prim-invoke
-  [expr expected {::check/keys [check-expr] :as opts}]
-  (-> expr
-      (assoc :op :invoke
-             ::op ::ana2/invoke)
-      (check-expr expected opts)
-      (assoc :op :prim-invoke
-             ::op ::jana2/prim-invoke)))
+  [expr expected opts]
+  (prim-invoke/check-prim-invoke expr expected opts))
 
 (defmethod -check ::ana2/keyword-invoke
   [expr expected opts]
