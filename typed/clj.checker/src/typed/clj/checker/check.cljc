@@ -51,6 +51,7 @@
             [typed.clj.checker.check.special.not-equals :as not=]
             [typed.clj.checker.check.special.push-thread-bindings :as push-thread-bindings]
             [typed.clj.checker.check.special.satisfies-huh :as special-satisfies?]
+            [typed.clj.checker.check.special.seq :as seq]
             [typed.clj.checker.check.special.seq-huh :as special-seq?]
             [typed.clj.checker.check.special.to-array :as to-array]
             [typed.clj.checker.check.the-var :as the-var]
@@ -69,7 +70,6 @@
             [typed.cljc.checker.check.apply :as apply]
             [typed.cljc.checker.check.cli :as cli]
             [typed.cljc.checker.check.get :as get]
-            [typed.cljc.checker.check.invoke :as invoke]
             [typed.cljc.checker.check.isa :as isa?]
             [typed.cljc.checker.check.meta-ann :as meta-ann]
             [typed.cljc.checker.check.monitor :as monitor]
@@ -562,11 +562,8 @@
   [expr expected opts]
   (isa?/check-isa? expr expected opts))
 
-;apply
 (defmethod -invoke-special 'clojure.core/apply
-  [{:keys [args env] :as expr} expected opts]
-  {:post [(or (nil? %)
-              (-> % u/expr-type r/TCResult?))]}
+  [expr expected opts]
   (apply/maybe-check-apply -invoke-apply expr expected opts))
 
 ;TODO this should be a special :do op
@@ -633,13 +630,9 @@
            :args cargs
            u/expr-type t)))
 
-;seq
 (defmethod -invoke-special 'clojure.core/seq
-  [{fexpr :fn :keys [args] :as expr} expected opts]
-  {:post [(-> % u/expr-type r/TCResult?)
-          (vector? (:args %))]}
-  (or (nthnext/check-seq expr expected opts)
-      (invoke/normal-invoke expr fexpr args expected {} opts)))
+  [expr expected opts]
+  (seq/check-seq expr expected opts))
 
 ;requiring-resolve
 (defn check-requiring-resolve

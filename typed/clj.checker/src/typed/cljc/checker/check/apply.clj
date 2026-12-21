@@ -25,7 +25,8 @@
 ; we should be able to remove check-apply completely, but we should also instantiate all poly function in test case
 (defn maybe-check-apply
   [-invoke-apply {[fexpr & args] :args :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [((some-fn nil? (comp r/TCResult? u/expr-type)) %)]}
+  {:post [(or (nil? %)
+              (-> % u/expr-type r/TCResult?))]}
   (or (-invoke-apply expr expected opts)
       (let [opts (assoc opts ::vs/current-expr expr)
             cfexpr (check-expr fexpr nil opts)
