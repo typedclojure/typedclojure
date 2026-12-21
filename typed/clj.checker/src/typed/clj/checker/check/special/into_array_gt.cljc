@@ -8,7 +8,8 @@
 
 ;; clojure.core.typed/into-array>
 (ns ^:typed.clojure typed.clj.checker.check.special.into-array-gt
-  (:require [clojure.core.typed.ast-utils :as ast-u]
+  (:require [typed.clojure :as t]
+            [clojure.core.typed.ast-utils :as ast-u]
             [clojure.core.typed.errors :as err]
             [typed.clj.checker.array-ops :as arr-ops]
             [typed.clj.checker.parse-unparse :as prs]

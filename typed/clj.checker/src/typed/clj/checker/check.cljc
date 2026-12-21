@@ -366,7 +366,7 @@
 
 #?(:clj (defmethod -invoke-special 'io.github.frenchy64.fully-satisfies.requiring-resolve/requiring-resolve [expr expected opts] (requiring-resolve/check-requiring-resolve expr expected opts)))
 (defmethod -invoke-special 'clojure.core.typed/inst-poly-ctor [expr expected opts] (inst-poly-ctor/check-special-inst-poly-ctor expr expected opts))
-(defmethod -invoke-special 'clojure.core.typed/into-array>* [expr expected opts] (into-array>/check-invoke-into-array>*))
+(defmethod -invoke-special 'clojure.core.typed/into-array>* [expr expected opts] (into-array>/check-invoke-into-array>* expr expected opts))
 (defmethod -invoke-special 'clojure.core.typed/print-env [expr expected opts] (print-env/check-print-env expr expected opts))
 (defmethod -invoke-special 'clojure.core.typed/print-propositionset [expr expected opts] (print-propositionset/check-print-propositionset expr expected opts))
 (defmethod -invoke-special 'clojure.core/= [expr expected opts] (=/check-special-= expr expected opts))
