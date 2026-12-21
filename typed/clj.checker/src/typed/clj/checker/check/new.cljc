@@ -7,7 +7,8 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure typed.clj.checker.check.new
-  (:require [clojure.core.typed.ast-utils :as ast-u]
+  (:require [typed.clj.checker.check.new :as-alias new]
+            [clojure.core.typed.ast-utils :as ast-u]
             [clojure.core.typed.current-impl :as impl]
             [clojure.core.typed.errors :as err]
             [clojure.core.typed.util-vars :as vs]
@@ -35,10 +36,10 @@
                  (assoc ::vs/current-expr expr))]
     (or (-new-special expr expected opts)
         (let [checker (cenv/checker opts)
-              inst-types (::inst-ctor-types opts)
+              inst-types (::new/inst-ctor-types opts)
               expr (-> expr
                        (update :class check-expr nil opts)
-                       (update :args #(let [opts (assoc opts ::inst-ctor-types nil)]
+                       (update :args #(let [opts (assoc opts ::new/inst-ctor-types nil)]
                                         (mapv (fn [e] (check-expr e nil opts)) %)))
                        ;delegate eval to check-expr
                        (ana2/run-post-passes opts))

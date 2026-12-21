@@ -670,7 +670,7 @@
                                                      (update-in [:args 1] ana2/run-passes opts))
         opts (assoc opts ::prs/parse-type-in-ns (cu/expr-ns expr opts))
         targs (mapv #(prs/parse-type % opts) (ast-u/quote-expr-val targs-exprs))
-        cexpr (check-expr ctor-expr nil (assoc opts ::inst-ctor-types targs))]
+        cexpr (check-expr ctor-expr nil (assoc opts ::new/inst-ctor-types targs))]
     (-> expr 
         (assoc-in [:args 0] cexpr)
         (assoc u/expr-type (u/expr-type cexpr)))))
