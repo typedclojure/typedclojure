@@ -1,6 +1,7 @@
 (ns ^:typed.clojure clojure.core.typed.test.error-msg
   (:require [typed.clj.checker.test-utils :refer :all]
             [clojure.core.typed.errors :as err]
+            [typed.clj.checker.check :as chk]
             [clojure.string :as str]
             [clojure.test :refer [is deftest testing]]
             [clojure.core.typed :as t :refer [cf check-form-info check-ns check-ns-info]]))
@@ -16,14 +17,42 @@
              (select-keys [:line :column])))))
 
 (deftest internal-error-type-errors-test
-  (testing "internal errors are reported as type errors instead of crashing check-ns"
-    (let [{:keys [ex type-errors]} (check-ns-info 'clojure.core.typed.test.compare-any-internal-error)]
-      (is (nil? ex))
-      (when (is (= 1 (count type-errors)))
-        (let [[{:keys [type-error env message]}] type-errors]
-          (is (= type-error err/int-error-kw))
-          (is (str/includes? message "No bounds"))
-          (is (= 6 (:line env))))))))
+  (testing "internal error thrown while checking a form is reported as a type error"
+    (let [res (-> (check-ns-info 'clojure.core.typed.test.compare-any-internal-error)
+                  extract-error-messages
+                  ;; internal errors carry the full analyzer env, only keep the location
+                  (update-in [:type-errors 0 :env] select-keys [:line :column :file])
+                  ;; mask gensym'd type variable names, which change between runs
+                  (update-in [:type-errors 0 :message] #(str/replace % #"x\d+" "xN")))]
+      (is (= '{:type-errors
+               [{:type-error :clojure.core.typed.errors/internal-error,
+                 :env {:line "REMOVED_LINE", :column 3, :file "compare_any_internal_error.clj"},
+                 :message "Internal Error (compare_any_internal_error.clj:REMOVED_LINE:3) No bounds for xN {^{:original-name x} xN t/Type, ^{:original-name x} xN t/Type}"}]}
+             res)))))
+
+(deftest internal-error-outer-paths-type-errors-test
+  (let [stub-internal-error (fn [nsym _opts]
+                              (throw (ex-info (str "Internal Error (clojure/core/typed/test/line_number.clj:4:2) stubbed for " nsym)
+                                              {:type-error err/int-error-kw
+                                               :env {:file "clojure/core/typed/test/line_number.clj" :line 4 :column 2}})))]
+    (testing "single namespace: internal error escaping check-ns is a type error"
+      (with-redefs [chk/check-ns-and-deps stub-internal-error]
+        (is (= '{:type-errors
+                 [{:type-error :clojure.core.typed.errors/internal-error,
+                   :env {:line "REMOVED_LINE", :column 2, :file "line_number.clj"},
+                   :message "Internal Error (line_number.clj:REMOVED_LINE:2) stubbed for clojure.core.typed.test.line-number"}]}
+               (extract-error-messages (check-ns-info 'clojure.core.typed.test.line-number))))))
+    (testing "multiple namespaces: internal error escaping check-ns is a type error"
+      (with-redefs [chk/check-ns-and-deps stub-internal-error]
+        (is (= '{:type-errors
+                 [{:type-error :clojure.core.typed.errors/internal-error,
+                   :env {:line "REMOVED_LINE", :column 2, :file "line_number.clj"},
+                   :message "Internal Error (line_number.clj:REMOVED_LINE:2) stubbed for clojure.core.typed.test.line-number"}
+                  {:type-error :clojure.core.typed.errors/internal-error,
+                   :env {:line "REMOVED_LINE", :column 2, :file "line_number.clj"},
+                   :message "Internal Error (line_number.clj:REMOVED_LINE:2) stubbed for clojure.core.typed.test.proposition-combine"}]}
+               (extract-error-messages (check-ns-info ['clojure.core.typed.test.line-number
+                                                       'clojure.core.typed.test.proposition-combine]))))))))
 
 (deftest cf-throws-test
   (is (thrown? Throwable (cf (nil))))

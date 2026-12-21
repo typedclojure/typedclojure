@@ -70,3 +70,13 @@
 
   (is (thrown-blame? (t/cast (t/I (t/I t/Int)) nil)))
   )
+
+(deftest ex->error-map-test
+  (let [ex (ex-info "Internal Error (foo.clj:1:2) boom"
+                    {:type-error err/int-error-kw
+                     :env {:file "foo.clj" :line 1 :column 2}})
+        m {:type-error :clojure.core.typed.errors/internal-error
+           :env {:file "foo.clj" :line 1 :column 2}
+           :message "Internal Error (foo.clj:1:2) boom"}]
+    (is (= m (err/ex->error-map ex)))
+    (is (= [m] @(doto (err/-init-type-errors) (swap! conj (err/ex->error-map ex)))))))
