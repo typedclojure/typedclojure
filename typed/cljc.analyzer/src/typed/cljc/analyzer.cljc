@@ -147,7 +147,7 @@
   {:pre [(symbol? cls)
          (map? m)]}
   (let [^#?(:cljr Type :default Class) rcls (resolve cls)
-        _ (assert (or #?(:bb true :default false) (class? rcls)) {:cls cls :resolved rcls})
+        _ (assert (class? rcls) {:cls cls :resolved rcls})
         rsym (symbol (#?(:bb .getName
                          :cljr .FullName
                          :default .getName) rcls))
@@ -165,8 +165,7 @@
   {:pre [(symbol? cls)
          (every? vector? cases)]}
   (let [^#?(:cljr Type :default Class) rcls (resolve cls)
-        _ #?(:bb nil
-             :default (assert (class? rcls) {:cls cls :resolved rcls}))
+        _ (assert (class? rcls) {:cls cls :resolved rcls})
         rsym (symbol (#?(:bb .getName
                          :cljr .FullName 
                          :default .getName) rcls))
