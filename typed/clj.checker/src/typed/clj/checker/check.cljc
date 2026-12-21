@@ -78,7 +78,7 @@
             [typed.cljc.checker.check.nth :as nth]
             [typed.cljc.checker.check.nthnext :as nthnext]
             [typed.cljc.checker.check.print-env :as print-env]
-            [typed.cljc.checker.check.print-proposition-set :as print-propositionset]
+            [typed.cljc.checker.check.print-propositionset :as print-propositionset]
             [typed.cljc.checker.check.special.assoc :as assoc]
             [typed.cljc.checker.check.special.cast :as cast]
             [typed.cljc.checker.check.special.concat :as concat]
