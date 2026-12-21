@@ -143,13 +143,17 @@
        (alter-var-root #'defexpr-info merge '~info)
        (defrecord ~name ~fields ~@methods))))
 
+#?(:bb (defn- bb-class-name [r]
+         (or (some-> r meta :sci.impl/type-name)
+             (.getName r))))
+
 (defmacro create-expr [m cls]
   {:pre [(symbol? cls)
          (map? m)]}
   (let [^#?(:cljr Type :default Class) rcls (resolve cls)
         _ (assert (or #?(:bb true :default false) (class? rcls)) {:cls cls :resolved rcls})
-        rsym (symbol (#?(:bb (fn [r] (str (-> r meta :ns ns-name) "." (-> r meta :name)))
-                         :cljr .FullName 
+        rsym (symbol (#?(:bb bb-class-name
+                         :cljr .FullName
                          :default .getName) rcls))
         {:keys [fields] :as info} (get defexpr-info rsym)
         _ (assert info (str "No info for expr " cls))
@@ -167,7 +171,7 @@
   (let [^#?(:cljr Type :default Class) rcls (resolve cls)
         _ #?(:bb nil
              :default (assert (class? rcls) {:cls cls :resolved rcls}))
-        rsym (symbol (#?(:bb (fn [r] (or (some-> r meta :sci.impl/type-name str) (.getName r)))
+        rsym (symbol (#?(:bb bb-class-name
                          :cljr .FullName 
                          :default .getName) rcls))
         {:keys [fields] :as info} (get defexpr-info rsym)
