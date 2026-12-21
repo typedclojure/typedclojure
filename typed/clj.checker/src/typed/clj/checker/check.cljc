@@ -391,6 +391,9 @@
 (defmethod -host-call-special '[:static-call clojure.lang.PersistentArrayMap/createAsIfByAssoc] [expr expected opts] (create-map/create-host-call-special-pam-createAsIfByAssoc expr expected opts))
 (defmethod -host-call-special '[:static-call clojure.lang.PersistentHashMap/create] [expr expected opts] (create-map/check-host-call-special-phm-create expr expected opts))
 (defmethod -host-call-special '[:static-call clojure.lang.RT/get] [expr expected opts] (get/invoke-get expr expected opts))
+(defmethod -host-call-special '[:static-call clojure.lang.Util/equiv] [expr expected opts] (=/check-host-call-special-equiv expr expected opts))
+(defmethod -host-call-special '[:static-call clojure.lang.Util/identical] [expr expected opts] (special-identical?/check-host-call-special-identical expr expected opts))
+(defmethod -host-call-special '[:static-call clojure.lang.RT/nth] [expr expected opts] (nth/invoke-nth expr expected opts))
 
 (defn typing-rule-opts [expr]
   {:post [(map? %)]}
@@ -404,8 +407,6 @@
     ; (quote {...})
     (second opts)))
 
-(defmethod -host-call-special '[:static-call clojure.lang.Util/identical] [expr expected opts] (special-identical?/check-host-call-special-identical expr expected opts))
-(defmethod -host-call-special '[:static-call clojure.lang.Util/equiv] [expr expected opts] (=/check-host-call-special-equiv expr expected opts))
 
 ;TODO this should be a special :do op
 ;manual instantiation for calls to polymorphic constructors
@@ -532,17 +533,6 @@
                                expected
                                opts))))))
 
-
-;nth
-(defmethod -host-call-special '[:static-call clojure.lang.RT/nth]
-  [{:keys [args] :as expr} expected opts]
-  {:pre [(#{:host-call :invoke} (:op expr))
-         (every? (every-pred (comp #{:unanalyzed} :op)
-                             (complement u/expr-type))
-                 args)]
-   :post [(or (nil? %)
-              (-> % u/expr-type r/TCResult?))]}
-  (nth/invoke-nth expr expected opts))
 
 ; cli
 ;TODO add cargs to result
