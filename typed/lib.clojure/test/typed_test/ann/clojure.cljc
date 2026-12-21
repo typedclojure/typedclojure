@@ -26,9 +26,9 @@
                   (java.io.PushbackReader. rdr) 1 filename)
             eof (Object.)
             read-opts {:eof eof :features #{:clj}}
-            read-opts (if (.endsWith filename "cljc")
-                        (assoc read-opts :read-cond :allow)
-                        read-opts)
+            read-opts (cond-> read-opts
+                        (.endsWith filename "cljc")
+                        (assoc :read-cond :allow))
             deftests (binding [*ns* *ns*
                                *file* filename]
                        (loop [deftests []]
@@ -325,6 +325,22 @@
 (deftest rand-int-test
   (is-tc-e (rand-int 1)    t/Int)
   (is-tc-e (rand-int 1000) t/Int))
+
+#?(:clj (deftest regex?-test
+          (is (true? (regex? #"")))
+          (is (false? (regex? nil)))
+          (clj/is-tc-e (do (regex? #"")
+                           (regex? nil)
+                           (regex? (ann-form nil t/Any))))
+          (clj/is-tc-e (fn [x :- (t/U nil t/Regex)]
+                         (when (regex? x)
+                           (ann-form x t/Regex))))
+          (clj/is-tc-e (fn [x :- (t/U nil t/Regex)]
+                         (when-not (regex? x)
+                           (ann-form x nil))))
+          (clj/is-tc-err (fn [x :- (t/U nil t/Regex)]
+                           (when-not (regex? x)
+                             (ann-form x t/Regex))))))
 
 (deftest requiring-resolve-test
   (clj/is-tc-e ((requiring-resolve 'clojure.core/+)
