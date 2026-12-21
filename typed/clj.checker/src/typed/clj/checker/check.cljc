@@ -37,6 +37,7 @@
             [typed.clj.checker.check.field :as field]
             [typed.clj.checker.check.host-interop :as host-interop]
             [typed.clj.checker.check.import :as import]
+            [typed.clj.checker.check.instance-huh :as instance?]
             [typed.clj.checker.check.keyword-invoke :as keyword-invoke]
             [typed.clj.checker.check.maybe-class :as maybe-class]
             [typed.clj.checker.check.method :as method]
@@ -1215,20 +1216,8 @@
   (special-satisfies?/check-special-satisfies? expr expected opts))
 
 (defmethod -check ::jana2/instance?
-  [{cls :class the-expr :target :as expr} expected {::check/keys [check-expr] :as opts}]
-  ;(assert nil ":instance? node not used")
-  (impl/assert-clojure opts)
-  (let [inst-of (c/RClass-of-with-unknown-params cls opts)
-        cexpr (check-expr the-expr nil opts)
-        expr-tr (u/expr-type cexpr)]
-    (assoc expr
-           :target cexpr
-           u/expr-type (below/maybe-check-below
-                         (r/ret (c/Un [r/-true r/-false] opts)
-                                (fo/-FS (fo/-proposition-at inst-of (r/ret-o expr-tr))
-                                        (fo/-not-proposition-at inst-of (r/ret-o expr-tr))))
-                         expected
-                         opts))))
+  [expr expected opts]
+  (instance?/check-instance? expr expected opts))
 
 (defmulti -new-special (fn [{{:keys [form env] :as cls-expr} :class :as expr} expected opts]
                          {:pre [(= :maybe-class (:op cls-expr))]
