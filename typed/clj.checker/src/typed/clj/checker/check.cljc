@@ -70,7 +70,7 @@
             [typed.cljc.checker.check.cli :as cli]
             [typed.cljc.checker.check.get :as get]
             [typed.cljc.checker.check.invoke :as invoke]
-            [typed.cljc.checker.check.isa :as isa]
+            [typed.cljc.checker.check.isa :as isa?]
             [typed.cljc.checker.check.meta-ann :as meta-ann]
             [typed.cljc.checker.check.monitor :as monitor]
             [typed.cljc.checker.check.multi :as multi]
@@ -558,18 +558,9 @@
     (assoc expr
            u/expr-type (equiv/tc-equiv := (map u/expr-type args) expected opts))))
 
-;isa? (2 arity is special)
 (defmethod -invoke-special 'clojure.core/isa?
-  [{:keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  (when (= 2 (count args))
-    (let [[cchild-expr cparent-expr :as cargs] (mapv #(check-expr % nil opts) args)]
-      (-> expr
-          (update :fn check-expr nil opts)
-          (assoc :args cargs
-                 u/expr-type (isa/tc-isa? (u/expr-type cchild-expr)
-                                          (u/expr-type cparent-expr)
-                                          expected
-                                          opts))))))
+  [expr expected opts]
+  (isa?/check-isa? expr expected opts))
 
 ;apply
 (defmethod -invoke-special 'clojure.core/apply
