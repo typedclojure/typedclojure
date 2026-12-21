@@ -62,9 +62,7 @@
             [typed.clj.checker.check.the-var :as the-var]
             [typed.clj.checker.check.var :as var]
             [typed.clj.checker.parse-unparse :as prs]
-            [typed.clj.checker.rclass-env :as rcls]
-            [typed.clj.checker.reflect-utils :as reflect-u]
-            [typed.clj.checker.subtype :as sub]
+            [typed.clj.checker.subtype :as-alias sub]
             [typed.cljc.analyzer :as ana2]
             [typed.cljc.analyzer.env :as env]
             [typed.cljc.checker.check :as check]
@@ -76,7 +74,6 @@
             [typed.cljc.checker.check.isa :as isa?]
             [typed.cljc.checker.check.meta-ann :as meta-ann]
             [typed.cljc.checker.check.monitor :as monitor]
-            [typed.cljc.checker.check.multi :as multi]
             [typed.cljc.checker.check.nth :as nth]
             [typed.cljc.checker.check.nthnext :as nthnext]
             [typed.cljc.checker.check.print-env :as print-env]
@@ -390,7 +387,6 @@
 
 (defmulti -host-call-special #'host-call-qname)
 
-(defmethod -invoke-special 'clojure.core.typed/inst-poly-ctor [expr expected opts] (inst-poly-ctor/check-special-inst-poly-ctor expr expected opts))
 
 ;debug printing
 (defmethod -invoke-special 'clojure.core.typed/print-env
@@ -441,9 +437,6 @@
            :args cargs
            u/expr-type t)))
 
-(defmethod -host-call-special '[:instance-call clojure.lang.MultiFn/addMethod] [expr expected opts] (multi-fn/check-instance-call-addMethod expr expected opts))
-(defmethod -invoke-apply :default [expr expected opts])
-
 ;(ann internal-special-form [Expr (U nil TCResult) -> Expr])
 (u/special-do-op spec/special-form internal-special-form)
 
@@ -468,71 +461,20 @@
                            (when (class? cls)
                              (coerce/Class->symbol cls)))))
 
-;; TODO share this logic with a macro rule for `clojure.core/defmulti`
-(defmethod -new-special 'clojure.lang.MultiFn
-  [expr expected {::check/keys [check-expr] :as opts}]
-  {:post [(-> % u/expr-type r/TCResult?)]}
-  (when-not (== 4 (count (:args expr)))
-    (err/int-error "Wrong arguments to clojure.lang.MultiFn constructor" opts))
-  (when-not expected
-    (err/int-error "Expected type needed for defmulti" opts))
-  (let [expected-t (r/ret-t expected)
-        expected-d (multi/expected-dispatch-type expected-t opts)
-        {[nme-expr cdispatch-expr default-expr hierarchy-expr] :args :as expr}
-        (-> expr
-            (update :class check-expr nil opts)
-            ;name
-            (update-in [:args 0] check-expr nil opts)
-            ;dispatch-expr
-            (update-in [:args 1] check-expr nil opts)
-            ;default
-            (update-in [:args 2] check-expr nil opts)
-            ;hierarchy
-            (update-in [:args 3] check-expr nil opts))
-        _ (when-not (= (:val hierarchy-expr) #'clojure.core/global-hierarchy)
-            (err/int-error "Multimethod hierarchy cannot be customised" opts))
-        _ (when-not (= (:val default-expr) :default)
-            (err/int-error "Non :default default dispatch value NYI" opts))
-        mm-name (:val nme-expr)
-        _ (when-not (string? mm-name)
-            (err/int-error "MultiFn name must be a literal string" opts))
-        inferred-dispatch-t (c/fully-resolve-type (r/ret-t (u/expr-type cdispatch-expr)) opts)
-        inferred-dispatch-t (if (r/Intersection? inferred-dispatch-t)
-                              (first (filter (some-fn r/SymbolicClosure? r/FnIntersection? r/Poly? r/PolyDots?)
-                                             (:types inferred-dispatch-t)))
-                              inferred-dispatch-t)
-        _ (when-not inferred-dispatch-t
-            (err/nyi-error (str "defmulti dispatch not a function: " (pr-str (r/ret-t (u/expr-type cdispatch-expr)))) opts))
-        _ (when ((some-fn r/Union? r/Intersection?) inferred-dispatch-t)
-            (err/nyi-error "defmulti dispatch function inferred as union or intersection" opts))
-        ;_ (prn "inferred-dispatch-t" inferred-dispatch-t)
-        ;_ (prn "expected-d" expected-d)
-        resolved-dispatch-t (cond-> inferred-dispatch-t
-                              (r/SymbolicClosure? inferred-dispatch-t) (-> (sub/check-symbolic-closure expected-d opts)
-                                                                           u/expr-type
-                                                                           r/ret-t))
-        ;_ (prn "resolved-dispatch-t" resolved-dispatch-t)
-        mm-qual (symbol (str (cu/expr-ns expr opts)) mm-name)
-        _ (mm/add-multimethod-dispatch-type mm-qual resolved-dispatch-t opts)]
-    (-> expr
-        (assoc u/expr-type (below/maybe-check-below
-                             (r/ret (c/In [#_(c/RClass-of clojure.lang.MultiFn opts) 
-                                           expected-t]
-                                          opts))
-                             expected
-                             opts)))))
+(defmethod -new-special 'clojure.lang.MultiFn [expr expected opts] (multi-fn/check-new-MultiFn expr expected opts))
 
 (defmethod -new-special :default [expr expected opts])
 
 ;; extensions
 
-(defmethod -host-call-special :default [expr expected opts])
+(defmethod -host-call-special '[:instance-call clojure.lang.MultiFn/addMethod] [expr expected opts] (multi-fn/check-instance-call-addMethod expr expected opts))
 (defmethod -host-call-special '[:static-call clojure.lang.PersistentArrayMap/createAsIfByAssoc] [expr expected opts] (create-map/create-host-call-special-pam-createAsIfByAssoc expr expected opts))
 (defmethod -host-call-special '[:static-call clojure.lang.PersistentHashMap/create] [expr expected opts] (create-map/check-host-call-special-phm-create expr expected opts))
 (defmethod -host-call-special '[:static-call clojure.lang.RT/get] [expr expected opts] (get/invoke-get expr expected opts))
+(defmethod -host-call-special '[:static-call clojure.lang.RT/nth] [expr expected opts] (nth/invoke-nth expr expected opts))
 (defmethod -host-call-special '[:static-call clojure.lang.Util/equiv] [expr expected opts] (=/check-host-call-special-equiv expr expected opts))
 (defmethod -host-call-special '[:static-call clojure.lang.Util/identical] [expr expected opts] (special-identical?/check-host-call-special-identical expr expected opts))
-(defmethod -host-call-special '[:static-call clojure.lang.RT/nth] [expr expected opts] (nth/invoke-nth expr expected opts))
+(defmethod -host-call-special :default [expr expected opts])
 
 (defmethod -invoke-special :default [expr expected opts])
 #?(:clj
@@ -540,6 +482,7 @@
      (defmethod -invoke-special 'io.github.frenchy64.fully-satisfies.requiring-resolve/requiring-resolve [expr expected opts] (requiring-resolve/check-requiring-resolve expr expected opts))
      )
    )
+(defmethod -invoke-special 'clojure.core.typed/inst-poly-ctor [expr expected opts] (inst-poly-ctor/check-special-inst-poly-ctor expr expected opts))
 (defmethod -invoke-special 'clojure.core/= [expr expected opts] (=/check-special-= expr expected opts))
 (defmethod -invoke-special 'clojure.core/apply [expr expected opts] (apply/maybe-check-apply -invoke-apply expr expected opts))
 (defmethod -invoke-special 'clojure.core/assoc [expr expected opts] (assoc/check-special-assoc expr expected opts))
@@ -568,6 +511,7 @@
 
 (defmethod -invoke-apply 'clojure.core/concat [expr expected opts] (concat/check-invoke-apply-concat expr expected opts))
 (defmethod -invoke-apply 'clojure.core/hash-map [expr expected opts] (hash-map/check-invoke-apply-hash-map expr expected opts))
+(defmethod -invoke-apply :default [expr expected opts])
 
 (defmethod -check ::ana2/def [expr expected opts] (def/check-def expr expected opts))
 (defmethod -check ::ana2/host-call [expr expected opts] (host-interop/check-host-call -host-call-special expr expected opts))

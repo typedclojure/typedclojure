@@ -13,9 +13,11 @@
             [clojure.core.typed.errors :as err]
             [clojure.core.typed.util-vars :as vs]
             [typed.clj.checker.mm-env :as mm]
+            [typed.clj.checker.subtype :as sub]
             [typed.cljc.analyzer :as ana2]
             [typed.cljc.checker.check :as check]
             [typed.cljc.checker.check-below :as below]
+            [typed.cljc.checker.check.multi :as multi]
             [typed.cljc.checker.check.multi-utils :as-alias multi-u]
             [typed.cljc.checker.check.utils :as cu]
             [typed.cljc.checker.ns-options :as ns-opts]
@@ -92,3 +94,58 @@
                   (check-expr method-expr (r/ret method-expected) opts))]
             (-> expr
                 (assoc-in [:args 1] cmethod-expr))))))))
+
+;; TODO share this logic with a macro rule for `clojure.core/defmulti`
+;; -new-special 'clojure.lang.MultiFn
+(defn check-new-MultiFn
+  [expr expected {::check/keys [check-expr] :as opts}]
+  {:post [(-> % u/expr-type r/TCResult?)]}
+  (when-not (= 4 (count (:args expr)))
+    (err/int-error "Wrong arguments to clojure.lang.MultiFn constructor" opts))
+  (when-not expected
+    (err/int-error "Expected type needed for defmulti" opts))
+  (let [expected-t (r/ret-t expected)
+        expected-d (multi/expected-dispatch-type expected-t opts)
+        {[nme-expr cdispatch-expr default-expr hierarchy-expr] :args :as expr}
+        (-> expr
+            (update :class check-expr nil opts)
+            ;name
+            (update-in [:args 0] check-expr nil opts)
+            ;dispatch-expr
+            (update-in [:args 1] check-expr nil opts)
+            ;default
+            (update-in [:args 2] check-expr nil opts)
+            ;hierarchy
+            (update-in [:args 3] check-expr nil opts))
+        _ (when-not (= (:val hierarchy-expr) #'clojure.core/global-hierarchy)
+            (err/int-error "Multimethod hierarchy cannot be customised" opts))
+        _ (when-not (= (:val default-expr) :default)
+            (err/int-error "Non :default default dispatch value NYI" opts))
+        mm-name (:val nme-expr)
+        _ (when-not (string? mm-name)
+            (err/int-error "MultiFn name must be a literal string" opts))
+        inferred-dispatch-t (c/fully-resolve-type (r/ret-t (u/expr-type cdispatch-expr)) opts)
+        inferred-dispatch-t (if (r/Intersection? inferred-dispatch-t)
+                              (first (filter (some-fn r/SymbolicClosure? r/FnIntersection? r/Poly? r/PolyDots?)
+                                             (:types inferred-dispatch-t)))
+                              inferred-dispatch-t)
+        _ (when-not inferred-dispatch-t
+            (err/nyi-error (str "defmulti dispatch not a function: " (pr-str (r/ret-t (u/expr-type cdispatch-expr)))) opts))
+        _ (when ((some-fn r/Union? r/Intersection?) inferred-dispatch-t)
+            (err/nyi-error "defmulti dispatch function inferred as union or intersection" opts))
+        ;_ (prn "inferred-dispatch-t" inferred-dispatch-t)
+        ;_ (prn "expected-d" expected-d)
+        resolved-dispatch-t (cond-> inferred-dispatch-t
+                              (r/SymbolicClosure? inferred-dispatch-t) (-> (sub/check-symbolic-closure expected-d opts)
+                                                                           u/expr-type
+                                                                           r/ret-t))
+        ;_ (prn "resolved-dispatch-t" resolved-dispatch-t)
+        mm-qual (symbol (str (cu/expr-ns expr opts)) mm-name)
+        _ (mm/add-multimethod-dispatch-type mm-qual resolved-dispatch-t opts)]
+    (-> expr
+        (assoc u/expr-type (below/maybe-check-below
+                             (r/ret (c/In [#_(c/RClass-of clojure.lang.MultiFn opts) 
+                                           expected-t]
+                                          opts))
+                             expected
+                             opts)))))
