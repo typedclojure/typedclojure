@@ -81,8 +81,10 @@
             [typed.cljc.checker.check.print-env :as print-env]
             [typed.cljc.checker.check.special.assoc :as assoc]
             [typed.cljc.checker.check.special.cast :as cast]
+            [typed.cljc.checker.check.special.conj :as conj]
             [typed.cljc.checker.check.special.dissoc :as dissoc]
             [typed.cljc.checker.check.special.loop :as special-loop]
+            [typed.cljc.checker.check.special.merge :as merge]
             [typed.cljc.checker.check.special.not :as special-not]
             [typed.cljc.checker.check.unanalyzed :as unanalyzed]
             [typed.cljc.checker.check.utils :as cu]
@@ -816,23 +818,9 @@
   [expr expected opts]
   (merge/check-special-merge expr expected opts))
 
-;conj
 (defmethod -invoke-special 'clojure.core/conj
-  [{fexpr :fn :keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  (let [;FIXME possible repeated type checking
-        [ctarget & cconj-args :as cargs] (mapv #(check-expr % nil opts) args)
-        ttarget (-> ctarget u/expr-type r/ret-t)
-        targs (map u/expr-type cconj-args)]
-    (when-let [conjed (apply assoc-u/conj-types opts ttarget targs)]
-      (-> expr
-          (update :fn check-expr nil opts)
-          (assoc :args cargs
-                 u/expr-type (below/maybe-check-below
-                               (r/ret conjed
-                                      (fo/-true-proposition) ; conj never returns nil
-                                      obj/-empty)
-                               expected
-                               opts))))))
+  [expr expected opts]
+  (conj/check-special-conj expr expected opts))
 
 (comment
   (method-expected-type (prs/parse-type '[Any -> Any])
