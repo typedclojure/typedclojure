@@ -671,48 +671,6 @@
               (-> % u/expr-type r/TCResult?))]}
   (nth/invoke-nth expr expected opts))
 
-;keeping because it might be handy later
-#_
-(defn first-result [t opts]
-  {:pre [(r/Type? t)]
-   :post [((some-fn nil? r/Result?) %)]}
-  (let [ftype (fn ftype [t]
-                {:pre [(r/Type? t)]
-                 :post [((some-fn nil? r/Result?) %)]}
-                (let [t (c/fully-resolve-type t opts)]
-                  (cond
-                    (r/Union? t) (let [ts (mapv ftype (:types t))]
-                                   (when (every? identity ts)
-                                     #_ ;; what is this?
-                                     (apply c/union-Results ts)))
-                    (r/Intersection? t) (when-let [ts (seq (keep ftype (:types t)))]
-                                          #_ ;; what is this?
-                                          (apply c/intersect-Results ts))
-                    (r/Nil? t) (r/make-Result r/-nil (fo/-false-proposition))
-                    (r/HSequential? t) (cond
-                                         (seq (:types t))
-                                         (r/make-Result (first (:types t))
-                                                        (first (:fs t))
-                                                        (first (:objects t)))
-
-                                         (:rest t) (r/make-Result (c/Un [r/-nil (:rest t)] opts))
-                                         (:drest t) (r/make-Result r/-any)
-
-                                         (empty? (:types t)) (r/make-Result (r/ret r/-nil (fo/-false-proposition)))))))]
-    (ftype (nthnext/seq-type t opts))))
-
-;first
-#_
-(defmethod -invoke-special 'clojure.core/first
-  [{fexpr :fn :keys [args] :as expr} expected opts]
-  {:post [(or (nil? %)
-              (-> % u/expr-type r/TCResult?))]}
-  (when-not (= 1 (count args))
-    (err/int-error (str "'first' accepts 1 argument, found "
-                        (count args))
-                   opts))
-  nil)
-
 ; cli
 ;TODO add cargs to result
 (defmethod -invoke-special 'clojure.tools.cli/cli
@@ -1095,4 +1053,3 @@
            (ana2/unanalyzed-top-level (or env (jana2/empty-env nsym)) opts)
            (cache/check-top-level-expr expected opt opts)
            (into extra))))))
-
