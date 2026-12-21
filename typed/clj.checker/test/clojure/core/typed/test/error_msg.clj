@@ -1,7 +1,7 @@
 (ns ^:typed.clojure clojure.core.typed.test.error-msg
   (:require [typed.clj.checker.test-utils :refer :all]
             [clojure.core.typed.errors :as err]
-            [typed.clj.checker.check :as chk]
+            [clojure.core.typed.test.internal-error-macro]
             [clojure.string :as str]
             [clojure.test :refer [is deftest testing]]
             [clojure.core.typed :as t :refer [cf check-form-info check-ns check-ns-info]]))
@@ -30,29 +30,35 @@
                  :message "Internal Error (compare_any_internal_error.clj:REMOVED_LINE:3) No bounds for xN {^{:original-name x} xN t/Type, ^{:original-name x} xN t/Type}"}]}
              res)))))
 
-(deftest internal-error-outer-paths-type-errors-test
-  (let [stub-internal-error (fn [nsym _opts]
-                              (throw (ex-info (str "Internal Error (clojure/core/typed/test/line_number.clj:4:2) stubbed for " nsym)
-                                              {:type-error err/int-error-kw
-                                               :env {:file "clojure/core/typed/test/line_number.clj" :line 4 :column 2}})))]
-    (testing "single namespace: internal error escaping check-ns is a type error"
-      (with-redefs [chk/check-ns-and-deps stub-internal-error]
-        (is (= '{:type-errors
-                 [{:type-error :clojure.core.typed.errors/internal-error,
-                   :env {:line "REMOVED_LINE", :column 2, :file "line_number.clj"},
-                   :message "Internal Error (line_number.clj:REMOVED_LINE:2) stubbed for clojure.core.typed.test.line-number"}]}
-               (extract-error-messages (check-ns-info 'clojure.core.typed.test.line-number))))))
-    (testing "multiple namespaces: internal error escaping check-ns is a type error"
-      (with-redefs [chk/check-ns-and-deps stub-internal-error]
-        (is (= '{:type-errors
-                 [{:type-error :clojure.core.typed.errors/internal-error,
-                   :env {:line "REMOVED_LINE", :column 2, :file "line_number.clj"},
-                   :message "Internal Error (line_number.clj:REMOVED_LINE:2) stubbed for clojure.core.typed.test.line-number"}
-                  {:type-error :clojure.core.typed.errors/internal-error,
-                   :env {:line "REMOVED_LINE", :column 2, :file "line_number.clj"},
-                   :message "Internal Error (line_number.clj:REMOVED_LINE:2) stubbed for clojure.core.typed.test.proposition-combine"}]}
-               (extract-error-messages (check-ns-info ['clojure.core.typed.test.line-number
-                                                       'clojure.core.typed.test.proposition-combine]))))))))
+(defn- check-internal-error-messages [nsyms]
+  (-> (check-ns-info nsyms)
+      extract-error-messages
+      ;; internal errors carry the full analyzer env, only keep the location
+      (update :type-errors #(mapv (fn [e] (update e :env select-keys [:line :column :file])) %))))
+
+(deftest internal-error-macro-type-errors-test
+  (testing "multiple internal errors in one namespace"
+    (is (= '{:type-errors
+             [{:type-error :clojure.core.typed.errors/internal-error,
+               :env {:line "REMOVED_LINE", :column 1, :file "internal_error_multi.clj"},
+               :message "Internal Error (internal_error_multi.clj:REMOVED_LINE:1) boom in clojure.core.typed.test.internal-error-multi"}
+              {:type-error :clojure.core.typed.errors/internal-error,
+               :env {:line "REMOVED_LINE", :column 1, :file "internal_error_multi.clj"},
+               :message "Internal Error (internal_error_multi.clj:REMOVED_LINE:1) boom in clojure.core.typed.test.internal-error-multi"}]}
+           (check-internal-error-messages 'clojure.core.typed.test.internal-error-multi))))
+  (testing "internal errors from multiple namespaces are all reported"
+    (is (= '{:type-errors
+             [{:type-error :clojure.core.typed.errors/internal-error,
+               :env {:line "REMOVED_LINE", :column 1, :file "internal_error_multi.clj"},
+               :message "Internal Error (internal_error_multi.clj:REMOVED_LINE:1) boom in clojure.core.typed.test.internal-error-multi"}
+              {:type-error :clojure.core.typed.errors/internal-error,
+               :env {:line "REMOVED_LINE", :column 1, :file "internal_error_multi.clj"},
+               :message "Internal Error (internal_error_multi.clj:REMOVED_LINE:1) boom in clojure.core.typed.test.internal-error-multi"}
+              {:type-error :clojure.core.typed.errors/internal-error,
+               :env {:line "REMOVED_LINE", :column 1, :file "internal_error_other.clj"},
+               :message "Internal Error (internal_error_other.clj:REMOVED_LINE:1) boom in clojure.core.typed.test.internal-error-other"}]}
+           (check-internal-error-messages ['clojure.core.typed.test.internal-error-multi
+                                           'clojure.core.typed.test.internal-error-other])))))
 
 (deftest cf-throws-test
   (is (thrown? Throwable (cf (nil))))
