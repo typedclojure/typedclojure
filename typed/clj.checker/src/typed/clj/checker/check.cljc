@@ -45,6 +45,7 @@
             [typed.clj.checker.check.protocol-invoke :as protocol-invoke]
             [typed.clj.checker.check.reify :as reify]
             [typed.clj.checker.check.special.cast :as special-cast-jvm]
+            [typed.clj.checker.check.special.create-map :as create-map]
             [typed.clj.checker.check.special.equals :as =]
             [typed.clj.checker.check.special.extend :as extend]
             [typed.clj.checker.check.special.identical-huh :as special-identical?]
@@ -387,88 +388,9 @@
                              opts)))))
 
 (defmulti -host-call-special #'host-call-qname)
+(defmethod -host-call-special '[:static-call clojure.lang.PersistentArrayMap/createAsIfByAssoc] [expr expected opts] (create-map/create-host-call-special-pam-createAsIfByAssoc expr expected opts))
+(defmethod -host-call-special '[:static-call clojure.lang.PersistentHashMap/create] [expr expected opts] (create-map/check-host-call-special-phm-create expr expected opts))
 (defmethod -host-call-special '[:static-call clojure.lang.RT/get] [expr expected opts] (get/invoke-get expr expected opts))
-
-;FIXME should be the same as (apply hash-map ..) in invoke-apply
-(defmethod -host-call-special '[:static-call clojure.lang.PersistentHashMap/create]
-  [expr expected {::check/keys [check-expr] :as opts}]
-  {:pre [(= :host-call (:op expr))
-         (every? (comp #{:unanalyzed} :op) (:args expr))]
-   :post [(or (nil? %)
-              (and (-> % u/expr-type r/TCResult?)
-                   (-> % :target u/expr-type r/TCResult?)))]}
-  (when (= 1 (count (:args expr)))
-    (let [opts (assoc opts ::vs/current-expr expr)
-          {[target] :args :as expr} (-> expr
-                                        (update :args #(mapv (fn [t] (check-expr t nil opts)) %)))
-          targett (-> target u/expr-type r/ret-t (c/fully-resolve-type opts))]
-      (cond
-        (and (sub/subtype? targett (c/Un [r/-nil r/-any-kw-args-seq] opts) opts)
-             (not (sub/subtype? targett r/-nil opts)))
-        (let [res (reduce (fn [t union-t]
-                            (if-some [intersection-ts
-                                      (seq (keep #(do (assert ((some-fn r/KwArgsSeq? r/Nil? r/CountRange?)
-                                                               %)
-                                                              (print-str "TODO" (class %)))
-                                                      (when (r/KwArgsSeq? %)
-                                                        (when (-> % :kw-args-regex :maybe-trailing-nilable-non-empty-map?)
-                                                          (err/tc-delayed-error
-                                                            (str "Cannot pass KwArgsSeq to clojure.lang.PersistentHashMap/create "
-                                                                 "when :maybe-trailing-nilable-non-empty-map? is true.")
-                                                            opts))
-                                                        (c/KwArgsSeq->HMap % opts)))
-                                                 (c/flatten-intersections [union-t])))]
-                              (c/Un [t (c/In intersection-ts opts)] opts)
-                              t))
-                          (r/Bottom)
-                          (c/flatten-unions [targett]))
-              _ (assert (not (sub/subtype? res (r/Bottom) opts))
-                        targett)]
-          (-> expr
-              (update :target check-expr nil opts)
-              (assoc u/expr-type (below/maybe-check-below
-                                   (r/ret res)
-                                   expected
-                                   opts))))
-        (r/HeterogeneousSeq? targett)
-        (let [res (reduce (fn [t [kt vt]]
-                            {:pre [(r/HeterogeneousMap? t)]}
-                            (if (r/Bottom? vt)
-                              ;preserve bottom
-                              (reduced vt)
-                              (assoc-in t [:types kt] vt)))
-                          (c/-complete-hmap {} opts)
-                          (:types targett))]
-          (-> expr
-              (update :target check-expr nil opts)
-              (assoc u/expr-type (below/maybe-check-below
-                                   (r/ret res)
-                                   expected
-                                   opts))))))))
-
-(defmethod -host-call-special '[:static-call clojure.lang.PersistentArrayMap/createAsIfByAssoc]
-  [expr expected {::check/keys [check-expr] :as opts}]
-  {:pre [(= :host-call (:op expr))
-         (every? (comp #{:unanalyzed} :op) (:args expr))]
-   :post [(or (nil? %)
-              (and (-> % u/expr-type r/TCResult?)
-                   (-> % :target u/expr-type r/TCResult?)))]}
-  (when (= 1 (count (:args expr)))
-    (let [opts (assoc opts ::vs/current-expr expr)
-          {[target] :args :as expr} (-> expr
-                                        (update :args #(mapv (fn [t] (check-expr t nil opts)) %)))
-          targett (-> target u/expr-type r/ret-t (c/fully-resolve-type opts))]
-      (cond
-        ;; handle seq-to-map-for-destructuring expansion, which always passes
-        ;; the result of to-array
-        (r/KwArgsArray? targett)
-        (-> expr
-            (update :target check-expr nil opts)
-            (assoc u/expr-type (below/maybe-check-below
-                                 (r/ret (c/KwArgsArray->HMap targett opts)
-                                        (fo/-true-proposition))
-                                 expected
-                                 opts)))))))
 
 (defn typing-rule-opts [expr]
   {:post [(map? %)]}
