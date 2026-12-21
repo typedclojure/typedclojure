@@ -85,6 +85,7 @@
             [typed.cljc.checker.check.special.concat :as concat]
             [typed.cljc.checker.check.special.conj :as conj]
             [typed.cljc.checker.check.special.dissoc :as dissoc]
+            [typed.cljc.checker.check.special.hash-map :as hash-map]
             [typed.cljc.checker.check.special.loop :as special-loop]
             [typed.cljc.checker.check.special.merge :as merge]
             [typed.cljc.checker.check.special.not :as special-not]
@@ -474,49 +475,7 @@
            u/expr-type t)))
 
 (defmethod -invoke-apply 'clojure.core/concat [expr expected opts] (concat/check-invoke-apply-concat expr expected opts))
-
-;apply hash-map
-(defmethod -invoke-apply 'clojure.core/hash-map
-  [{[fn-expr & args] :args :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(or (nil? %)
-              (and (-> % u/expr-type r/TCResult?)
-                   (vector? (:args %))))]}
-  (let [cargs (mapv #(check-expr % nil opts) args)
-        nargs (count cargs)]
-    (cond
-      (and (= 1 nargs)
-           (r/KwArgsSeq? (u/expr-type (peek cargs))))
-      (-> expr
-          (update :fn check-expr nil opts)
-          ;; FIXME add annotation for hash-map to check fn-expr
-          (assoc :args (into [(ana2/run-passes fn-expr opts)] cargs)
-                 u/expr-type (below/maybe-check-below
-                               (r/ret (c/KwArgsSeq->HMap (-> cargs peek u/expr-type r/ret-t) opts))
-                               expected
-                               opts)))
-
-      (and (pos? nargs)
-           (let [hseq (r/ret-t (u/expr-type (peek cargs)))]
-             (when (and (r/HSequential? hseq)
-                        (not ((some-fn :rest :drest :repeat) hseq)))
-               ;; every key must be a Value
-               (let [kvs (into (mapv (comp r/ret-t u/expr-type) (pop cargs))
-                               (mapcat vector)
-                               (:types hseq))]
-                 (and (even? (count kvs))
-                      (every? (comp r/Value? first) (partition 2 kvs)))))))
-      (-> expr
-          (update :fn check-expr nil opts)
-          ;; FIXME add annotation for hash-map to check fn-expr
-          (assoc :args (into [(ana2/run-passes fn-expr opts)] cargs)
-                 u/expr-type (below/maybe-check-below
-                               (r/ret (c/-complete-hmap
-                                        (apply hash-map (concat (map (comp r/ret-t u/expr-type) (pop cargs))
-                                                                (mapcat vector (:types (r/ret-t (u/expr-type (peek cargs)))))))
-                                        opts))
-                               expected
-                               opts))))))
-
+(defmethod -invoke-apply 'clojure.core/hash-map [expr expected opts] (hash-map/check-invoke-apply-hash-map expr expected opts))
 
 ; cli
 ;TODO add cargs to result
