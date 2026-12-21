@@ -45,6 +45,7 @@
             [typed.clj.checker.check.reify :as reify]
             [typed.clj.checker.check.special.cast :as special-cast-jvm]
             [typed.clj.checker.check.special.equals :as =]
+            [typed.clj.checker.check.special.not-equals :as not=]
             [typed.clj.checker.check.special.push-thread-bindings :as push-thread-bindings]
             [typed.clj.checker.check.special.seq-huh :as special-seq?]
             [typed.clj.checker.check.special.to-array :as to-array]
@@ -605,16 +606,9 @@
   [expr expected opts]
   (=/check-special-= expr expected opts))
 
-;not=
 (defmethod -invoke-special 'clojure.core/not=
-  [{:keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(vector? (:args %))
-          (-> % u/expr-type r/TCResult?)]}
-  (let [cargs (mapv #(check-expr % nil opts) args)]
-    (-> expr
-        (update :fn check-expr nil opts)
-        (assoc :args cargs
-               u/expr-type (equiv/tc-equiv :not= (map u/expr-type cargs) expected opts)))))
+  [expr expected opts]
+  (not=/check-special-not= expr expected opts))
 
 ;identical
 (defmethod -host-call-special '[:static-call clojure.lang.Util/identical]

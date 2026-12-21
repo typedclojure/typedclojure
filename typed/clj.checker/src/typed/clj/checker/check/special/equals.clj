@@ -22,4 +22,4 @@
     (-> expr
         (update :fn check-expr nil opts)
         (assoc :args cargs
-               u/expr-type (equiv/tc-equiv := (map u/expr-type cargs) expected opts)))))
+               u/expr-type (equiv/tc-equiv := (mapv u/expr-type cargs) expected opts)))))

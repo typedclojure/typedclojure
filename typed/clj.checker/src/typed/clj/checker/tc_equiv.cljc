@@ -59,7 +59,7 @@
   {:pre [(every? r/TCResult? vs)
          ((some-fn nil? r/TCResult?) expected)]
    :post [(r/TCResult? %)]}
-  (assert (seq vs))
+  (assert (not-empty vs))
   (let [[then-equivable else-equivable]
         (case comparator
           (:= :not=) [#(equivable % opts) #(equivable % opts)]
