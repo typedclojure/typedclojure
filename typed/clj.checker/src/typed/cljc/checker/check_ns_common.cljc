@@ -128,7 +128,7 @@
                                               (do (chk) nil))]
                                     (-> (if-let [ex @ex]
                                           (if (-> ex ex-data :type-error)
-                                            {:errors (conj @type-errors ex)}
+                                            {:errors (conj @type-errors (err/ex->error-map ex))}
                                             {:ex ex})
                                           {:errors @type-errors})
                                         (assoc :out out))))
@@ -161,7 +161,7 @@
                                      results))])))
             (catch ExceptionInfo e
               (if (-> e ex-data :type-error)
-                (reset! terminal-error e)
+                (reset! terminal-error (err/ex->error-map e))
                 (throw e))))
           {:type-errors (vec (concat @type-errors
                                         (when-let [e @terminal-error]

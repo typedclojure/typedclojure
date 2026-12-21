@@ -1,5 +1,6 @@
 (ns ^:typed.clojure clojure.core.typed.test.error-msg
   (:require [typed.clj.checker.test-utils :refer :all]
+            [clojure.core.typed.errors :as err]
             [clojure.string :as str]
             [clojure.test :refer [is deftest testing]]
             [clojure.core.typed :as t :refer [cf check-form-info check-ns check-ns-info]]))
@@ -13,6 +14,16 @@
              first
              :env
              (select-keys [:line :column])))))
+
+(deftest internal-error-type-errors-test
+  (testing "internal errors are reported as type errors instead of crashing check-ns"
+    (let [{:keys [ex type-errors]} (check-ns-info 'clojure.core.typed.test.compare-any-internal-error)]
+      (is (nil? ex))
+      (when (is (= 1 (count type-errors)))
+        (let [[{:keys [type-error env message]}] type-errors]
+          (is (= type-error err/int-error-kw))
+          (is (str/includes? message "No bounds"))
+          (is (= 6 (:line env))))))))
 
 (deftest cf-throws-test
   (is (thrown? Throwable (cf (nil))))
