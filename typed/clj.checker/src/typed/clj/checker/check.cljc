@@ -50,6 +50,7 @@
             [typed.clj.checker.check.special.extend :as extend]
             [typed.clj.checker.check.special.identical-huh :as special-identical?]
             [typed.clj.checker.check.special.instance-huh :as special-instance?]
+            [typed.clj.checker.check.special.multi-fn :as multi-fn]
             [typed.clj.checker.check.special.not-equals :as not=]
             [typed.clj.checker.check.special.push-thread-bindings :as push-thread-bindings]
             [typed.clj.checker.check.special.requiring-resolve :as requiring-resolve]
@@ -59,7 +60,6 @@
             [typed.clj.checker.check.special.to-array :as to-array]
             [typed.clj.checker.check.the-var :as the-var]
             [typed.clj.checker.check.var :as var]
-            [typed.clj.checker.mm-env :as mm]
             [typed.clj.checker.parse-unparse :as prs]
             [typed.clj.checker.rclass-env :as rcls]
             [typed.clj.checker.reflect-utils :as reflect-u]
@@ -76,7 +76,6 @@
             [typed.cljc.checker.check.meta-ann :as meta-ann]
             [typed.cljc.checker.check.monitor :as monitor]
             [typed.cljc.checker.check.multi :as multi]
-            [typed.cljc.checker.check.multi-utils :as-alias multi-u]
             [typed.cljc.checker.check.nth :as nth]
             [typed.cljc.checker.check.nthnext :as nthnext]
             [typed.cljc.checker.check.print-env :as print-env]
@@ -97,7 +96,6 @@
             [typed.cljc.checker.cs-rep :as crep]
             [typed.cljc.checker.lex-env :as lex]
             [typed.cljc.checker.ns-deps-utils :as ns-depsu]
-            [typed.cljc.checker.ns-options :as ns-opts]
             [typed.cljc.checker.object-rep :as obj]
             [typed.cljc.checker.proposition-ops :as fo]
             [typed.cljc.checker.proposition-rep :as fl]
@@ -390,12 +388,6 @@
                              opts)))))
 
 (defmulti -host-call-special #'host-call-qname)
-(defmethod -host-call-special '[:static-call clojure.lang.PersistentArrayMap/createAsIfByAssoc] [expr expected opts] (create-map/create-host-call-special-pam-createAsIfByAssoc expr expected opts))
-(defmethod -host-call-special '[:static-call clojure.lang.PersistentHashMap/create] [expr expected opts] (create-map/check-host-call-special-phm-create expr expected opts))
-(defmethod -host-call-special '[:static-call clojure.lang.RT/get] [expr expected opts] (get/invoke-get expr expected opts))
-(defmethod -host-call-special '[:static-call clojure.lang.Util/equiv] [expr expected opts] (=/check-host-call-special-equiv expr expected opts))
-(defmethod -host-call-special '[:static-call clojure.lang.Util/identical] [expr expected opts] (special-identical?/check-host-call-special-identical expr expected opts))
-(defmethod -host-call-special '[:static-call clojure.lang.RT/nth] [expr expected opts] (nth/invoke-nth expr expected opts))
 
 (defn typing-rule-opts [expr]
   {:post [(map? %)]}
@@ -474,78 +466,7 @@
            :args cargs
            u/expr-type t)))
 
-(defmethod -invoke-apply 'clojure.core/concat [expr expected opts] (concat/check-invoke-apply-concat expr expected opts))
-(defmethod -invoke-apply 'clojure.core/hash-map [expr expected opts] (hash-map/check-invoke-apply-hash-map expr expected opts))
-(defmethod -invoke-special 'clojure.tools.cli/cli [expr expected opts] (cli/check-special-cli expr expected opts))
-
-; FIXME this needs a line number from somewhere!
-(defmethod -host-call-special '[:instance-call clojure.lang.MultiFn/addMethod]
-  [expr expected {::vs/keys [check-config]
-                  ::check/keys [check-expr] :as opts}]
-  {:pre [(every? (every-pred (complement u/expr-type)
-                             (comp #{:unanalyzed} :op))
-                 (cons (:target expr) (:args expr)))]
-   :post [#_(every? :post-done (cons (:target %) (:args %)))]}
-  (when-not (= 2 (count (:args expr)))
-    (err/int-error "Wrong arguments to clojure.lang.MultiFn/addMethod" opts))
-  (let [checker (cenv/checker opts)
-        {[dispatch-val-expr _] :args target :target :keys [env] :as expr}
-        (cond-> expr
-          (-> expr :target :form symbol?) (update :target ana2/run-passes opts))
-        _ (when-not (= :var (:op target))
-            (err/int-error "Must call addMethod with a literal var" opts))
-        var (:var target)
-        _ (assert (var? var))
-        mmsym (coerce/var->symbol var)
-        expr (assoc expr
-                    u/expr-type (below/maybe-check-below
-                                  (r/ret (c/RClass-of clojure.lang.MultiFn opts))
-                                  expected
-                                  (assoc opts ::vs/current-expr expr)))
-        default? (cu/default-defmethod? var (ast-u/emit-form-fn dispatch-val-expr opts))
-        unannotated-def (:unannotated-def check-config)]
-    (cond
-      (and (= :unchecked unannotated-def)
-           (not (var-env/lookup-Var-nofail mmsym opts)))
-      (-> expr
-          (update :args #(mapv (fn [e] (ana2/run-passes e opts)) %)))
-
-      ;skip if warn-on-unannotated-vars is in effect
-      (or (and (ns-opts/warn-on-unannotated-vars? checker (cu/expr-ns expr opts))
-               (not (var-env/lookup-Var-nofail mmsym opts)))
-          (not (var-env/check-var? checker mmsym)))
-      (do (u/tc-warning (str "Not checking defmethod " mmsym " with dispatch value: " 
-                             (pr-str (ast-u/emit-form-fn dispatch-val-expr opts)))
-                        opts)
-          (-> expr
-              (update :args #(mapv (fn [e] (ana2/run-passes e opts)) %))))
-      :else
-      (let [{[dispatch-val-expr method-expr] :args :as expr}
-            (-> expr
-                (update :args #(-> %
-                                   (update 0 check-expr nil opts)
-                                   (update 1 (fn [e] (-> e (ana2/analyze-outer-root opts) (ana2/run-pre-passes opts)))))))
-            _ (assert (= :var (:op target)))
-            _ (when-not (= :fn (:op method-expr))
-                (err/int-error (str "Method must be a fn") opts))
-            dispatch-type (mm/multimethod-dispatch-type mmsym opts)]
-        (if-not dispatch-type
-          (err/tc-delayed-error (str "Multimethod requires dispatch type: " mmsym
-                                     "\n\nHint: defmulti must be checked before its defmethods")
-                                {:return (-> expr
-                                             (update-in [:args 1] ana2/run-passes opts))}
-                                (assoc opts ::vs/current-env env))
-          (let [method-expected (var-env/type-of mmsym opts)
-                cmethod-expr 
-                (let [opts (assoc opts ::multi-u/current-mm (when-not default?
-                                                              {:dispatch-fn-type dispatch-type
-                                                               :dispatch-val-ret (u/expr-type dispatch-val-expr)}))]
-                  (check-expr method-expr (r/ret method-expected) opts))]
-            (-> expr
-                (assoc-in [:args 1] cmethod-expr))))))))
-
-;;TODO attach new :args etc.
-;;convert apply to normal function application
+(defmethod -host-call-special '[:instance-call clojure.lang.MultiFn/addMethod] [expr expected opts] (multi-fn/check-instance-call-addMethod expr expected opts))
 (defmethod -invoke-apply :default [expr expected opts])
 
 ;(ann internal-special-form [Expr (U nil TCResult) -> Expr])
@@ -630,6 +551,14 @@
 
 ;; extensions
 
+(defmethod -host-call-special :default [expr expected opts])
+(defmethod -host-call-special '[:static-call clojure.lang.PersistentArrayMap/createAsIfByAssoc] [expr expected opts] (create-map/create-host-call-special-pam-createAsIfByAssoc expr expected opts))
+(defmethod -host-call-special '[:static-call clojure.lang.PersistentHashMap/create] [expr expected opts] (create-map/check-host-call-special-phm-create expr expected opts))
+(defmethod -host-call-special '[:static-call clojure.lang.RT/get] [expr expected opts] (get/invoke-get expr expected opts))
+(defmethod -host-call-special '[:static-call clojure.lang.Util/equiv] [expr expected opts] (=/check-host-call-special-equiv expr expected opts))
+(defmethod -host-call-special '[:static-call clojure.lang.Util/identical] [expr expected opts] (special-identical?/check-host-call-special-identical expr expected opts))
+(defmethod -host-call-special '[:static-call clojure.lang.RT/nth] [expr expected opts] (nth/invoke-nth expr expected opts))
+
 (defmethod -invoke-special :default [expr expected opts])
 #?(:clj
    (do
@@ -660,8 +589,10 @@
 (defmethod -invoke-special 'clojure.core/seq? [expr expected opts] (special-seq?/check-special-seq? expr expected opts))
 (defmethod -invoke-special 'clojure.core/to-array [expr expected opts] (to-array/check-to-array expr expected opts))
 (defmethod -invoke-special 'clojure.core/vector [expr expected opts] (vector/check-special-vector expr expected opts))
+(defmethod -invoke-special 'clojure.tools.cli/cli [expr expected opts] (cli/check-special-cli expr expected opts))
 
-(defmethod -host-call-special :default [expr expected opts])
+(defmethod -invoke-apply 'clojure.core/concat [expr expected opts] (concat/check-invoke-apply-concat expr expected opts))
+(defmethod -invoke-apply 'clojure.core/hash-map [expr expected opts] (hash-map/check-invoke-apply-hash-map expr expected opts))
 
 (defmethod -check ::ana2/def [expr expected opts] (def/check-def expr expected opts))
 (defmethod -check ::ana2/host-call [expr expected opts] (host-interop/check-host-call -host-call-special expr expected opts))
