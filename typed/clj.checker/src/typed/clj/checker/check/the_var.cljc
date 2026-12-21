@@ -13,12 +13,13 @@
             [clojure.core.typed.coerce-utils :as coerce]
             [clojure.core.typed.current-impl :as impl]
             [clojure.core.typed.util-vars :as vs]
+            [typed.clj.checker.check.var :as var]
             [typed.cljc.checker.check-below :as below]
             [typed.cljc.checker.proposition-ops :as fo]
             [typed.cljc.checker.type-ctors :as c]
             [typed.cljc.checker.type-rep :as r]
-            [typed.cljc.runtime.env :as cenv]
             [typed.cljc.checker.var-env :as var-env]
+            [typed.cljc.runtime.env :as cenv]
             [typed.cljc.checker.utils :as u])
   (:import (clojure.lang Var)))
 
@@ -38,7 +39,7 @@
             macro? r/-any
             ;; :infer-vars are enabled for this namespace, this
             ;; var object is the dynamic type
-            ((requiring-resolve 'typed.clj.checker.check/should-infer-vars?) expr opts) (r/-unchecked id)
+            (var/should-infer-vars? expr opts) (r/-unchecked id)
             :else (err/tc-delayed-error (str "Unannotated var reference: " id)
                                         {:form (ast-u/emit-form-fn expr opts)
                                          :return (r/TCError-maker)}

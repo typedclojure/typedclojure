@@ -82,6 +82,7 @@
             [typed.cljc.checker.check.special.not :as special-not]
             [typed.cljc.checker.check.unanalyzed :as unanalyzed]
             [typed.cljc.checker.check.utils :as cu]
+            [typed.cljc.checker.check.var :as var]
             [typed.cljc.checker.check.with-meta :as with-meta]
             [typed.cljc.checker.cs-gen :as cgen]
             [typed.cljc.checker.cs-rep :as crep]
@@ -297,85 +298,9 @@
                       (ana2/run-passes opts)
                       (assoc u/expr-type res)))))))))))
 
-
-;;TODO move to file
-(defn should-infer-vars? [expr opts]
-  (-> (cu/expr-ns expr opts)
-      find-ns
-      meta
-      :core.typed
-      :experimental
-      (contains? :infer-vars)))
-
-(defn check-var [{:keys [var] :as expr} expected {::vs/keys [check-config] :as opts}]
-  {:pre [(var? var)]}
-  (let [opts (assoc opts ::vs/current-expr expr)
-        checker (cenv/checker opts)
-        id (coerce/var->symbol var)
-        _ (when-not (var-env/used-var? checker id)
-            (var-env/add-used-var checker id))
-        vsym id
-        ut (var-env/get-untyped-var checker (cu/expr-ns expr opts) vsym opts)
-        t (var-env/lookup-Var-nofail vsym opts)]
-    ;(prn " annotation" t)
-    ;(prn " untyped annotation" ut)
-    (cond
-      ;; we have an untyped annotation
-      ut
-      (if (cu/should-rewrite? opts)
-        (assoc (cu/add-cast expr ut
-                            {:positive (str "Annotation for " vsym)
-                             :negative (str (cu/expr-ns expr opts))}
-                            opts)
-               u/expr-type (below/maybe-check-below
-                             (r/ret ut)
-                             expected
-                             opts))
-        (err/tc-delayed-error
-          (str "Untyped var " id " found, but unable to rewrite to add contract")
-          {:return (assoc expr
-                          u/expr-type (cu/error-ret expected))}
-          opts))
-
-      ;; we have a typed annotation
-      t
-      (assoc expr
-             u/expr-type (below/maybe-check-below
-                           (r/ret t)
-                           expected
-                           opts))
-
-      ;; :infer-vars are enabled for this namespace, this
-      ;; var dereference is the dynamic type
-      (or (should-infer-vars? expr opts)
-          (impl/impl-case opts
-            :clojure (= :unchecked (:unannotated-var check-config))
-            :cljs nil))
-      (do
-        (println (str "Inferring " vsym " dereference as Unchecked"))
-        (assoc expr
-               u/expr-type (below/maybe-check-below
-                             (r/ret (r/-unchecked vsym))
-                             expected
-                             opts)))
-      (impl/impl-case opts
-        :clojure (= :any (:unannotated-var check-config))
-        :cljs nil)
-      (do
-        (println (str "Inferring " vsym " dereference as Any"))
-        (assoc expr
-               u/expr-type (below/maybe-check-below
-                             (r/ret r/-any)
-                             expected
-                             opts)))
-
-
-      :else
-      (err/tc-delayed-error
-        (str "Unannotated var " id)
-        {:return (assoc expr
-                        u/expr-type (cu/error-ret expected))}
-        opts))))
+(defmethod -check ::ana2/var
+  [expr expected opts]
+  (var/check-var expr expected opts))
 
 (defmulti -invoke-special (fn [{{:keys [form env] :as fexpr} :fn :as expr} expected opts]
                             {:pre [(= :invoke (:op expr))
