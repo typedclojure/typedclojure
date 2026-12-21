@@ -79,6 +79,7 @@
             [typed.cljc.checker.check.nth :as nth]
             [typed.cljc.checker.check.nthnext :as nthnext]
             [typed.cljc.checker.check.print-env :as print-env]
+            [typed.cljc.checker.check.special.assoc :as assoc]
             [typed.cljc.checker.check.special.cast :as cast]
             [typed.cljc.checker.check.special.loop :as special-loop]
             [typed.cljc.checker.check.special.not :as special-not]
@@ -802,47 +803,9 @@
                    opts))
   nil)
 
-;assoc
 (defmethod -invoke-special 'clojure.core/assoc
-  [{:keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(-> % u/expr-type r/TCResult?)]}
-  (let [[target & keyvals] args
-
-        _ (when-not (<= 3 (count args))
-            (err/int-error (str "assoc accepts at least 3 arguments, found "
-                                     (count args))
-                           opts))
-        _ (when-not (even? (count keyvals))
-            (err/int-error "assoc accepts an even number of keyvals" opts))
-
-        ctarget (check-expr target nil opts)
-        targetun (-> ctarget u/expr-type r/ret-t)
-        ckeyvals (mapv #(check-expr % nil opts) keyvals)
-        keypair-types (partition 2 (map u/expr-type ckeyvals))
-        cargs (into [ctarget] ckeyvals)]
-    (if-let [new-hmaps (assoc-u/assoc-type-pairs targetun keypair-types opts)]
-      (-> expr
-        (update :fn check-expr nil opts)
-        (assoc
-          :args cargs
-          u/expr-type (below/maybe-check-below
-                        (r/ret new-hmaps
-                               (fo/-true-proposition)) ;assoc never returns nil
-                        expected
-                        opts)))
-      
-      ;; to do: improve this error message
-      (err/tc-delayed-error (str "A call to assoc failed to type check with target expression of type:\n\t" (prs/unparse-type targetun opts)
-                                 "\nand key/value pairs of types: \n\t"
-                                 (str/join " " (map (comp pr-str #(prs/unparse-type % opts) :t u/expr-type) ckeyvals)))
-                            ;; first argument is to blame, gather any blame information from there
-                            {:expected (u/expr-type ctarget)
-                             :return (-> expr
-                                         (update :fn check-expr nil opts)
-                                         (assoc
-                                           :args cargs
-                                           u/expr-type (cu/error-ret expected)))}
-                            opts))))
+  [expr expected opts]
+  (assoc/check-special-assoc expr expected opts))
 
 (defmethod -invoke-special 'clojure.core/dissoc
   [{fexpr :fn :keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
