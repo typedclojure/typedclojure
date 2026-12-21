@@ -472,24 +472,7 @@
            :args cargs
            u/expr-type t)))
 
-;(apply concat hmap)
-(defmethod -invoke-apply 'clojure.core/concat
-  [{[_concat-fn_ & args] :args :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(or (nil? %)
-              (and (-> % u/expr-type r/TCResult?)
-                   (vector? (:args %))))]}
-  (let [cargs (mapv #(check-expr % nil opts) args) ;FIXME possible repeated check-expr
-        tmap (when (= 1 (count cargs))
-               (c/fully-resolve-type (r/ret-t (u/expr-type (last cargs))) opts))]
-    (let [opts (assoc opts ::vs/current-expr expr)]
-      (when (r/HeterogeneousMap? tmap)
-        (let [r (c/HMap->KwArgsSeq tmap)]
-          (-> expr
-              (update :fn check-expr nil opts)
-              (assoc u/expr-type (below/maybe-check-below
-                                   (r/ret r (fo/-true-proposition))
-                                   expected
-                                   opts))))))))
+(defmethod -invoke-apply 'clojure.core/concat [expr expected opts] (concat/check-invoke-apply-concat expr expected opts))
 
 ;apply hash-map
 (defmethod -invoke-apply 'clojure.core/hash-map
