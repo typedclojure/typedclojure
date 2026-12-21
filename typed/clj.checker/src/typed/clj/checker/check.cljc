@@ -78,6 +78,7 @@
             [typed.cljc.checker.check.nth :as nth]
             [typed.cljc.checker.check.nthnext :as nthnext]
             [typed.cljc.checker.check.print-env :as print-env]
+            [typed.cljc.checker.check.print-proposition-set :as print-propositionset]
             [typed.cljc.checker.check.special.assoc :as assoc]
             [typed.cljc.checker.check.special.cast :as cast]
             [typed.cljc.checker.check.special.concat :as concat]
@@ -95,9 +96,6 @@
             [typed.cljc.checker.cs-rep :as crep]
             [typed.cljc.checker.lex-env :as lex]
             [typed.cljc.checker.ns-deps-utils :as ns-depsu]
-            [typed.cljc.checker.object-rep :as obj]
-            [typed.cljc.checker.proposition-ops :as fo]
-            [typed.cljc.checker.proposition-rep :as fl]
             [typed.cljc.checker.type-ctors :as c]
             [typed.cljc.checker.type-rep :as r]
             [typed.cljc.checker.utils :as u]
@@ -105,11 +103,6 @@
             [typed.cljc.runtime.env :as cenv]
             [typed.cljc.runtime.env-utils :as env-utils])
   (:import (clojure.lang Var)))
-
-;==========================================================
-; # Type Checker
-;
-; The type checker is implemented here.
 
 (declare check-top-level)
 
@@ -264,10 +257,145 @@
                                 (sort-by :pos results)))]
              (cache/remove-stale-cache-entries ns ns-form-str (map :sform forms-info) slurped opts))))))))
 
-(defn check-ns-and-deps [nsym opts] (cu/check-ns-and-deps nsym check-ns1 opts))
+;; Extensions
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;; Checker
+(defn host-call-qname [{:keys [target] :as expr} _expected opts]
+  {:pre [(= :host-call (:op expr))
+         (= :unanalyzed (:op target))]
+   :post [((some-fn nil?
+                    (con/hvector-c? #{:static-call
+                                      :instance-call}
+                                    symbol?))
+           %)]}
+  (when ((some-fn symbol? class?) (:form target))
+    (let [target (ana2/run-passes target opts)]
+      (or (when-let [csym (and (= :const (:op target))
+                               (= :class (:type target))
+                               (:form target))]
+            [:static-call (symbol
+                            (name
+                              (cond-> csym
+                                (not (symbol? csym)) coerce/Class->symbol))
+                            (str (:method expr)))])
+          (when-let [tag (:tag target)]
+            (let [tag (cond-> tag
+                        (class? tag) coerce/Class->symbol)]
+              (when (symbol? tag)
+                (let [sym (symbol (str tag) (str (:method expr)))]
+                  [:instance-call sym]))))))))
+
+;(ann internal-special-form [Expr (U nil TCResult) -> Expr])
+(u/special-do-op spec/special-form internal-special-form)
+(defmulti -host-call-special #'host-call-qname)
+(defmulti -invoke-apply (fn [{[{:keys [op form env] :as fexpr} :as args] :args :as expr} expected opts]
+                          {:pre [(= :invoke (:op expr))]
+                           :post [((some-fn nil? symbol?) %)]}
+                          (when (seq args)
+                            (assert (= :unanalyzed op))
+                            (-> form
+                                (ana2/resolve-sym env opts)
+                                (ana2/var->sym opts)))))
+(defmulti -invoke-special (fn [{{:keys [form env] :as fexpr} :fn :as expr} expected opts]
+                            {:pre [(= :invoke (:op expr))
+                                   (= :unanalyzed (:op fexpr))]
+                             :post [((some-fn nil? symbol?) %)]}
+                            (-> form
+                                (ana2/resolve-sym env opts)
+                                (ana2/var->sym opts))))
+(defmulti -new-special (fn [{{:keys [form env] :as cls-expr} :class :as expr} expected opts]
+                         {:pre [(= :maybe-class (:op cls-expr))]
+                          :post [((some-fn nil? symbol?) %)]}
+                         (let [cls (ana2/resolve-sym form
+                                                     ; `new` ignores locals
+                                                     (assoc env :locals {})
+                                                     opts)]
+                           (when (class? cls)
+                             (coerce/Class->symbol cls)))))
+
+(defmethod internal-special-form :clojure.core.typed/cast [expr expected opts] (cast/check-cast expr expected opts))
+(defmethod internal-special-form :clojure.core.typed/loop [expr expected opts] (special-loop/check-special-loop expr expected opts))
+
+(defmethod internal-special-form :default
+  [expr expected opts]
+  (err/tc-delayed-error
+    "Unknown special form"
+    {:return (assoc expr
+                    u/expr-type (cu/error-ret expected))}
+    opts))
+
+
+(defmethod -host-call-special '[:instance-call clojure.lang.MultiFn/addMethod] [expr expected opts] (multi-fn/check-instance-call-addMethod expr expected opts))
+(defmethod -host-call-special '[:static-call clojure.lang.PersistentArrayMap/createAsIfByAssoc] [expr expected opts] (create-map/create-host-call-special-pam-createAsIfByAssoc expr expected opts))
+(defmethod -host-call-special '[:static-call clojure.lang.PersistentHashMap/create] [expr expected opts] (create-map/check-host-call-special-phm-create expr expected opts))
+(defmethod -host-call-special '[:static-call clojure.lang.RT/get] [expr expected opts] (get/invoke-get expr expected opts))
+(defmethod -host-call-special '[:static-call clojure.lang.RT/nth] [expr expected opts] (nth/invoke-nth expr expected opts))
+(defmethod -host-call-special '[:static-call clojure.lang.Util/equiv] [expr expected opts] (=/check-host-call-special-equiv expr expected opts))
+(defmethod -host-call-special '[:static-call clojure.lang.Util/identical] [expr expected opts] (special-identical?/check-host-call-special-identical expr expected opts))
+(defmethod -host-call-special :default [expr expected opts])
+
+(defmethod -new-special 'clojure.lang.MultiFn [expr expected opts] (multi-fn/check-new-MultiFn expr expected opts))
+(defmethod -new-special :default [expr expected opts])
+
+#?(:clj (defmethod -invoke-special 'io.github.frenchy64.fully-satisfies.requiring-resolve/requiring-resolve [expr expected opts] (requiring-resolve/check-requiring-resolve expr expected opts)))
+(defmethod -invoke-special 'clojure.core.typed/inst-poly-ctor [expr expected opts] (inst-poly-ctor/check-special-inst-poly-ctor expr expected opts))
+(defmethod -invoke-special 'clojure.core.typed/into-array>* [expr expected opts] (into-array>/check-invoke-into-array>*))
+(defmethod -invoke-special 'clojure.core.typed/print-env [expr expected opts] (print-env/check-print-env expr expected opts))
+(defmethod -invoke-special 'clojure.core.typed/print-propositionset [expr expected opts] (print-propositionset/check-print-propositionset expr expected opts))
+(defmethod -invoke-special 'clojure.core/= [expr expected opts] (=/check-special-= expr expected opts))
+(defmethod -invoke-special 'clojure.core/apply [expr expected opts] (apply/maybe-check-apply -invoke-apply expr expected opts))
+(defmethod -invoke-special 'clojure.core/assoc [expr expected opts] (assoc/check-special-assoc expr expected opts))
+(defmethod -invoke-special 'clojure.core/cast [expr expected opts] (special-cast-jvm/check-special-cast expr expected opts))
+(defmethod -invoke-special 'clojure.core/conj [expr expected opts] (conj/check-special-conj expr expected opts))
+(defmethod -invoke-special 'clojure.core/dissoc [expr expected opts] (dissoc/check-special-dissoc expr expected opts))
+(defmethod -invoke-special 'clojure.core/extend [expr expected opts] (extend/check-special-extend expr expected opts))
+(defmethod -invoke-special 'clojure.core/get [expr expected opts] (get/invoke-get expr expected opts))
+(defmethod -invoke-special 'clojure.core/instance? [expr expected opts] (special-instance?/check-special-instance? expr expected opts))
+(defmethod -invoke-special 'clojure.core/isa? [expr expected opts] (isa?/check-isa? expr expected opts))
+(defmethod -invoke-special 'clojure.core/merge [expr expected opts] (merge/check-special-merge expr expected opts))
+(defmethod -invoke-special 'clojure.core/next [expr expected opts] (nthnext/check-next expr expected opts))
+(defmethod -invoke-special 'clojure.core/not [expr expected opts] (special-not/check-special-not expr expected opts))
+(defmethod -invoke-special 'clojure.core/not= [expr expected opts] (not=/check-special-not= expr expected opts))
+(defmethod -invoke-special 'clojure.core/nth [expr expected opts] (nth/invoke-nth expr expected opts))
+(defmethod -invoke-special 'clojure.core/nthnext [expr expected opts] (nthnext/check-nthnext expr expected opts))
+(defmethod -invoke-special 'clojure.core/push-thread-bindings [expr expected opts] (push-thread-bindings/check-special-push-thread-bindings expr expected opts))
+(defmethod -invoke-special 'clojure.core/requiring-resolve [expr expected opts] (requiring-resolve/check-requiring-resolve expr expected opts))
+(defmethod -invoke-special 'clojure.core/rest [expr expected opts] (nthnext/check-rest expr expected opts))
+(defmethod -invoke-special 'clojure.core/satisfies? [expr expected opts] (special-satisfies?/check-special-satisfies? expr expected opts))
+(defmethod -invoke-special 'clojure.core/seq [expr expected opts] (seq/check-seq expr expected opts))
+(defmethod -invoke-special 'clojure.core/seq? [expr expected opts] (special-seq?/check-special-seq? expr expected opts))
+(defmethod -invoke-special 'clojure.core/to-array [expr expected opts] (to-array/check-to-array expr expected opts))
+(defmethod -invoke-special 'clojure.core/vector [expr expected opts] (vector/check-special-vector expr expected opts))
+(defmethod -invoke-special 'clojure.tools.cli/cli [expr expected opts] (cli/check-special-cli expr expected opts))
+(defmethod -invoke-special :default [expr expected opts])
+
+(defmethod -invoke-apply 'clojure.core/concat [expr expected opts] (concat/check-invoke-apply-concat expr expected opts))
+(defmethod -invoke-apply 'clojure.core/hash-map [expr expected opts] (hash-map/check-invoke-apply-hash-map expr expected opts))
+(defmethod -invoke-apply :default [expr expected opts])
+
+(defmethod -check ::ana2/def [expr expected opts] (def/check-def expr expected opts))
+(defmethod -check ::ana2/host-call [expr expected opts] (host-interop/check-host-call -host-call-special expr expected opts))
+(defmethod -check ::ana2/host-field [expr expected opts] (host-interop/check-host-interop expr expected opts))
+(defmethod -check ::ana2/host-interop [expr expected opts] (host-interop/check-host-interop expr expected opts))
+(defmethod -check ::ana2/keyword-invoke [expr expected opts] (keyword-invoke/check-keyword-invoke expr expected opts))
+(defmethod -check ::ana2/maybe-class [expr expected opts] (maybe-class/check-maybe-class expr expected opts))
+(defmethod -check ::ana2/maybe-host-form [expr expected opts] (host-interop/check-maybe-host-form expr expected opts))
+(defmethod -check ::ana2/new [expr expected opts] (new/check-new expr expected -new-special opts))
+(defmethod -check ::ana2/protocol-invoke [expr expected opts] (protocol-invoke/check-protocol-invoke expr expected opts))
+(defmethod -check ::ana2/the-var [expr expected opts] (the-var/check-the-var expr expected opts))
+(defmethod -check ::ana2/var [expr expected opts] (var/check-var expr expected opts))
+(defmethod -check ::jana2/case [expr expected opts] (case/check-case expr expected opts))
+(defmethod -check ::jana2/case-test [expr expected opts] (case/check-case-test expr expected opts))
+(defmethod -check ::jana2/deftype [expr expected opts] (deftype/check-deftype expr expected opts))
+(defmethod -check ::jana2/import [expr expected opts] (import/check-import expr expected opts))
+(defmethod -check ::jana2/instance-method [expr expected opts] (method/check-method expr expected {} opts))
+(defmethod -check ::jana2/instance? [expr expected opts] (instance?/check-instance? expr expected opts))
+(defmethod -check ::jana2/monitor-enter [expr expected opts] (monitor/check-monitor expr expected opts))
+(defmethod -check ::jana2/monitor-exit  [expr expected opts] (monitor/check-monitor expr expected opts))
+(defmethod -check ::jana2/prim-invoke [expr expected opts] (prim-invoke/check-prim-invoke expr expected opts))
+(defmethod -check ::jana2/reify [expr expected opts] (reify/check-reify expr expected opts))
+(defmethod -check ::jana2/static-method [expr expected opts] (method/check-method expr expected {} opts))
+
+(defn check-ns-and-deps [nsym opts] (cu/check-ns-and-deps nsym check-ns1 opts))
 
 (def ^:private *register-exts (delay (configs/register-clj-config-exts)))
 
@@ -304,179 +432,6 @@
                       (ana2/run-passes opts)
                       (assoc u/expr-type res)))))))))))
 
-
-
-(defn host-call-qname [{:keys [target] :as expr} _expected opts]
-  {:pre [(= :host-call (:op expr))
-         (= :unanalyzed (:op target))]
-   :post [((some-fn nil?
-                    (con/hvector-c? #{:static-call
-                                      :instance-call}
-                                    symbol?))
-           %)]}
-  (when ((some-fn symbol? class?) (:form target))
-    (let [target (ana2/run-passes target opts)]
-      (or (when-let [csym (and (= :const (:op target))
-                               (= :class (:type target))
-                               (:form target))]
-            [:static-call (symbol
-                            (name
-                              (cond-> csym
-                                (not (symbol? csym)) coerce/Class->symbol))
-                            (str (:method expr)))])
-          (when-let [tag (:tag target)]
-            (let [tag (cond-> tag
-                        (class? tag) coerce/Class->symbol)]
-              (when (symbol? tag)
-                (let [sym (symbol (str tag) (str (:method expr)))]
-                  [:instance-call sym]))))))))
-
-(defmulti -invoke-special (fn [{{:keys [form env] :as fexpr} :fn :as expr} expected opts]
-                            {:pre [(= :invoke (:op expr))
-                                   (= :unanalyzed (:op fexpr))]
-                             :post [((some-fn nil? symbol?) %)]}
-                            (-> form
-                                (ana2/resolve-sym env opts)
-                                (ana2/var->sym opts))))
-
-(defmethod -invoke-special 'clojure.core.typed/print-env [expr expected opts] (print-env/check-print-env expr expected opts))
-
-;filter printing
-(defmethod -invoke-special 'clojure.core.typed/print-propositionset
-  [expr expected {::check/keys [check-expr] :as opts}]
-  {:post [(-> % u/expr-type r/TCResult?)]}
-  (when-not (= 2 (count (:args expr)))
-    (err/int-error (str "Wrong arguments to print-propositionset. Expected 2, found " (count (:args expr))) opts))
-  (let [{[debug-string form :as args] :args :as expr} (-> expr
-                                                          (update-in [:args 0] ana2/run-passes opts))
-        _ (when-not (= :const (:op debug-string)) 
-            (err/int-error "Must pass print-propositionset a string literal as the first argument." opts))
-        cform (check-expr form expected opts)
-        cargs (assoc args 1 cform)
-        t (u/expr-type cform)]
-    ;DO NOT REMOVE
-    (println (:val debug-string))
-    (flush)
-    ;(prn (:fl t))
-    (let [opts (prs/with-unparse-ns opts (cu/expr-ns expr opts))] 
-      (if (fl/PropositionSet? (:fl t))
-        (do ((requiring-resolve 'clojure.pprint/pprint) (prs/unparse-proposition-set (:fl t) opts))
-            (flush))
-        (prn (:fl t)))
-      (prn (prs/unparse-object (:o t) opts)))
-    ;DO NOT REMOVE
-    (assoc expr
-           :args cargs
-           u/expr-type t)))
-
-;(ann internal-special-form [Expr (U nil TCResult) -> Expr])
-(u/special-do-op spec/special-form internal-special-form)
-
-(defmethod internal-special-form :clojure.core.typed/cast [expr expected opts] (cast/check-cast expr expected opts))
-(defmethod internal-special-form :clojure.core.typed/loop [expr expected opts] (special-loop/check-special-loop expr expected opts))
-
-(defmethod internal-special-form :default
-  [expr expected opts]
-  (err/tc-delayed-error
-    "Unknown special form"
-    {:return (assoc expr
-                    u/expr-type (cu/error-ret expected))}
-    opts))
-
-
-;; extensions
-
-(defmulti -host-call-special #'host-call-qname)
-(defmulti -invoke-apply (fn [{[{:keys [op form env] :as fexpr} :as args] :args :as expr} expected opts]
-                          {:pre [(= :invoke (:op expr))]
-                           :post [((some-fn nil? symbol?) %)]}
-                          (when (seq args)
-                            (assert (= :unanalyzed op))
-                            (-> form
-                                (ana2/resolve-sym env opts)
-                                (ana2/var->sym opts)))))
-(defmulti -new-special (fn [{{:keys [form env] :as cls-expr} :class :as expr} expected opts]
-                         {:pre [(= :maybe-class (:op cls-expr))]
-                          :post [((some-fn nil? symbol?) %)]}
-                         (let [cls (ana2/resolve-sym form
-                                                     ; `new` ignores locals
-                                                     (assoc env :locals {})
-                                                     opts)]
-                           (when (class? cls)
-                             (coerce/Class->symbol cls)))))
-
-(defmethod -host-call-special '[:instance-call clojure.lang.MultiFn/addMethod] [expr expected opts] (multi-fn/check-instance-call-addMethod expr expected opts))
-(defmethod -host-call-special '[:static-call clojure.lang.PersistentArrayMap/createAsIfByAssoc] [expr expected opts] (create-map/create-host-call-special-pam-createAsIfByAssoc expr expected opts))
-(defmethod -host-call-special '[:static-call clojure.lang.PersistentHashMap/create] [expr expected opts] (create-map/check-host-call-special-phm-create expr expected opts))
-(defmethod -host-call-special '[:static-call clojure.lang.RT/get] [expr expected opts] (get/invoke-get expr expected opts))
-(defmethod -host-call-special '[:static-call clojure.lang.RT/nth] [expr expected opts] (nth/invoke-nth expr expected opts))
-(defmethod -host-call-special '[:static-call clojure.lang.Util/equiv] [expr expected opts] (=/check-host-call-special-equiv expr expected opts))
-(defmethod -host-call-special '[:static-call clojure.lang.Util/identical] [expr expected opts] (special-identical?/check-host-call-special-identical expr expected opts))
-(defmethod -host-call-special :default [expr expected opts])
-
-(defmethod -new-special 'clojure.lang.MultiFn [expr expected opts] (multi-fn/check-new-MultiFn expr expected opts))
-(defmethod -new-special :default [expr expected opts])
-
-(defmethod -invoke-special :default [expr expected opts])
-#?(:clj
-   (do
-     (defmethod -invoke-special 'io.github.frenchy64.fully-satisfies.requiring-resolve/requiring-resolve [expr expected opts] (requiring-resolve/check-requiring-resolve expr expected opts))
-     )
-   )
-(defmethod -invoke-special 'clojure.core.typed/inst-poly-ctor [expr expected opts] (inst-poly-ctor/check-special-inst-poly-ctor expr expected opts))
-(defmethod -invoke-special 'clojure.core.typed/into-array>* [expr expected opts] (into-array>/check-invoke-into-array>*))
-(defmethod -invoke-special 'clojure.core/= [expr expected opts] (=/check-special-= expr expected opts))
-(defmethod -invoke-special 'clojure.core/apply [expr expected opts] (apply/maybe-check-apply -invoke-apply expr expected opts))
-(defmethod -invoke-special 'clojure.core/assoc [expr expected opts] (assoc/check-special-assoc expr expected opts))
-(defmethod -invoke-special 'clojure.core/cast [expr expected opts] (special-cast-jvm/check-special-cast expr expected opts))
-(defmethod -invoke-special 'clojure.core/conj [expr expected opts] (conj/check-special-conj expr expected opts))
-(defmethod -invoke-special 'clojure.core/dissoc [expr expected opts] (dissoc/check-special-dissoc expr expected opts))
-(defmethod -invoke-special 'clojure.core/extend [expr expected opts] (extend/check-special-extend expr expected opts))
-(defmethod -invoke-special 'clojure.core/get [expr expected opts] (get/invoke-get expr expected opts))
-(defmethod -invoke-special 'clojure.core/instance? [expr expected opts] (special-instance?/check-special-instance? expr expected opts))
-(defmethod -invoke-special 'clojure.core/isa? [expr expected opts] (isa?/check-isa? expr expected opts))
-(defmethod -invoke-special 'clojure.core/merge [expr expected opts] (merge/check-special-merge expr expected opts))
-(defmethod -invoke-special 'clojure.core/next [expr expected opts] (nthnext/check-next expr expected opts))
-(defmethod -invoke-special 'clojure.core/not [expr expected opts] (special-not/check-special-not expr expected opts))
-(defmethod -invoke-special 'clojure.core/not= [expr expected opts] (not=/check-special-not= expr expected opts))
-(defmethod -invoke-special 'clojure.core/nth [expr expected opts] (nth/invoke-nth expr expected opts))
-(defmethod -invoke-special 'clojure.core/nthnext [expr expected opts] (nthnext/check-nthnext expr expected opts))
-(defmethod -invoke-special 'clojure.core/push-thread-bindings [expr expected opts] (push-thread-bindings/check-special-push-thread-bindings expr expected opts))
-(defmethod -invoke-special 'clojure.core/requiring-resolve [expr expected opts] (requiring-resolve/check-requiring-resolve expr expected opts))
-(defmethod -invoke-special 'clojure.core/rest [expr expected opts] (nthnext/check-rest expr expected opts))
-(defmethod -invoke-special 'clojure.core/satisfies? [expr expected opts] (special-satisfies?/check-special-satisfies? expr expected opts))
-(defmethod -invoke-special 'clojure.core/seq [expr expected opts] (seq/check-seq expr expected opts))
-(defmethod -invoke-special 'clojure.core/seq? [expr expected opts] (special-seq?/check-special-seq? expr expected opts))
-(defmethod -invoke-special 'clojure.core/to-array [expr expected opts] (to-array/check-to-array expr expected opts))
-(defmethod -invoke-special 'clojure.core/vector [expr expected opts] (vector/check-special-vector expr expected opts))
-(defmethod -invoke-special 'clojure.tools.cli/cli [expr expected opts] (cli/check-special-cli expr expected opts))
-
-(defmethod -invoke-apply 'clojure.core/concat [expr expected opts] (concat/check-invoke-apply-concat expr expected opts))
-(defmethod -invoke-apply 'clojure.core/hash-map [expr expected opts] (hash-map/check-invoke-apply-hash-map expr expected opts))
-(defmethod -invoke-apply :default [expr expected opts])
-
-(defmethod -check ::ana2/def [expr expected opts] (def/check-def expr expected opts))
-(defmethod -check ::ana2/host-call [expr expected opts] (host-interop/check-host-call -host-call-special expr expected opts))
-(defmethod -check ::ana2/host-field [expr expected opts] (host-interop/check-host-interop expr expected opts))
-(defmethod -check ::ana2/host-interop [expr expected opts] (host-interop/check-host-interop expr expected opts))
-(defmethod -check ::ana2/keyword-invoke [expr expected opts] (keyword-invoke/check-keyword-invoke expr expected opts))
-(defmethod -check ::ana2/maybe-class [expr expected opts] (maybe-class/check-maybe-class expr expected opts))
-(defmethod -check ::ana2/maybe-host-form [expr expected opts] (host-interop/check-maybe-host-form expr expected opts))
-(defmethod -check ::ana2/new [expr expected opts] (new/check-new expr expected -new-special opts))
-(defmethod -check ::ana2/protocol-invoke [expr expected opts] (protocol-invoke/check-protocol-invoke expr expected opts))
-(defmethod -check ::ana2/the-var [expr expected opts] (the-var/check-the-var expr expected opts))
-(defmethod -check ::ana2/var [expr expected opts] (var/check-var expr expected opts))
-(defmethod -check ::jana2/case [expr expected opts] (case/check-case expr expected opts))
-(defmethod -check ::jana2/case-test [expr expected opts] (case/check-case-test expr expected opts))
-(defmethod -check ::jana2/deftype [expr expected opts] (deftype/check-deftype expr expected opts))
-(defmethod -check ::jana2/import [expr expected opts] (import/check-import expr expected opts))
-(defmethod -check ::jana2/instance-method [expr expected opts] (method/check-method expr expected {} opts))
-(defmethod -check ::jana2/instance? [expr expected opts] (instance?/check-instance? expr expected opts))
-(defmethod -check ::jana2/monitor-enter [expr expected opts] (monitor/check-monitor expr expected opts))
-(defmethod -check ::jana2/monitor-exit  [expr expected opts] (monitor/check-monitor expr expected opts))
-(defmethod -check ::jana2/prim-invoke [expr expected opts] (prim-invoke/check-prim-invoke expr expected opts))
-(defmethod -check ::jana2/reify [expr expected opts] (reify/check-reify expr expected opts))
-(defmethod -check ::jana2/static-method [expr expected opts] (method/check-method expr expected {} opts))
 
 ;; public ops
 
