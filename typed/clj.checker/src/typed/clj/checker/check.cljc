@@ -81,6 +81,7 @@
             [typed.cljc.checker.check.print-env :as print-env]
             [typed.cljc.checker.check.special.assoc :as assoc]
             [typed.cljc.checker.check.special.cast :as cast]
+            [typed.cljc.checker.check.special.dissoc :as dissoc]
             [typed.cljc.checker.check.special.loop :as special-loop]
             [typed.cljc.checker.check.special.not :as special-not]
             [typed.cljc.checker.check.unanalyzed :as unanalyzed]
@@ -808,24 +809,8 @@
   (assoc/check-special-assoc expr expected opts))
 
 (defmethod -invoke-special 'clojure.core/dissoc
-  [{fexpr :fn :keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(or (nil? %)
-              (-> % u/expr-type r/TCResult?))]}
-  (let [_ (when-not (seq args)
-            (err/int-error (str "dissoc takes at least one argument, given: " (count args)) opts))
-        ;FIXME possible repeated type checking
-        [ctarget & cdissoc-args :as cargs] (mapv #(check-expr % nil opts) args)
-        ttarget (-> ctarget u/expr-type r/ret-t)
-        targs (map u/expr-type cdissoc-args)]
-    (when-let [new-t (assoc-u/dissoc-keys ttarget targs opts)]
-      (-> expr
-          (update :fn check-expr nil opts)
-          (assoc
-            :args cargs
-            u/expr-type (below/maybe-check-below
-                          (r/ret new-t)
-                          expected
-                          opts))))))
+  [expr expected opts]
+  (dissoc/check-special-dissoc expr expected opts))
 
 ; merge
 (defmethod -invoke-special 'clojure.core/merge
