@@ -48,6 +48,7 @@
             [typed.clj.checker.check.special.instance-huh :as special-instance?]
             [typed.clj.checker.check.special.not-equals :as not=]
             [typed.clj.checker.check.special.push-thread-bindings :as push-thread-bindings]
+            [typed.clj.checker.check.special.satisfies-huh :as special-satisfies?]
             [typed.clj.checker.check.special.seq-huh :as special-seq?]
             [typed.clj.checker.check.special.to-array :as to-array]
             [typed.clj.checker.check.the-var :as the-var]
@@ -1210,35 +1211,8 @@
   (special-instance?/check-special-instance? expr expected opts))
 
 (defmethod -invoke-special 'clojure.core/satisfies?
-  [{[cls-expr :as args] :args :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:pre [(every? (comp #{:unanalyzed} :op) args)]
-   :post [((some-fn nil?
-                    (comp r/TCResult? u/expr-type))
-           %)]}
-  (when-not (= 2 (count args))
-    (err/int-error (str "Wrong number of arguments to clojure.core/satisfies?,"
-                        " expected 2, given " (count (:args expr)))
-                   opts))
-  (when-some [v (when (symbol? (:form cls-expr))
-                  (let [v (ana2/resolve-sym (:form cls-expr)
-                                            (:env cls-expr)
-                                            opts)]
-                    (when (var? v)
-                      v)))]
-    (let [{[_ cexpr] :args :as expr}
-          (-> expr
-              (update-in [:args 1] check-expr nil opts))
-          inst-of (c/Protocol-with-unknown-params (symbol v) opts)
-          expr-tr (u/expr-type cexpr)]
-      (assoc expr
-             u/expr-type (below/maybe-check-below
-                           (r/ret (c/Un [r/-true r/-false] opts)
-                                  (fo/-FS (fo/-proposition-at inst-of (r/ret-o expr-tr))
-                                          (if (:extend-via-metadata @v)
-                                            fl/-top ;; satisfies? does not rule out metadata extension https://clojure.atlassian.net/browse/CLJ-2426
-                                            (fo/-not-proposition-at inst-of (r/ret-o expr-tr)))))
-                           expected
-                           opts)))))
+  [expr expected opts]
+  (special-satisfies?/check-special-satisfies? expr expected opts))
 
 (defmethod -check ::jana2/instance?
   [{cls :class the-expr :target :as expr} expected {::check/keys [check-expr] :as opts}]
