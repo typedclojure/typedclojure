@@ -147,9 +147,8 @@
   {:pre [(symbol? cls)
          (map? m)]}
   (let [^#?(:cljr Type :default Class) rcls (resolve cls)
-        _ (assert (or #?(:bb true :default false) (class? rcls)) {:cls cls :resolved rcls})
-        rsym (symbol (#?(:bb (fn [r] (str (-> r meta :ns ns-name) "." (-> r meta :name)))
-                         :cljr .FullName 
+        _ (assert (class? rcls) {:cls cls :resolved rcls})
+        rsym (symbol (#?(:cljr .FullName
                          :default .getName) rcls))
         {:keys [fields] :as info} (get defexpr-info rsym)
         _ (assert info (str "No info for expr " cls))
@@ -165,9 +164,8 @@
   {:pre [(symbol? cls)
          (every? vector? cases)]}
   (let [^#?(:cljr Type :default Class) rcls (resolve cls)
-        _ (assert (or #?(:bb true :default false) (class? rcls)) {:cls cls :resolved rcls})
-        rsym (symbol (#?(:bb (fn [r] (str (-> r meta :ns ns-name) "." (-> r meta :name)))
-                         :cljr .FullName 
+        _ (assert (class? rcls) {:cls cls :resolved rcls})
+        rsym (symbol (#?(:cljr .FullName 
                          :default .getName) rcls))
         {:keys [fields] :as info} (get defexpr-info rsym)
         _ (assert info (str "No info for expr " cls))

@@ -6,98 +6,94 @@
 ;;   the terms of this license.
 ;;   You must not remove this notice, or any other, from this software.
 
-(ns ^:typed.clojure ^:no-doc typed.clj.checker.check
-  (:refer-clojure :exclude [#?(:clj requiring-resolve)])
+(ns ^:typed.clojure typed.clj.checker.check
   (:require [typed.clojure :as t]
-            [typed.cljc.checker.check.cache :as cache]
-            [typed.cljc.checker.proposition-ops :as fo]
-            [clojure.core.typed.ast-utils :as ast-u]
+            #?(:cljr [clojure.clr.io :as io]
+               :default [clojure.java.io :as io])
             [clojure.core.typed.coerce-utils :as coerce]
             [clojure.core.typed.contract-utils :as con]
-            [clojure.core.typed.current-impl :as impl]
             [clojure.core.typed.errors :as err]
             [clojure.core.typed.runtime.configs :as configs]
             [clojure.core.typed.special-form :as spec]
-            [clojure.core.typed.util-vars :as vs]
-            #?(:cljr [clojure.clr.io :as io]
-               :default [clojure.java.io :as io])
+            [clojure.core.typed.util-vars :as-alias vs]
             [clojure.string :as str]
             [clojure.tools.reader :as reader]
             [clojure.tools.reader.reader-types :as readers]
-            #?(:clj [io.github.frenchy64.fully-satisfies.requiring-resolve :refer [requiring-resolve]])
             [typed.clj.analyzer :as jana2]
             [typed.clj.analyzer.passes.emit-form :as emit-form]
             [typed.clj.analyzer.utils :as jtau]
             [typed.clj.checker.analyze-clj :as ana-clj]
-            [typed.clj.checker.array-ops :as arr-ops]
-            [typed.clj.checker.assoc-utils :as assoc-u]
             [typed.clj.checker.check.case :as case]
             [typed.clj.checker.check.def :as def]
             [typed.clj.checker.check.deftype :as deftype]
             [typed.clj.checker.check.field :as field]
             [typed.clj.checker.check.host-interop :as host-interop]
             [typed.clj.checker.check.import :as import]
+            [typed.clj.checker.check.instance-huh :as instance?]
             [typed.clj.checker.check.keyword-invoke :as keyword-invoke]
             [typed.clj.checker.check.maybe-class :as maybe-class]
             [typed.clj.checker.check.method :as method]
             [typed.clj.checker.check.new :as new]
+            [typed.clj.checker.check.prim-invoke :as prim-invoke]
             [typed.clj.checker.check.protocol-invoke :as protocol-invoke]
             [typed.clj.checker.check.reify :as reify]
             [typed.clj.checker.check.special.cast :as special-cast-jvm]
+            [typed.clj.checker.check.special.create-map :as create-map]
             [typed.clj.checker.check.special.equals :as =]
+            [typed.clj.checker.check.special.extend :as extend]
+            [typed.clj.checker.check.special.identical-huh :as special-identical?]
+            [typed.clj.checker.check.special.inst-poly-ctor :as inst-poly-ctor]
+            [typed.clj.checker.check.special.instance-huh :as special-instance?]
+            [typed.clj.checker.check.special.into-array-gt :as into-array>]
+            [typed.clj.checker.check.special.multi-fn :as multi-fn]
+            [typed.clj.checker.check.special.not-equals :as not=]
             [typed.clj.checker.check.special.push-thread-bindings :as push-thread-bindings]
+            [typed.clj.checker.check.special.requiring-resolve :as requiring-resolve]
+            [typed.clj.checker.check.special.satisfies-huh :as special-satisfies?]
+            [typed.clj.checker.check.special.seq :as seq]
             [typed.clj.checker.check.special.seq-huh :as special-seq?]
             [typed.clj.checker.check.special.to-array :as to-array]
             [typed.clj.checker.check.the-var :as the-var]
-            [typed.clj.checker.mm-env :as mm]
+            [typed.clj.checker.check.var :as var]
             [typed.clj.checker.parse-unparse :as prs]
-            [typed.clj.checker.rclass-env :as rcls]
-            [typed.clj.checker.reflect-utils :as reflect-u]
-            [typed.clj.checker.subtype :as sub]
-            [typed.clj.checker.tc-equiv :as equiv]
+            [typed.clj.checker.subtype :as-alias sub]
             [typed.cljc.analyzer :as ana2]
             [typed.cljc.analyzer.env :as env]
             [typed.cljc.checker.check :as check]
-            [typed.cljc.checker.check-below :as below]
             [typed.cljc.checker.check-impl :refer [-check]]
             [typed.cljc.checker.check.apply :as apply]
+            [typed.cljc.checker.check.cache :as cache]
             [typed.cljc.checker.check.cli :as cli]
             [typed.cljc.checker.check.get :as get]
-            [typed.cljc.checker.check.invoke :as invoke]
-            [typed.cljc.checker.check.isa :as isa]
+            [typed.cljc.checker.check.isa :as isa?]
             [typed.cljc.checker.check.meta-ann :as meta-ann]
             [typed.cljc.checker.check.monitor :as monitor]
-            [typed.cljc.checker.check.multi :as multi]
-            [typed.cljc.checker.check.multi-utils :as-alias multi-u]
             [typed.cljc.checker.check.nth :as nth]
             [typed.cljc.checker.check.nthnext :as nthnext]
             [typed.cljc.checker.check.print-env :as print-env]
+            [typed.cljc.checker.check.print-propositionset :as print-propositionset]
+            [typed.cljc.checker.check.special.assoc :as assoc]
             [typed.cljc.checker.check.special.cast :as cast]
+            [typed.cljc.checker.check.special.concat :as concat]
+            [typed.cljc.checker.check.special.conj :as conj]
+            [typed.cljc.checker.check.special.dissoc :as dissoc]
+            [typed.cljc.checker.check.special.hash-map :as hash-map]
             [typed.cljc.checker.check.special.loop :as special-loop]
+            [typed.cljc.checker.check.special.merge :as merge]
             [typed.cljc.checker.check.special.not :as special-not]
+            [typed.cljc.checker.check.special.vector :as vector]
             [typed.cljc.checker.check.unanalyzed :as unanalyzed]
             [typed.cljc.checker.check.utils :as cu]
             [typed.cljc.checker.check.with-meta :as with-meta]
-            [typed.cljc.checker.cs-gen :as cgen]
-            [typed.cljc.checker.cs-rep :as crep]
+            [typed.cljc.checker.cs-gen :as-alias cgen]
             [typed.cljc.checker.lex-env :as lex]
-            [typed.cljc.checker.ns-deps-utils :as ns-depsu]
-            [typed.cljc.checker.ns-options :as ns-opts]
-            [typed.cljc.checker.object-rep :as obj]
-            [typed.cljc.checker.proposition-ops :as fo]
-            [typed.cljc.checker.proposition-rep :as fl]
             [typed.cljc.checker.type-ctors :as c]
             [typed.cljc.checker.type-rep :as r]
             [typed.cljc.checker.utils :as u]
             [typed.cljc.checker.var-env :as var-env]
             [typed.cljc.runtime.env :as cenv]
-            [typed.cljc.runtime.env-utils :as env-utils])
-  (:import (clojure.lang IPersistentMap Var)))
-
-;==========================================================
-; # Type Checker
-;
-; The type checker is implemented here.
+            [typed.cljc.runtime.env-utils :as-alias env-utils])
+  (:import (clojure.lang Var)))
 
 (declare check-top-level)
 
@@ -254,9 +250,6 @@
 
 (defn check-ns-and-deps [nsym opts] (cu/check-ns-and-deps nsym check-ns1 opts))
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;; Checker
-
 (def ^:private *register-exts (delay (configs/register-clj-config-exts)))
 
 (defn maybe-check-inlineable [{:keys [op form env] :as expr} expected {::check/keys [check-expr] :as opts}]
@@ -292,102 +285,7 @@
                       (ana2/run-passes opts)
                       (assoc u/expr-type res)))))))))))
 
-
-;;TODO move to file
-(defn should-infer-vars? [expr opts]
-  (-> (cu/expr-ns expr opts)
-      find-ns
-      meta
-      :core.typed
-      :experimental
-      (contains? :infer-vars)))
-
-(defn check-var [{:keys [var] :as expr} expected {::vs/keys [check-config] :as opts}]
-  {:pre [(var? var)]}
-  (let [opts (assoc opts ::vs/current-expr expr)
-        checker (cenv/checker opts)
-        id (coerce/var->symbol var)
-        _ (when-not (var-env/used-var? checker id)
-            (var-env/add-used-var checker id))
-        vsym id
-        ut (var-env/get-untyped-var checker (cu/expr-ns expr opts) vsym opts)
-        t (var-env/lookup-Var-nofail vsym opts)]
-    ;(prn " annotation" t)
-    ;(prn " untyped annotation" ut)
-    (cond
-      ;; we have an untyped annotation
-      ut
-      (if (cu/should-rewrite? opts)
-        (assoc (cu/add-cast expr ut
-                            {:positive (str "Annotation for " vsym)
-                             :negative (str (cu/expr-ns expr opts))}
-                            opts)
-               u/expr-type (below/maybe-check-below
-                             (r/ret ut)
-                             expected
-                             opts))
-        (err/tc-delayed-error
-          (str "Untyped var " id " found, but unable to rewrite to add contract")
-          {:return (assoc expr
-                          u/expr-type (cu/error-ret expected))}
-          opts))
-
-      ;; we have a typed annotation
-      t
-      (assoc expr
-             u/expr-type (below/maybe-check-below
-                           (r/ret t)
-                           expected
-                           opts))
-
-      ;; :infer-vars are enabled for this namespace, this
-      ;; var dereference is the dynamic type
-      (or (should-infer-vars? expr opts)
-          (impl/impl-case opts
-            :clojure (= :unchecked (:unannotated-var check-config))
-            :cljs nil))
-      (do
-        (println (str "Inferring " vsym " dereference as Unchecked"))
-        (assoc expr
-               u/expr-type (below/maybe-check-below
-                             (r/ret (r/-unchecked vsym))
-                             expected
-                             opts)))
-      (impl/impl-case opts
-        :clojure (= :any (:unannotated-var check-config))
-        :cljs nil)
-      (do
-        (println (str "Inferring " vsym " dereference as Any"))
-        (assoc expr
-               u/expr-type (below/maybe-check-below
-                             (r/ret r/-any)
-                             expected
-                             opts)))
-
-
-      :else
-      (err/tc-delayed-error
-        (str "Unannotated var " id)
-        {:return (assoc expr
-                        u/expr-type (cu/error-ret expected))}
-        opts))))
-
-(defmulti -invoke-special (fn [{{:keys [form env] :as fexpr} :fn :as expr} expected opts]
-                            {:pre [(= :invoke (:op expr))
-                                   (= :unanalyzed (:op fexpr))]
-                             :post [((some-fn nil? symbol?) %)]}
-                            (-> form
-                                (ana2/resolve-sym env opts)
-                                (ana2/var->sym opts))))
-
-(defmulti -invoke-apply (fn [{[{:keys [op form env] :as fexpr} :as args] :args :as expr} expected opts]
-                          {:pre [(= :invoke (:op expr))]
-                           :post [((some-fn nil? symbol?) %)]}
-                          (when (seq args)
-                            (assert (= :unanalyzed op))
-                            (-> form
-                                (ana2/resolve-sym env opts)
-                                (ana2/var->sym opts)))))
+;; Extensions
 
 (defn host-call-qname [{:keys [target] :as expr} _expected opts]
   {:pre [(= :host-call (:op expr))
@@ -414,761 +312,33 @@
                 (let [sym (symbol (str tag) (str (:method expr)))]
                   [:instance-call sym]))))))))
 
-(defmulti -host-call-special #'host-call-qname)
-
-(defmethod -invoke-special 'clojure.core/cast
-  [expr expected opts]
-  (special-cast-jvm/check-special-cast expr expected opts))
-
-(defmethod -invoke-special 'clojure.core/seq?
-  [expr expected opts]
-  (special-seq?/check-special-seq? expr expected opts))
-
-(defmethod -invoke-special 'clojure.core/extend
-  [expr expected opts]
-  ((requiring-resolve 'typed.cljc.checker.check.special.extend/check-special-extend)
-   expr expected opts))
-
-;into-array>
-;
-; Usage: (into-array> javat cljt coll)
-;        (into-array> cljt coll)
-(defmethod -invoke-special 'clojure.core.typed/into-array>*
-  [{:keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(and (r/TCResult? (u/expr-type %))
-               (vector? (:args %)))]}
-  (when-not (#{2 3 4} (count args)) 
-    (err/int-error "Wrong number of args to into-array>*" opts))
-  (let [has-java-syn? (<= 3 (count args) 4)
-        [javat-syn cljt-syn coll-expr]
-        (cond 
-          (= 3 (count args)) args
-          (= 4 (count args)) (next args) ;handle temporary hacky case
-          :else (cons nil args))
-        opts (assoc opts ::prs/parse-type-in-ns (cu/expr-ns expr opts))
-        javat-syn (some-> javat-syn (ana2/run-passes opts))
-        cljt-syn (some-> cljt-syn (ana2/run-passes opts))
-        javat (let [syn (or (when has-java-syn? (ast-u/quote-expr-val javat-syn))  ; generalise javat-syn if provided, otherwise cljt-syn
-                            (ast-u/quote-expr-val cljt-syn))
-                    c (-> 
-                        (prs/parse-type syn opts)
-                        (arr-ops/Type->array-member-Class opts))]
-                (assert (class? c))
-                c)
-        cljt (prs/parse-type (ast-u/quote-expr-val cljt-syn) opts)
-        ccoll (check-expr coll-expr (r/ret (c/Un [r/-nil (c/-name `t/Seqable cljt)]
-                                                 opts))
-                          opts)]
-    (-> expr
-        ; into-array>* is internal, don't check it
-        #_(update :fn check-expr nil opts)
-        ; the coll is always last
-        (assoc :args (-> args pop (conj ccoll))
-               u/expr-type (below/maybe-check-below
-                             (r/ret (r/PrimitiveArray-maker javat cljt cljt))
-                             expected
-                             opts)))))
-
-(defmethod -invoke-special 'clojure.core/not
-  [expr expected opts]
-  (special-not/check-special-not expr expected opts))
-
-(defmethod -invoke-special 'clojure.core/to-array
-  [expr expected opts]
-  (to-array/check-to-array expr expected opts))
-
-(defmethod -invoke-special 'clojure.core/get
-  [expr expected opts]
-  (get/invoke-get expr expected opts))
-
-(defmethod -host-call-special '[:static-call clojure.lang.RT/get]
-  [{:keys [args] :as expr} expected opts]
-  {:post [(or (nil? %)
-              (-> % u/expr-type r/TCResult?))]}
-  (get/invoke-get expr expected opts))
-
-;FIXME should be the same as (apply hash-map ..) in invoke-apply
-(defmethod -host-call-special '[:static-call clojure.lang.PersistentHashMap/create]
-  [expr expected {::check/keys [check-expr] :as opts}]
-  {:pre [(= :host-call (:op expr))
-         (every? (comp #{:unanalyzed} :op) (:args expr))]
-   :post [(or (nil? %)
-              (and (-> % u/expr-type r/TCResult?)
-                   (-> % :target u/expr-type r/TCResult?)))]}
-  (when (= 1 (count (:args expr)))
-    (let [opts (assoc opts ::vs/current-expr expr)
-          {[target] :args :as expr} (-> expr
-                                        (update :args #(mapv (fn [t] (check-expr t nil opts)) %)))
-          targett (-> target u/expr-type r/ret-t (c/fully-resolve-type opts))]
-      (cond
-        (and (sub/subtype? targett (c/Un [r/-nil r/-any-kw-args-seq] opts) opts)
-             (not (sub/subtype? targett r/-nil opts)))
-        (let [res (reduce (fn [t union-t]
-                            (if-some [intersection-ts
-                                      (seq (keep #(do (assert ((some-fn r/KwArgsSeq? r/Nil? r/CountRange?)
-                                                               %)
-                                                              (print-str "TODO" (class %)))
-                                                      (when (r/KwArgsSeq? %)
-                                                        (when (-> % :kw-args-regex :maybe-trailing-nilable-non-empty-map?)
-                                                          (err/tc-delayed-error
-                                                            (str "Cannot pass KwArgsSeq to clojure.lang.PersistentHashMap/create "
-                                                                 "when :maybe-trailing-nilable-non-empty-map? is true.")
-                                                            opts))
-                                                        (c/KwArgsSeq->HMap % opts)))
-                                                 (c/flatten-intersections [union-t])))]
-                              (c/Un [t (c/In intersection-ts opts)] opts)
-                              t))
-                          (r/Bottom)
-                          (c/flatten-unions [targett]))
-              _ (assert (not (sub/subtype? res (r/Bottom) opts))
-                        targett)]
-          (-> expr
-              (update :target check-expr nil opts)
-              (assoc u/expr-type (below/maybe-check-below
-                                   (r/ret res)
-                                   expected
-                                   opts))))
-        (r/HeterogeneousSeq? targett)
-        (let [res (reduce (fn [t [kt vt]]
-                            {:pre [(r/HeterogeneousMap? t)]}
-                            (if (r/Bottom? vt)
-                              ;preserve bottom
-                              (reduced vt)
-                              (assoc-in t [:types kt] vt)))
-                          (c/-complete-hmap {} opts)
-                          (:types targett))]
-          (-> expr
-              (update :target check-expr nil opts)
-              (assoc u/expr-type (below/maybe-check-below
-                                   (r/ret res)
-                                   expected
-                                   opts))))))))
-
-(defmethod -host-call-special '[:static-call clojure.lang.PersistentArrayMap/createAsIfByAssoc]
-  [expr expected {::check/keys [check-expr] :as opts}]
-  {:pre [(= :host-call (:op expr))
-         (every? (comp #{:unanalyzed} :op) (:args expr))]
-   :post [(or (nil? %)
-              (and (-> % u/expr-type r/TCResult?)
-                   (-> % :target u/expr-type r/TCResult?)))]}
-  (when (= 1 (count (:args expr)))
-    (let [opts (assoc opts ::vs/current-expr expr)
-          {[target] :args :as expr} (-> expr
-                                        (update :args #(mapv (fn [t] (check-expr t nil opts)) %)))
-          targett (-> target u/expr-type r/ret-t (c/fully-resolve-type opts))]
-      (cond
-        ;; handle seq-to-map-for-destructuring expansion, which always passes
-        ;; the result of to-array
-        (r/KwArgsArray? targett)
-        (-> expr
-            (update :target check-expr nil opts)
-            (assoc u/expr-type (below/maybe-check-below
-                                 (r/ret (c/KwArgsArray->HMap targett opts)
-                                        (fo/-true-proposition))
-                                 expected
-                                 opts)))))))
-
-(defmethod -check ::jana2/prim-invoke
-  [expr expected {::check/keys [check-expr] :as opts}]
-  (-> expr
-      (assoc :op :invoke
-             ::op ::ana2/invoke)
-      (check-expr expected opts)
-      (assoc :op :prim-invoke
-             ::op ::jana2/prim-invoke)))
-
-(defmethod -check ::ana2/keyword-invoke
-  [expr expected opts]
-  (keyword-invoke/check-keyword-invoke expr expected opts))
-
-(defmethod -check ::ana2/protocol-invoke
-  [expr expected opts]
-  (protocol-invoke/check-protocol-invoke expr expected opts))
-
-(defmethod -invoke-special 'clojure.core/push-thread-bindings
-  [expr expected opts]
-  (push-thread-bindings/check-special-push-thread-bindings expr expected opts))
-
-(defn typing-rule-opts [expr]
-  {:post [(map? %)]}
-  (let [opts (:form (nth (:statements expr) 2))]
-    (assert (and (seq? opts)
-                 (= 2 (count opts))
-                 (= 'quote (first opts)))
-            (str "Options of typing rule must be a quoted map literal, "
-                 "found: " (pr-str opts)
-                 " in " (pr-str (:form expr))))
-    ; (quote {...})
-    (second opts)))
-
-(defmethod -invoke-special 'clojure.core/=
-  [expr expected opts]
-  (=/check-special-= expr expected opts))
-
-;not=
-(defmethod -invoke-special 'clojure.core/not=
-  [{:keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(vector? (:args %))
-          (-> % u/expr-type r/TCResult?)]}
-  (let [cargs (mapv #(check-expr % nil opts) args)]
-    (-> expr
-        (update :fn check-expr nil opts)
-        (assoc :args cargs
-               u/expr-type (equiv/tc-equiv :not= (map u/expr-type cargs) expected opts)))))
-
-;identical
-(defmethod -host-call-special '[:static-call clojure.lang.Util/identical]
-  [expr expected {::check/keys [check-expr] :as opts}]
-  {:pre [(= :host-call (:op expr))]
-   :post [(vector? (:args %))
-          (-> % u/expr-type r/TCResult?)]}
-  (let [{:keys [args] :as expr} (-> expr
-                                    (update :target check-expr nil opts)
-                                    (update :args #(mapv (fn [e] (check-expr e nil opts)) %)))]
-    (assoc expr
-           u/expr-type (equiv/tc-equiv :identical? (map u/expr-type args) expected opts))))
-
-;equiv
-(defmethod -host-call-special '[:static-call clojure.lang.Util/equiv]
-  [expr expected {::check/keys [check-expr] :as opts}]
-  {:pre [(= :host-call (:op expr))]
-   :post [(vector? (:args %))
-          (-> % u/expr-type r/TCResult?)]}
-  (let [{:keys [args] :as expr} (-> expr
-                                    (update :target check-expr nil opts)
-                                    (update :args #(mapv (fn [e] (check-expr e nil opts)) %)))]
-    (assoc expr
-           u/expr-type (equiv/tc-equiv := (map u/expr-type args) expected opts))))
-
-;isa? (2 arity is special)
-(defmethod -invoke-special 'clojure.core/isa?
-  [{:keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  (when (= 2 (count args))
-    (let [[cchild-expr cparent-expr :as cargs] (mapv #(check-expr % nil opts) args)]
-      (-> expr
-          (update :fn check-expr nil opts)
-          (assoc :args cargs
-                 u/expr-type (isa/tc-isa? (u/expr-type cchild-expr)
-                                          (u/expr-type cparent-expr)
-                                          expected
-                                          opts))))))
-
-;apply
-(defmethod -invoke-special 'clojure.core/apply
-  [{:keys [args env] :as expr} expected opts]
-  {:post [(or (nil? %)
-              (-> % u/expr-type r/TCResult?))]}
-  (apply/maybe-check-apply -invoke-apply expr expected opts))
-
-;TODO this should be a special :do op
-;manual instantiation for calls to polymorphic constructors
-(defmethod -invoke-special 'clojure.core.typed/inst-poly-ctor
-  [expr expected {::check/keys [check-expr] :as opts}]
-  {:pre [(= 2 (count (:args expr)))]
-   :post [(-> % u/expr-type r/TCResult?)]}
-  (let [{[ctor-expr targs-exprs] :args :as expr} (-> expr
-                                                     (update-in [:args 1] ana2/run-passes opts))
-        opts (assoc opts ::prs/parse-type-in-ns (cu/expr-ns expr opts))
-        targs (mapv #(prs/parse-type % opts) (ast-u/quote-expr-val targs-exprs))
-        cexpr (check-expr ctor-expr nil (assoc opts ::new/inst-ctor-types targs))]
-    (-> expr 
-        (assoc-in [:args 0] cexpr)
-        (assoc u/expr-type (u/expr-type cexpr)))))
-
-;debug printing
-(defmethod -invoke-special 'clojure.core.typed/print-env
-  [expr expected opts]
-  {:post [(-> % u/expr-type r/TCResult?)]}
-  (when-not (= 1 (count (:args expr)))
-    (err/int-error (str "Wrong arguments to print-env, Expected 1, found " (count (:args expr))) opts))
-  (let [{[debug-string :as args] :args :as expr} (-> expr
-                                                     (update-in [:args 0] ana2/run-passes opts))]
-    (when-not (= :const (:op debug-string))
-      (err/int-error "Must pass print-env a string literal" opts))
-    ;DO NOT REMOVE
-    (println (:val debug-string))
-    (flush)
-    (print-env/print-env* (prs/with-unparse-ns opts (cu/expr-ns expr opts)))
-    ;DO NOT REMOVE
-    (assoc expr
-           u/expr-type (below/maybe-check-below
-                         (r/ret r/-nil (fo/-false-proposition) obj/-empty)
-                         expected
-                         opts))))
-
-;filter printing
-(defmethod -invoke-special 'clojure.core.typed/print-propositionset
-  [expr expected {::check/keys [check-expr] :as opts}]
-  {:post [(-> % u/expr-type r/TCResult?)]}
-  (when-not (= 2 (count (:args expr)))
-    (err/int-error (str "Wrong arguments to print-propositionset. Expected 2, found " (count (:args expr))) opts))
-  (let [{[debug-string form :as args] :args :as expr} (-> expr
-                                                          (update-in [:args 0] ana2/run-passes opts))
-        _ (when-not (= :const (:op debug-string)) 
-            (err/int-error "Must pass print-propositionset a string literal as the first argument." opts))
-        cform (check-expr form expected opts)
-        cargs (assoc args 1 cform)
-        t (u/expr-type cform)]
-    ;DO NOT REMOVE
-    (println (:val debug-string))
-    (flush)
-    ;(prn (:fl t))
-    (let [opts (prs/with-unparse-ns opts (cu/expr-ns expr opts))] 
-      (if (fl/PropositionSet? (:fl t))
-        (do ((requiring-resolve 'clojure.pprint/pprint) (prs/unparse-proposition-set (:fl t) opts))
-            (flush))
-        (prn (:fl t)))
-      (prn (prs/unparse-object (:o t) opts)))
-    ;DO NOT REMOVE
-    (assoc expr
-           :args cargs
-           u/expr-type t)))
-
-;seq
-(defmethod -invoke-special 'clojure.core/seq
-  [{fexpr :fn :keys [args] :as expr} expected opts]
-  {:post [(-> % u/expr-type r/TCResult?)
-          (vector? (:args %))]}
-  (or (nthnext/check-seq expr expected opts)
-      (invoke/normal-invoke expr fexpr args expected {} opts)))
-
-;requiring-resolve
-(defn check-requiring-resolve
-  [{fexpr :fn :keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(or (nil? %)
-              (and (-> % u/expr-type r/TCResult?)
-                   (vector? (:args %))))]}
-  ;; TODO guide the user with better error messages if any of these conditions fail.
-  ;; currently complains that requiring-resolve is not annotated.
-  (when (= 1 (count args))
-    (let [cargs (mapv #(check-expr % nil opts) args)
-          t (-> cargs first u/expr-type :t)]
-      (when-some [sym (when (r/Value? t)
-                        (let [v (:val t)]
-                          (when (qualified-symbol? v)
-                            v)))]
-          ;; assumes there are never namespace aliases that shadow namespaces
-          (when (var? (try (requiring-resolve sym)
-                           (catch #?(:cljr System.IO.FileNotFoundException :default java.io.FileNotFoundException) _)))
-            (if (var-env/lookup-Var-nofail sym opts)
-              (-> expr
-                  (update :fn check-expr nil opts)
-                  (assoc 
-                    :args cargs
-                    u/expr-type (below/maybe-check-below
-                                  (r/ret (c/-name `t/Var (r/-type-of sym)))
-                                  expected
-                                  opts)))
-              (do (println (str "WARNING: cannot check requiring-resolve call because "
-                                sym " is unannotated"))
-                  nil)))))))
-
-(defmethod -invoke-special 'clojure.core/requiring-resolve [expr expected opts] (check-requiring-resolve expr expected opts))
-#?(:clj (defmethod -invoke-special 'io.github.frenchy64.fully-satisfies.requiring-resolve/requiring-resolve [expr expected opts] (check-requiring-resolve expr expected opts)))
-
-;make vector
-(defmethod -invoke-special 'clojure.core/vector
-  [{:keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(-> % u/expr-type r/TCResult?)
-          (vector? (:args %))]}
-  (let [cargs (mapv #(check-expr % nil opts) args)]
-    (-> expr
-        (update :fn check-expr nil opts)
-        (assoc 
-          :args cargs
-          u/expr-type (below/maybe-check-below
-                        (r/ret (r/-hvec (mapv (comp r/ret-t u/expr-type) cargs)
-                                        {:filters (mapv (comp r/ret-f u/expr-type) cargs)
-                                         :objects (mapv (comp r/ret-o u/expr-type) cargs)}
-                                        opts))
-                        expected
-                        opts)))))
-
-;(apply concat hmap)
-(defmethod -invoke-apply 'clojure.core/concat
-  [{[_concat-fn_ & args] :args :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(or (nil? %)
-              (and (-> % u/expr-type r/TCResult?)
-                   (vector? (:args %))))]}
-  (let [cargs (mapv #(check-expr % nil opts) args) ;FIXME possible repeated check-expr
-        tmap (when (= 1 (count cargs))
-               (c/fully-resolve-type (r/ret-t (u/expr-type (last cargs))) opts))]
-    (let [opts (assoc opts ::vs/current-expr expr)]
-      (when (r/HeterogeneousMap? tmap)
-        (let [r (c/HMap->KwArgsSeq tmap)]
-          (-> expr
-              (update :fn check-expr nil opts)
-              (assoc u/expr-type (below/maybe-check-below
-                                   (r/ret r (fo/-true-proposition))
-                                   expected
-                                   opts))))))))
-
-;apply hash-map
-(defmethod -invoke-apply 'clojure.core/hash-map
-  [{[fn-expr & args] :args :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(or (nil? %)
-              (and (-> % u/expr-type r/TCResult?)
-                   (vector? (:args %))))]}
-  (let [cargs (mapv #(check-expr % nil opts) args)
-        nargs (count cargs)]
-    (cond
-      (and (= 1 nargs)
-           (r/KwArgsSeq? (u/expr-type (peek cargs))))
-      (-> expr
-          (update :fn check-expr nil opts)
-          ;; FIXME add annotation for hash-map to check fn-expr
-          (assoc :args (into [(ana2/run-passes fn-expr opts)] cargs)
-                 u/expr-type (below/maybe-check-below
-                               (r/ret (c/KwArgsSeq->HMap (-> cargs peek u/expr-type r/ret-t) opts))
-                               expected
-                               opts)))
-
-      (and (pos? nargs)
-           (let [hseq (r/ret-t (u/expr-type (peek cargs)))]
-             (when (and (r/HSequential? hseq)
-                        (not ((some-fn :rest :drest :repeat) hseq)))
-               ;; every key must be a Value
-               (let [kvs (into (mapv (comp r/ret-t u/expr-type) (pop cargs))
-                               (mapcat vector)
-                               (:types hseq))]
-                 (and (even? (count kvs))
-                      (every? (comp r/Value? first) (partition 2 kvs)))))))
-      (-> expr
-          (update :fn check-expr nil opts)
-          ;; FIXME add annotation for hash-map to check fn-expr
-          (assoc :args (into [(ana2/run-passes fn-expr opts)] cargs)
-                 u/expr-type (below/maybe-check-below
-                               (r/ret (c/-complete-hmap
-                                        (apply hash-map (concat (map (comp r/ret-t u/expr-type) (pop cargs))
-                                                                (mapcat vector (:types (r/ret-t (u/expr-type (peek cargs)))))))
-                                        opts))
-                               expected
-                               opts))))))
-
-
-;nth
-(defmethod -host-call-special '[:static-call clojure.lang.RT/nth]
-  [{:keys [args] :as expr} expected opts]
-  {:pre [(#{:host-call :invoke} (:op expr))
-         (every? (every-pred (comp #{:unanalyzed} :op)
-                             (complement u/expr-type))
-                 args)]
-   :post [(or (nil? %)
-              (-> % u/expr-type r/TCResult?))]}
-  (nth/invoke-nth expr expected opts))
-
-(defmethod -invoke-special 'clojure.core/nth
-  [{fexpr :fn :keys [args] :as expr} expected opts]
-  {:post [(or (nil? %)
-              (-> % u/expr-type r/TCResult?))]}
-  (nth/invoke-nth expr expected opts))
-
-;nthnext
-(defmethod -invoke-special 'clojure.core/nthnext
-  [{fexpr :fn :keys [args] :as expr} expected opts]
-  {:post [(or (nil? %)
-              (-> % u/expr-type r/TCResult?))]}
-  (nthnext/check-nthnext expr expected opts))
-
-;next
-(defmethod -invoke-special 'clojure.core/next
-  [{fexpr :fn :keys [args] :as expr} expected opts]
-  {:post [(or (nil? %)
-              (-> % u/expr-type r/TCResult?))]}
-  (nthnext/check-next expr expected opts))
-
-;rest
-(defmethod -invoke-special 'clojure.core/rest
-  [{fexpr :fn :keys [args] :as expr} expected opts]
-  {:post [(or (nil? %)
-              (-> % u/expr-type r/TCResult?))]}
-  (nthnext/check-rest expr expected opts))
-
-;keeping because it might be handy later
-#_
-(defn first-result [t opts]
-  {:pre [(r/Type? t)]
-   :post [((some-fn nil? r/Result?) %)]}
-  (let [ftype (fn ftype [t]
-                {:pre [(r/Type? t)]
-                 :post [((some-fn nil? r/Result?) %)]}
-                (let [t (c/fully-resolve-type t opts)]
-                  (cond
-                    (r/Union? t) (let [ts (mapv ftype (:types t))]
-                                   (when (every? identity ts)
-                                     #_ ;; what is this?
-                                     (apply c/union-Results ts)))
-                    (r/Intersection? t) (when-let [ts (seq (keep ftype (:types t)))]
-                                          #_ ;; what is this?
-                                          (apply c/intersect-Results ts))
-                    (r/Nil? t) (r/make-Result r/-nil (fo/-false-proposition))
-                    (r/HSequential? t) (cond
-                                         (seq (:types t))
-                                         (r/make-Result (first (:types t))
-                                                        (first (:fs t))
-                                                        (first (:objects t)))
-
-                                         (:rest t) (r/make-Result (c/Un [r/-nil (:rest t)] opts))
-                                         (:drest t) (r/make-Result r/-any)
-
-                                         (empty? (:types t)) (r/make-Result (r/ret r/-nil (fo/-false-proposition)))))))]
-    (ftype (nthnext/seq-type t opts))))
-
-;first
-#_
-(defmethod -invoke-special 'clojure.core/first
-  [{fexpr :fn :keys [args] :as expr} expected opts]
-  {:post [(or (nil? %)
-              (-> % u/expr-type r/TCResult?))]}
-  (when-not (= 1 (count args))
-    (err/int-error (str "'first' accepts 1 argument, found "
-                        (count args))
-                   opts))
-  nil)
-
-;assoc
-(defmethod -invoke-special 'clojure.core/assoc
-  [{:keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(-> % u/expr-type r/TCResult?)]}
-  (let [[target & keyvals] args
-
-        _ (when-not (<= 3 (count args))
-            (err/int-error (str "assoc accepts at least 3 arguments, found "
-                                     (count args))
-                           opts))
-        _ (when-not (even? (count keyvals))
-            (err/int-error "assoc accepts an even number of keyvals" opts))
-
-        ctarget (check-expr target nil opts)
-        targetun (-> ctarget u/expr-type r/ret-t)
-        ckeyvals (mapv #(check-expr % nil opts) keyvals)
-        keypair-types (partition 2 (map u/expr-type ckeyvals))
-        cargs (into [ctarget] ckeyvals)]
-    (if-let [new-hmaps (assoc-u/assoc-type-pairs targetun keypair-types opts)]
-      (-> expr
-        (update :fn check-expr nil opts)
-        (assoc
-          :args cargs
-          u/expr-type (below/maybe-check-below
-                        (r/ret new-hmaps
-                               (fo/-true-proposition)) ;assoc never returns nil
-                        expected
-                        opts)))
-      
-      ;; to do: improve this error message
-      (err/tc-delayed-error (str "A call to assoc failed to type check with target expression of type:\n\t" (prs/unparse-type targetun opts)
-                                 "\nand key/value pairs of types: \n\t"
-                                 (str/join " " (map (comp pr-str #(prs/unparse-type % opts) :t u/expr-type) ckeyvals)))
-                            ;; first argument is to blame, gather any blame information from there
-                            {:expected (u/expr-type ctarget)
-                             :return (-> expr
-                                         (update :fn check-expr nil opts)
-                                         (assoc
-                                           :args cargs
-                                           u/expr-type (cu/error-ret expected)))}
-                            opts))))
-
-(defmethod -invoke-special 'clojure.core/dissoc
-  [{fexpr :fn :keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(or (nil? %)
-              (-> % u/expr-type r/TCResult?))]}
-  (let [_ (when-not (seq args)
-            (err/int-error (str "dissoc takes at least one argument, given: " (count args)) opts))
-        ;FIXME possible repeated type checking
-        [ctarget & cdissoc-args :as cargs] (mapv #(check-expr % nil opts) args)
-        ttarget (-> ctarget u/expr-type r/ret-t)
-        targs (map u/expr-type cdissoc-args)]
-    (when-let [new-t (assoc-u/dissoc-keys ttarget targs opts)]
-      (-> expr
-          (update :fn check-expr nil opts)
-          (assoc
-            :args cargs
-            u/expr-type (below/maybe-check-below
-                          (r/ret new-t)
-                          expected
-                          opts))))))
-
-; merge
-(defmethod -invoke-special 'clojure.core/merge
-  [{fexpr :fn :keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(or (nil? %)
-              (-> % u/expr-type r/TCResult?))]}
-  (let [;FIXME possible repeated type checking
-        cargs (mapv #(check-expr % nil opts) args)
-        targs (map u/expr-type cargs)]
-    (when-some [merged (apply assoc-u/merge-types opts targs)]
-      (-> expr
-          (update :fn check-expr nil opts)
-          (assoc :args cargs
-                 u/expr-type (below/maybe-check-below
-                               (r/ret merged)
-                               expected
-                               opts))))))
-
-;conj
-(defmethod -invoke-special 'clojure.core/conj
-  [{fexpr :fn :keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  (let [;FIXME possible repeated type checking
-        [ctarget & cconj-args :as cargs] (mapv #(check-expr % nil opts) args)
-        ttarget (-> ctarget u/expr-type r/ret-t)
-        targs (map u/expr-type cconj-args)]
-    (when-let [conjed (apply assoc-u/conj-types opts ttarget targs)]
-      (-> expr
-          (update :fn check-expr nil opts)
-          (assoc :args cargs
-                 u/expr-type (below/maybe-check-below
-                               (r/ret conjed
-                                      (fo/-true-proposition) ; conj never returns nil
-                                      obj/-empty)
-                               expected
-                               opts))))))
-
-(comment
-  (method-expected-type (prs/parse-type '[Any -> Any])
-                        (prs/parse-type '(Value :op))
-                        (prs/parse-type '(Value :if)))
-  ;=> ['{:if Any} -> Any]
-  )
-
-; cli
-;TODO add cargs to result
-(defmethod -invoke-special 'clojure.tools.cli/cli
-  [{[args-expr & specs-exprs] :args :keys [env] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(-> % u/expr-type r/TCResult?)
-          (vector? (:args %))]}
-  (let [opts (assoc opts ::vs/current-env env)
-        args-expected-ty (prs/parse-type `(t/Seqable t/Str) opts)
-        cargs-expr (check-expr args-expr nil (assoc opts ::vs/current-env (:env args-expr)))
-        _ (when-not (sub/subtype? 
-                      (-> cargs-expr u/expr-type r/ret-t)
-                      args-expected-ty
-                      opts)
-            (cu/expected-error (-> cargs-expr u/expr-type r/ret-t)
-                               (r/ret args-expected-ty)
-                               (assoc opts ::vs/current-env (:env args-expr))))
-        spec-map-ty (reduce (fn [t spec-expr]
-                              (if-let [[keyt valt] (cli/parse-cli-spec spec-expr opts)]
-                                (-> t
-                                  (assoc-in [:types keyt] valt))
-                                ; resort to a general type
-                                (do
-                                  ;(prn "cli: giving up because of" (ast-u/emit-form-fn spec-expr opts)
-                                       ;"\n" spec-expr)
-                                  (reduced 
-                                    (c/RClass-of IPersistentMap [(c/RClass-of clojure.lang.Keyword opts) r/-any] opts)))))
-                            (c/-complete-hmap {} opts)
-                            specs-exprs)
-
-        actual (r/-hvec [spec-map-ty 
-                         (prs/parse-type `(t/Seqable t/Str) opts)
-                         (prs/parse-type `t/Str opts)]
-                        {}
-                        opts)
-        _ (when expected
-            (when-not (sub/subtype? actual (r/ret-t expected) opts)
-              (cu/expected-error 
-                actual expected opts)))
-        cargs (vec (cons cargs-expr specs-exprs))]
-    (-> expr
-        (update :fn check-expr nil opts)
-        (assoc :args cargs
-               u/expr-type (below/maybe-check-below
-                             (r/ret actual)
-                             expected
-                             opts)))))
-
-(defmethod -invoke-special 'typed.cljc.checker.check.utils/special-typed-expression
-  [expr expected opts]
-  (let [_ (assert (= 1 (count (:args expr))))
-        {[type-expr] :args :keys [env] :as expr} (-> expr
-                                                     (update-in [:args 0] ana2/run-passes opts))
-        _ (assert (= :quote (:op type-expr)))
-        _ (assert (= :const (-> type-expr :expr :op))
-                  (-> type-expr :expr :op))
-        t (prs/parse-type (-> type-expr :expr :val) opts)]
-    (assoc expr
-           u/expr-type (below/maybe-check-below
-                         (r/ret t)
-                         expected
-                         opts))))
-
-; FIXME this needs a line number from somewhere!
-(defmethod -host-call-special '[:instance-call clojure.lang.MultiFn/addMethod]
-  [expr expected {::vs/keys [check-config]
-                  ::check/keys [check-expr] :as opts}]
-  {:pre [(every? (every-pred (complement u/expr-type)
-                             (comp #{:unanalyzed} :op))
-                 (cons (:target expr) (:args expr)))]
-   :post [#_(every? :post-done (cons (:target %) (:args %)))]}
-  (when-not (= 2 (count (:args expr)))
-    (err/int-error "Wrong arguments to clojure.lang.MultiFn/addMethod" opts))
-  (let [checker (cenv/checker opts)
-        {[dispatch-val-expr _] :args target :target :keys [env] :as expr}
-        (cond-> expr
-          (-> expr :target :form symbol?) (update :target ana2/run-passes opts))
-        _ (when-not (= :var (:op target))
-            (err/int-error "Must call addMethod with a literal var" opts))
-        var (:var target)
-        _ (assert (var? var))
-        mmsym (coerce/var->symbol var)
-        expr (assoc expr
-                    u/expr-type (below/maybe-check-below
-                                  (r/ret (c/RClass-of clojure.lang.MultiFn opts))
-                                  expected
-                                  (assoc opts ::vs/current-expr expr)))
-        default? (cu/default-defmethod? var (ast-u/emit-form-fn dispatch-val-expr opts))
-        unannotated-def (:unannotated-def check-config)]
-    (cond
-      (and (= :unchecked unannotated-def)
-           (not (var-env/lookup-Var-nofail mmsym opts)))
-      (-> expr
-          (update :args #(mapv (fn [e] (ana2/run-passes e opts)) %)))
-
-      ;skip if warn-on-unannotated-vars is in effect
-      (or (and (ns-opts/warn-on-unannotated-vars? checker (cu/expr-ns expr opts))
-               (not (var-env/lookup-Var-nofail mmsym opts)))
-          (not (var-env/check-var? checker mmsym)))
-      (do (u/tc-warning (str "Not checking defmethod " mmsym " with dispatch value: " 
-                             (pr-str (ast-u/emit-form-fn dispatch-val-expr opts)))
-                        opts)
-          (-> expr
-              (update :args #(mapv (fn [e] (ana2/run-passes e opts)) %))))
-      :else
-      (let [{[dispatch-val-expr method-expr] :args :as expr}
-            (-> expr
-                (update :args #(-> %
-                                   (update 0 check-expr nil opts)
-                                   (update 1 (fn [e] (-> e (ana2/analyze-outer-root opts) (ana2/run-pre-passes opts)))))))
-            _ (assert (= :var (:op target)))
-            _ (when-not (= :fn (:op method-expr))
-                (err/int-error (str "Method must be a fn") opts))
-            dispatch-type (mm/multimethod-dispatch-type mmsym opts)]
-        (if-not dispatch-type
-          (err/tc-delayed-error (str "Multimethod requires dispatch type: " mmsym
-                                     "\n\nHint: defmulti must be checked before its defmethods")
-                                {:return (-> expr
-                                             (update-in [:args 1] ana2/run-passes opts))}
-                                (assoc opts ::vs/current-env env))
-          (let [method-expected (var-env/type-of mmsym opts)
-                cmethod-expr 
-                (let [opts (assoc opts ::multi-u/current-mm (when-not default?
-                                                              {:dispatch-fn-type dispatch-type
-                                                               :dispatch-val-ret (u/expr-type dispatch-val-expr)}))]
-                  (check-expr method-expr (r/ret method-expected) opts))]
-            (-> expr
-                (assoc-in [:args 1] cmethod-expr))))))))
-
-(defmethod -invoke-special :default [expr expected opts])
-(defmethod -host-call-special :default [expr expected opts])
-
-;;TODO attach new :args etc.
-;;convert apply to normal function application
-(defmethod -invoke-apply :default [expr expected opts])
-
-
-
 ;(ann internal-special-form [Expr (U nil TCResult) -> Expr])
 (u/special-do-op spec/special-form internal-special-form)
+(defmulti -host-call-special #'host-call-qname)
+(defmulti -invoke-apply (fn [{[{:keys [op form env] :as fexpr} :as args] :args :as expr} expected opts]
+                          {:pre [(= :invoke (:op expr))]
+                           :post [((some-fn nil? symbol?) %)]}
+                          (when (seq args)
+                            (assert (= :unanalyzed op))
+                            (-> form
+                                (ana2/resolve-sym env opts)
+                                (ana2/var->sym opts)))))
+(defmulti -invoke-special (fn [{{:keys [form env] :as fexpr} :fn :as expr} expected opts]
+                            {:pre [(= :invoke (:op expr))
+                                   (= :unanalyzed (:op fexpr))]
+                             :post [((some-fn nil? symbol?) %)]}
+                            (-> form
+                                (ana2/resolve-sym env opts)
+                                (ana2/var->sym opts))))
+(defmulti -new-special (fn [{{:keys [form env] :as cls-expr} :class :as expr} expected opts]
+                         {:pre [(= :maybe-class (:op cls-expr))]
+                          :post [((some-fn nil? symbol?) %)]}
+                         (let [cls (ana2/resolve-sym form
+                                                     ; `new` ignores locals
+                                                     (assoc env :locals {})
+                                                     opts)]
+                           (when (class? cls)
+                             (coerce/Class->symbol cls)))))
 
 (defmethod internal-special-form :clojure.core.typed/cast [expr expected opts] (cast/check-cast expr expected opts))
 (defmethod internal-special-form :clojure.core.typed/loop [expr expected opts] (special-loop/check-special-loop expr expected opts))
@@ -1181,207 +351,77 @@
                     u/expr-type (cu/error-ret expected))}
     opts))
 
-(defmethod -check ::ana2/the-var [expr expected opts] (the-var/check-the-var expr expected opts))
 
-(defmethod -check ::jana2/monitor-enter [expr expected opts] (monitor/check-monitor expr expected opts))
-(defmethod -check ::jana2/monitor-exit  [expr expected opts] (monitor/check-monitor expr expected opts))
+(defmethod -host-call-special '[:instance-call clojure.lang.MultiFn/addMethod] [expr expected opts] (multi-fn/check-instance-call-addMethod expr expected opts))
+(defmethod -host-call-special '[:static-call clojure.lang.PersistentArrayMap/createAsIfByAssoc] [expr expected opts] (create-map/create-host-call-special-pam-createAsIfByAssoc expr expected opts))
+(defmethod -host-call-special '[:static-call clojure.lang.PersistentHashMap/create] [expr expected opts] (create-map/check-host-call-special-phm-create expr expected opts))
+(defmethod -host-call-special '[:static-call clojure.lang.RT/get] [expr expected opts] (get/invoke-get expr expected opts))
+(defmethod -host-call-special '[:static-call clojure.lang.RT/nth] [expr expected opts] (nth/invoke-nth expr expected opts))
+(defmethod -host-call-special '[:static-call clojure.lang.Util/equiv] [expr expected opts] (=/check-host-call-special-equiv expr expected opts))
+(defmethod -host-call-special '[:static-call clojure.lang.Util/identical] [expr expected opts] (special-identical?/check-host-call-special-identical expr expected opts))
+(defmethod -host-call-special :default [expr expected opts])
 
-(defmethod -check ::ana2/host-interop
-  [expr expected opts]
-  (impl/assert-clojure opts)
-  (host-interop/check-host-interop expr expected opts))
-
-(defmethod -check ::ana2/host-call
-  [expr expected opts]
-  (impl/assert-clojure opts)
-  (host-interop/check-host-call -host-call-special expr expected opts))
-
-(defmethod -check ::ana2/host-field
-  [expr expected opts]
-  (impl/assert-clojure opts)
-  (host-interop/check-host-interop expr expected opts))
-
-(defmethod -check ::ana2/maybe-host-form
-  [expr expected opts]
-  (impl/assert-clojure opts)
-  (host-interop/check-maybe-host-form expr expected opts))
-
-(defmethod -check ::ana2/maybe-class
-  [expr expected opts]
-  (maybe-class/check-maybe-class expr expected opts))
-
-(defmethod -invoke-special 'clojure.core/instance?
-  [{[cls-expr :as args] :args :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:pre [(every? (comp #{:unanalyzed} :op) args)]
-   :post [((some-fn nil?
-                    (comp r/TCResult? u/expr-type))
-           %)]}
-  (when-not (= 2 (count args))
-    (err/int-error (str "Wrong number of arguments to clojure.core/instance?,"
-                        " expected 2, given " (count (:args expr)))
-                   opts))
-  (when-let [cls (when (symbol? (:form cls-expr))
-                   (let [cls (ana2/resolve-sym (:form cls-expr)
-                                               (:env cls-expr)
-                                               opts)]
-                     (when (class? cls)
-                       cls)))]
-    (let [{[cls-expr cexpr] :args :as expr}
-          (-> expr
-              (update :args #(mapv (fn [e t] (check-expr e t opts))
-                                   %
-                                   [(r/ret (c/RClass-of #?(:cljr Type :default Class) opts))
-                                    nil])))
-          inst-of (c/RClass-of-with-unknown-params cls opts)
-          expr-tr (u/expr-type cexpr)]
-      (assoc expr
-             u/expr-type (below/maybe-check-below
-                           (r/ret (c/Un [r/-true r/-false] opts)
-                                  (fo/-FS (fo/-proposition-at inst-of (r/ret-o expr-tr))
-                                          (fo/-not-proposition-at inst-of (r/ret-o expr-tr))))
-                           expected
-                           opts)))))
-
-(defmethod -invoke-special 'clojure.core/satisfies?
-  [{[cls-expr :as args] :args :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:pre [(every? (comp #{:unanalyzed} :op) args)]
-   :post [((some-fn nil?
-                    (comp r/TCResult? u/expr-type))
-           %)]}
-  (when-not (= 2 (count args))
-    (err/int-error (str "Wrong number of arguments to clojure.core/satisfies?,"
-                        " expected 2, given " (count (:args expr)))
-                   opts))
-  (when-some [v (when (symbol? (:form cls-expr))
-                  (let [v (ana2/resolve-sym (:form cls-expr)
-                                            (:env cls-expr)
-                                            opts)]
-                    (when (var? v)
-                      v)))]
-    (let [{[_ cexpr] :args :as expr}
-          (-> expr
-              (update-in [:args 1] check-expr nil opts))
-          inst-of (c/Protocol-with-unknown-params (symbol v) opts)
-          expr-tr (u/expr-type cexpr)]
-      (assoc expr
-             u/expr-type (below/maybe-check-below
-                           (r/ret (c/Un [r/-true r/-false] opts)
-                                  (fo/-FS (fo/-proposition-at inst-of (r/ret-o expr-tr))
-                                          (if (:extend-via-metadata @v)
-                                            fl/-top ;; satisfies? does not rule out metadata extension https://clojure.atlassian.net/browse/CLJ-2426
-                                            (fo/-not-proposition-at inst-of (r/ret-o expr-tr)))))
-                           expected
-                           opts)))))
-
-(defmethod -check ::jana2/instance?
-  [{cls :class the-expr :target :as expr} expected {::check/keys [check-expr] :as opts}]
-  ;(assert nil ":instance? node not used")
-  (impl/assert-clojure opts)
-  (let [inst-of (c/RClass-of-with-unknown-params cls opts)
-        cexpr (check-expr the-expr nil opts)
-        expr-tr (u/expr-type cexpr)]
-    (assoc expr
-           :target cexpr
-           u/expr-type (below/maybe-check-below
-                         (r/ret (c/Un [r/-true r/-false] opts)
-                                (fo/-FS (fo/-proposition-at inst-of (r/ret-o expr-tr))
-                                        (fo/-not-proposition-at inst-of (r/ret-o expr-tr))))
-                         expected
-                         opts))))
-
-(defmulti -new-special (fn [{{:keys [form env] :as cls-expr} :class :as expr} expected opts]
-                         {:pre [(= :maybe-class (:op cls-expr))]
-                          :post [((some-fn nil? symbol?) %)]}
-                         (let [cls (ana2/resolve-sym form
-                                                     ; `new` ignores locals
-                                                     (assoc env :locals {})
-                                                     opts)]
-                           (when (class? cls)
-                             (coerce/Class->symbol cls)))))
-
-;; TODO share this logic with a macro rule for `clojure.core/defmulti`
-(defmethod -new-special 'clojure.lang.MultiFn
-  [expr expected {::check/keys [check-expr] :as opts}]
-  {:post [(-> % u/expr-type r/TCResult?)]}
-  (when-not (== 4 (count (:args expr)))
-    (err/int-error "Wrong arguments to clojure.lang.MultiFn constructor" opts))
-  (when-not expected
-    (err/int-error "Expected type needed for defmulti" opts))
-  (let [expected-t (r/ret-t expected)
-        expected-d (multi/expected-dispatch-type expected-t opts)
-        {[nme-expr cdispatch-expr default-expr hierarchy-expr] :args :as expr}
-        (-> expr
-            (update :class check-expr nil opts)
-            ;name
-            (update-in [:args 0] check-expr nil opts)
-            ;dispatch-expr
-            (update-in [:args 1] check-expr nil opts)
-            ;default
-            (update-in [:args 2] check-expr nil opts)
-            ;hierarchy
-            (update-in [:args 3] check-expr nil opts))
-        _ (when-not (= (:val hierarchy-expr) #'clojure.core/global-hierarchy)
-            (err/int-error "Multimethod hierarchy cannot be customised" opts))
-        _ (when-not (= (:val default-expr) :default)
-            (err/int-error "Non :default default dispatch value NYI" opts))
-        mm-name (:val nme-expr)
-        _ (when-not (string? mm-name)
-            (err/int-error "MultiFn name must be a literal string" opts))
-        inferred-dispatch-t (c/fully-resolve-type (r/ret-t (u/expr-type cdispatch-expr)) opts)
-        inferred-dispatch-t (if (r/Intersection? inferred-dispatch-t)
-                              (first (filter (some-fn r/SymbolicClosure? r/FnIntersection? r/Poly? r/PolyDots?)
-                                             (:types inferred-dispatch-t)))
-                              inferred-dispatch-t)
-        _ (when-not inferred-dispatch-t
-            (err/nyi-error (str "defmulti dispatch not a function: " (pr-str (r/ret-t (u/expr-type cdispatch-expr)))) opts))
-        _ (when ((some-fn r/Union? r/Intersection?) inferred-dispatch-t)
-            (err/nyi-error "defmulti dispatch function inferred as union or intersection" opts))
-        ;_ (prn "inferred-dispatch-t" inferred-dispatch-t)
-        ;_ (prn "expected-d" expected-d)
-        resolved-dispatch-t (cond-> inferred-dispatch-t
-                              (r/SymbolicClosure? inferred-dispatch-t) (-> (sub/check-symbolic-closure expected-d opts)
-                                                                           u/expr-type
-                                                                           r/ret-t))
-        ;_ (prn "resolved-dispatch-t" resolved-dispatch-t)
-        mm-qual (symbol (str (cu/expr-ns expr opts)) mm-name)
-        _ (mm/add-multimethod-dispatch-type mm-qual resolved-dispatch-t opts)]
-    (-> expr
-        (assoc u/expr-type (below/maybe-check-below
-                             (r/ret (c/In [#_(c/RClass-of clojure.lang.MultiFn opts) 
-                                           expected-t]
-                                          opts))
-                             expected
-                             opts)))))
-
+(defmethod -new-special 'clojure.lang.MultiFn [expr expected opts] (multi-fn/check-new-MultiFn expr expected opts))
 (defmethod -new-special :default [expr expected opts])
 
-(defmethod -check ::ana2/new
-  [expr expected opts]
-  (new/check-new expr expected -new-special opts))
+#?(:clj (defmethod -invoke-special 'io.github.frenchy64.fully-satisfies.requiring-resolve/requiring-resolve [expr expected opts] (requiring-resolve/check-requiring-resolve expr expected opts)))
+(defmethod -invoke-special 'clojure.core.typed/inst-poly-ctor [expr expected opts] (inst-poly-ctor/check-special-inst-poly-ctor expr expected opts))
+(defmethod -invoke-special 'clojure.core.typed/into-array>* [expr expected opts] (into-array>/check-invoke-into-array>* expr expected opts))
+(defmethod -invoke-special 'clojure.core.typed/print-env [expr expected opts] (print-env/check-print-env expr expected opts))
+(defmethod -invoke-special 'clojure.core.typed/print-propositionset [expr expected opts] (print-propositionset/check-print-propositionset expr expected opts))
+(defmethod -invoke-special 'clojure.core/= [expr expected opts] (=/check-special-= expr expected opts))
+(defmethod -invoke-special 'clojure.core/apply [expr expected opts] (apply/maybe-check-apply -invoke-apply expr expected opts))
+(defmethod -invoke-special 'clojure.core/assoc [expr expected opts] (assoc/check-special-assoc expr expected opts))
+(defmethod -invoke-special 'clojure.core/cast [expr expected opts] (special-cast-jvm/check-special-cast expr expected opts))
+(defmethod -invoke-special 'clojure.core/conj [expr expected opts] (conj/check-special-conj expr expected opts))
+(defmethod -invoke-special 'clojure.core/dissoc [expr expected opts] (dissoc/check-special-dissoc expr expected opts))
+(defmethod -invoke-special 'clojure.core/extend [expr expected opts] (extend/check-special-extend expr expected opts))
+(defmethod -invoke-special 'clojure.core/get [expr expected opts] (get/invoke-get expr expected opts))
+(defmethod -invoke-special 'clojure.core/instance? [expr expected opts] (special-instance?/check-special-instance? expr expected opts))
+(defmethod -invoke-special 'clojure.core/isa? [expr expected opts] (isa?/check-isa? expr expected opts))
+(defmethod -invoke-special 'clojure.core/merge [expr expected opts] (merge/check-special-merge expr expected opts))
+(defmethod -invoke-special 'clojure.core/next [expr expected opts] (nthnext/check-next expr expected opts))
+(defmethod -invoke-special 'clojure.core/not [expr expected opts] (special-not/check-special-not expr expected opts))
+(defmethod -invoke-special 'clojure.core/not= [expr expected opts] (not=/check-special-not= expr expected opts))
+(defmethod -invoke-special 'clojure.core/nth [expr expected opts] (nth/invoke-nth expr expected opts))
+(defmethod -invoke-special 'clojure.core/nthnext [expr expected opts] (nthnext/check-nthnext expr expected opts))
+(defmethod -invoke-special 'clojure.core/push-thread-bindings [expr expected opts] (push-thread-bindings/check-special-push-thread-bindings expr expected opts))
+(defmethod -invoke-special 'clojure.core/requiring-resolve [expr expected opts] (requiring-resolve/check-requiring-resolve expr expected opts))
+(defmethod -invoke-special 'clojure.core/rest [expr expected opts] (nthnext/check-rest expr expected opts))
+(defmethod -invoke-special 'clojure.core/satisfies? [expr expected opts] (special-satisfies?/check-special-satisfies? expr expected opts))
+(defmethod -invoke-special 'clojure.core/seq [expr expected opts] (seq/check-seq expr expected opts))
+(defmethod -invoke-special 'clojure.core/seq? [expr expected opts] (special-seq?/check-special-seq? expr expected opts))
+(defmethod -invoke-special 'clojure.core/to-array [expr expected opts] (to-array/check-to-array expr expected opts))
+(defmethod -invoke-special 'clojure.core/vector [expr expected opts] (vector/check-special-vector expr expected opts))
+(defmethod -invoke-special 'clojure.tools.cli/cli [expr expected opts] (cli/check-special-cli expr expected opts))
+(defmethod -invoke-special :default [expr expected opts])
 
-(defmethod -check ::ana2/def
-  [expr expected opts]
-  (def/check-def expr expected opts))
+(defmethod -invoke-apply 'clojure.core/concat [expr expected opts] (concat/check-invoke-apply-concat expr expected opts))
+(defmethod -invoke-apply 'clojure.core/hash-map [expr expected opts] (hash-map/check-invoke-apply-hash-map expr expected opts))
+(defmethod -invoke-apply :default [expr expected opts])
 
-(defmethod -check ::jana2/deftype
-  [expr expected opts]
-  (deftype/check-deftype expr expected opts))
-
-(defmethod -check ::jana2/reify
-  [expr expected opts]
-  (reify/check-reify expr expected opts))
-
-(defmethod -check ::jana2/import
-  [expr expected opts]
-  (import/check-import expr expected opts))
-
-(defmethod -check ::jana2/case-test
-  [expr expected opts]
-  (case/check-case-test expr expected opts))
-
-(defmethod -check ::jana2/case
-  [expr expected opts]
-  (case/check-case expr expected opts))
+(defmethod -check ::ana2/def [expr expected opts] (def/check-def expr expected opts))
+(defmethod -check ::ana2/host-call [expr expected opts] (host-interop/check-host-call -host-call-special expr expected opts))
+(defmethod -check ::ana2/host-field [expr expected opts] (host-interop/check-host-interop expr expected opts))
+(defmethod -check ::ana2/host-interop [expr expected opts] (host-interop/check-host-interop expr expected opts))
+(defmethod -check ::ana2/keyword-invoke [expr expected opts] (keyword-invoke/check-keyword-invoke expr expected opts))
+(defmethod -check ::ana2/maybe-class [expr expected opts] (maybe-class/check-maybe-class expr expected opts))
+(defmethod -check ::ana2/maybe-host-form [expr expected opts] (host-interop/check-maybe-host-form expr expected opts))
+(defmethod -check ::ana2/new [expr expected opts] (new/check-new expr expected -new-special opts))
+(defmethod -check ::ana2/protocol-invoke [expr expected opts] (protocol-invoke/check-protocol-invoke expr expected opts))
+(defmethod -check ::ana2/the-var [expr expected opts] (the-var/check-the-var expr expected opts))
+(defmethod -check ::ana2/var [expr expected opts] (var/check-var expr expected opts))
+(defmethod -check ::jana2/case [expr expected opts] (case/check-case expr expected opts))
+(defmethod -check ::jana2/case-test [expr expected opts] (case/check-case-test expr expected opts))
+(defmethod -check ::jana2/deftype [expr expected opts] (deftype/check-deftype expr expected opts))
+(defmethod -check ::jana2/import [expr expected opts] (import/check-import expr expected opts))
+(defmethod -check ::jana2/instance-method [expr expected opts] (method/check-method expr expected {} opts))
+(defmethod -check ::jana2/instance? [expr expected opts] (instance?/check-instance? expr expected opts))
+(defmethod -check ::jana2/monitor-enter [expr expected opts] (monitor/check-monitor expr expected opts))
+(defmethod -check ::jana2/monitor-exit  [expr expected opts] (monitor/check-monitor expr expected opts))
+(defmethod -check ::jana2/prim-invoke [expr expected opts] (prim-invoke/check-prim-invoke expr expected opts))
+(defmethod -check ::jana2/reify [expr expected opts] (reify/check-reify expr expected opts))
+(defmethod -check ::jana2/static-method [expr expected opts] (method/check-method expr expected {} opts))
 
 ;; public ops
 
@@ -1494,11 +534,3 @@
            (ana2/unanalyzed-top-level (or env (jana2/empty-env nsym)) opts)
            (cache/check-top-level-expr expected opt opts)
            (into extra))))))
-
-(defmethod -check ::jana2/instance-method
-  [expr expected opts]
-  (method/check-method expr expected {} opts))
-
-(defmethod -check ::jana2/static-method
-  [expr expected opts]
-  (method/check-method expr expected {} opts))

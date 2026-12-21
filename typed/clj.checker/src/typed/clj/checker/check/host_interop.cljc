@@ -7,17 +7,19 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure typed.clj.checker.check.host-interop
-  (:require [typed.cljc.analyzer :as ana2]
+  (:require [clojure.core.typed.current-impl :as impl]
+            [clojure.core.typed.errors :as err]
             [typed.clj.analyzer.passes.analyze-host-expr :as ana-host]
             [typed.clj.analyzer.passes.validate :as validate]
-            [typed.cljc.checker.check :as check]
             [typed.clj.checker.check.field :as field]
             [typed.clj.checker.check.method :as method]
             [typed.clj.checker.check.type-hints :as type-hints]
+            [typed.cljc.analyzer :as ana2]
+            [typed.cljc.checker.check :as check]
             [typed.cljc.checker.check.utils :as cu]
             [typed.cljc.checker.type-rep :as r]
             [typed.cljc.checker.utils :as u]
-            [clojure.core.typed.errors :as err]))
+            ))
 
 (defn try-resolve-reflection [ast opts]
   (-> ast
@@ -64,6 +66,7 @@
          (= :unanalyzed (:op (:target expr)))
          (every? (comp #{:unanalyzed} :op) (:args expr))]
    :post [(-> % u/expr-type r/TCResult?)]}
+  (impl/assert-clojure opts)
   (let [expr (-> expr
                  (update :target check-expr nil opts)
                  (update :args #(mapv (fn [e] (check-expr e nil opts)) %))
@@ -88,7 +91,7 @@
                (type-hints/suggest-type-hints 
                  (m-or-f-kw expr)
                  (-> expr :target u/expr-type r/ret-t) 
-                 (map (comp r/ret-t u/expr-type) (:args expr))
+                 (mapv (comp r/ret-t u/expr-type) (:args expr))
                  {}
                  opts)
                "\n\nHint: use *warn-on-reflection* to identify reflective calls")
@@ -103,6 +106,7 @@
          (every? (comp #{:unanalyzed} :op) (:args expr))]
    :post [(-> % u/expr-type r/TCResult?)
           (#{:static-call :instance-call} (:op %))]}
+  (impl/assert-clojure opts)
   (or (when-some [expr (-host-call-special expr expected opts)]
         (let [expr (-> expr
                        (ana2/run-post-passes opts)
@@ -115,7 +119,7 @@
                    (type-hints/suggest-type-hints
                      (:method expr)
                      (-> expr :target u/expr-type r/ret-t) 
-                     (->> expr :args (map (comp r/ret-t u/expr-type)))
+                     (->> expr :args (mapv (comp r/ret-t u/expr-type)))
                      {}
                      opts)
                    "\n\nHint: use *warn-on-reflection* to identify reflective calls")
@@ -127,6 +131,7 @@
   [expr expected {::check/keys [check-expr] :as opts}]
   {:pre [(= :maybe-host-form (:op expr))]
    :post [(-> % u/expr-type r/TCResult?)]}
+  (impl/assert-clojure opts)
   (let [expr (-> expr
                  (ana2/run-pre-passes opts)
                  ;;resolve reflection

@@ -29,7 +29,6 @@
             [typed.cljc.checker.check.set-bang :as set!]
             [typed.cljc.checker.check.throw :as throw]
             [typed.cljc.checker.check.try :as try]
-            [typed.cljc.checker.check.var :as var]
             [typed.cljc.checker.check.vector :as vec]
             [typed.cljc.checker.check.with-meta :as with-meta]))
 
@@ -58,7 +57,6 @@
 (defmethod -check ::ana2/set!      [expr expected opts] (set!/check-set!           expr expected opts))
 (defmethod -check ::ana2/throw     [expr expected opts] (throw/check-throw         expr expected opts))
 (defmethod -check ::ana2/try       [expr expected opts] (try/check-try             expr expected opts))
-(defmethod -check ::ana2/var       [expr expected opts] (var/check-var             expr expected opts))
 (defmethod -check ::ana2/vector    [expr expected opts] (vec/check-vector          expr expected opts))
 (defmethod -check ::ana2/with-meta [expr expected opts] (with-meta/check-with-meta expr expected opts))
 

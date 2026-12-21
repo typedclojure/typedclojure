@@ -7,16 +7,18 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.check.isa
-  (:require [typed.cljc.checker.type-rep :as r]
+  (:require [clojure.core.typed.contract-utils :as con]
+            [typed.clj.checker.tc-equiv :as equiv]
+            [typed.cljc.checker.check :as check]
             [typed.cljc.checker.check-below :as below]
-            [typed.cljc.checker.proposition-ops :as fo]
-            [clojure.core.typed.contract-utils :as con]
-            [typed.cljc.checker.proposition-rep :as fl]
             [typed.cljc.checker.check.utils :as cu]
-            [typed.cljc.checker.type-ctors :as c]
             [typed.cljc.checker.object-rep :as obj]
             [typed.cljc.checker.path-rep :as path]
-            [typed.clj.checker.tc-equiv :as equiv])
+            [typed.cljc.checker.proposition-ops :as fo]
+            [typed.cljc.checker.proposition-rep :as fl]
+            [typed.cljc.checker.type-ctors :as c]
+            [typed.cljc.checker.type-rep :as r]
+            [typed.cljc.checker.utils :as u])
   (:import (typed.cljc.checker.type_rep TCResult)))
 
 ;(t/ann tc-isa? [TCResult TCResult Any -> TCResult])
@@ -82,3 +84,15 @@
         expected
         opts))))
 
+;; -invoke-special 'clojure.core/isa?
+(defn check-isa?
+  [{:keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
+  (when (= 2 (count args))
+    (let [[cchild-expr cparent-expr :as cargs] (mapv #(check-expr % nil opts) args)]
+      (-> expr
+          (update :fn check-expr nil opts)
+          (assoc :args cargs
+                 u/expr-type (tc-isa? (u/expr-type cchild-expr)
+                                      (u/expr-type cparent-expr)
+                                      expected
+                                      opts))))))

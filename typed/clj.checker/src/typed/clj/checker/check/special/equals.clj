@@ -22,4 +22,16 @@
     (-> expr
         (update :fn check-expr nil opts)
         (assoc :args cargs
-               u/expr-type (equiv/tc-equiv := (map u/expr-type cargs) expected opts)))))
+               u/expr-type (equiv/tc-equiv := (mapv u/expr-type cargs) expected opts)))))
+
+;; -host-call-special '[:static-call clojure.lang.Util/equiv]
+(defn check-host-call-special-equiv
+  [expr expected {::check/keys [check-expr] :as opts}]
+  {:pre [(= :host-call (:op expr))]
+   :post [(vector? (:args %))
+          (-> % u/expr-type r/TCResult?)]}
+  (let [{:keys [args] :as expr} (-> expr
+                                    (update :target check-expr nil opts)
+                                    (update :args #(mapv (fn [e] (check-expr e nil opts)) %)))]
+    (assoc expr
+           u/expr-type (equiv/tc-equiv := (map u/expr-type args) expected opts))))

@@ -96,6 +96,36 @@
                                (c/Un [r/-nil (c/-name `t/Seqable x)] opts))]
                 (c/-name `t/ASeq res))))))
 
+;keeping because it might be handy later
+#_
+(defn first-result [t opts]
+  {:pre [(r/Type? t)]
+   :post [((some-fn nil? r/Result?) %)]}
+  (let [ftype (fn ftype [t]
+                {:pre [(r/Type? t)]
+                 :post [((some-fn nil? r/Result?) %)]}
+                (let [t (c/fully-resolve-type t opts)]
+                  (cond
+                    (r/Union? t) (let [ts (mapv ftype (:types t))]
+                                   (when (every? identity ts)
+                                     #_ ;; what is this?
+                                     (apply c/union-Results ts)))
+                    (r/Intersection? t) (when-let [ts (seq (keep ftype (:types t)))]
+                                          #_ ;; what is this?
+                                          (apply c/intersect-Results ts))
+                    (r/Nil? t) (r/make-Result r/-nil (fo/-false-proposition))
+                    (r/HSequential? t) (cond
+                                         (seq (:types t))
+                                         (r/make-Result (first (:types t))
+                                                        (first (:fs t))
+                                                        (first (:objects t)))
+
+                                         (:rest t) (r/make-Result (c/Un [r/-nil (:rest t)] opts))
+                                         (:drest t) (r/make-Result r/-any)
+
+                                         (empty? (:types t)) (r/make-Result (r/ret r/-nil (fo/-false-proposition)))))))]
+    (ftype (nthnext/seq-type t opts))))
+
 (defn nthnext-type [t n opts]
   {:pre [(r/Type? t)
          (nat-int? n)]

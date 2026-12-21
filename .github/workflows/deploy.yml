@@ -9,8 +9,8 @@ on:
       - completed
 
 env:
-  CLOJURE_CLI_VERSION: "1.12.0.1530"
-  BABASHKA_VERSION: "1.12.197"
+  CLOJURE_CLI_VERSION: "1.12.8.1686"
+  BABASHKA_VERSION: "1.13.232"
 
 jobs:
   deploy:
