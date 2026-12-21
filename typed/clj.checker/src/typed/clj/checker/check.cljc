@@ -82,6 +82,7 @@
             [typed.cljc.checker.check.print-env :as print-env]
             [typed.cljc.checker.check.special.assoc :as assoc]
             [typed.cljc.checker.check.special.cast :as cast]
+            [typed.cljc.checker.check.special.concat :as concat]
             [typed.cljc.checker.check.special.conj :as conj]
             [typed.cljc.checker.check.special.dissoc :as dissoc]
             [typed.cljc.checker.check.special.loop :as special-loop]
