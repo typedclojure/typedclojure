@@ -165,8 +165,9 @@
   {:pre [(symbol? cls)
          (every? vector? cases)]}
   (let [^#?(:cljr Type :default Class) rcls (resolve cls)
-        _ (assert (or #?(:bb true :default false) (class? rcls)) {:cls cls :resolved rcls})
-        rsym (symbol (#?(:bb (fn [r] (str (-> r meta :ns ns-name) "." (-> r meta :name)))
+        _ #?(:bb nil
+             :default (assert (class? rcls) {:cls cls :resolved rcls}))
+        rsym (symbol (#?(:bb (fn [r] (or (some-> r meta :sci.impl/type-name str) (.getName r)))
                          :cljr .FullName 
                          :default .getName) rcls))
         {:keys [fields] :as info} (get defexpr-info rsym)
