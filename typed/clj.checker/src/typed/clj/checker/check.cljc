@@ -304,14 +304,6 @@
                       (assoc u/expr-type res)))))))))))
 
 
-(defmulti -invoke-apply (fn [{[{:keys [op form env] :as fexpr} :as args] :args :as expr} expected opts]
-                          {:pre [(= :invoke (:op expr))]
-                           :post [((some-fn nil? symbol?) %)]}
-                          (when (seq args)
-                            (assert (= :unanalyzed op))
-                            (-> form
-                                (ana2/resolve-sym env opts)
-                                (ana2/var->sym opts)))))
 
 (defn host-call-qname [{:keys [target] :as expr} _expected opts]
   {:pre [(= :host-call (:op expr))
@@ -385,8 +377,6 @@
                              expected
                              opts)))))
 
-(defmulti -host-call-special #'host-call-qname)
-
 
 ;debug printing
 (defmethod -invoke-special 'clojure.core.typed/print-env
@@ -451,6 +441,18 @@
                     u/expr-type (cu/error-ret expected))}
     opts))
 
+
+;; extensions
+
+(defmulti -host-call-special #'host-call-qname)
+(defmulti -invoke-apply (fn [{[{:keys [op form env] :as fexpr} :as args] :args :as expr} expected opts]
+                          {:pre [(= :invoke (:op expr))]
+                           :post [((some-fn nil? symbol?) %)]}
+                          (when (seq args)
+                            (assert (= :unanalyzed op))
+                            (-> form
+                                (ana2/resolve-sym env opts)
+                                (ana2/var->sym opts)))))
 (defmulti -new-special (fn [{{:keys [form env] :as cls-expr} :class :as expr} expected opts]
                          {:pre [(= :maybe-class (:op cls-expr))]
                           :post [((some-fn nil? symbol?) %)]}
@@ -461,12 +463,6 @@
                            (when (class? cls)
                              (coerce/Class->symbol cls)))))
 
-(defmethod -new-special 'clojure.lang.MultiFn [expr expected opts] (multi-fn/check-new-MultiFn expr expected opts))
-
-(defmethod -new-special :default [expr expected opts])
-
-;; extensions
-
 (defmethod -host-call-special '[:instance-call clojure.lang.MultiFn/addMethod] [expr expected opts] (multi-fn/check-instance-call-addMethod expr expected opts))
 (defmethod -host-call-special '[:static-call clojure.lang.PersistentArrayMap/createAsIfByAssoc] [expr expected opts] (create-map/create-host-call-special-pam-createAsIfByAssoc expr expected opts))
 (defmethod -host-call-special '[:static-call clojure.lang.PersistentHashMap/create] [expr expected opts] (create-map/check-host-call-special-phm-create expr expected opts))
@@ -475,6 +471,9 @@
 (defmethod -host-call-special '[:static-call clojure.lang.Util/equiv] [expr expected opts] (=/check-host-call-special-equiv expr expected opts))
 (defmethod -host-call-special '[:static-call clojure.lang.Util/identical] [expr expected opts] (special-identical?/check-host-call-special-identical expr expected opts))
 (defmethod -host-call-special :default [expr expected opts])
+
+(defmethod -new-special 'clojure.lang.MultiFn [expr expected opts] (multi-fn/check-new-MultiFn expr expected opts))
+(defmethod -new-special :default [expr expected opts])
 
 (defmethod -invoke-special :default [expr expected opts])
 #?(:clj
