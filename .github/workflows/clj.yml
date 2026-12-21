@@ -9,7 +9,7 @@ on:
 
 env:
   CLOJURE_CLI_VERSION: "1.12.8.1686"
-  BABASHKA_VERSION: "1.13.231"
+  BABASHKA_VERSION: "1.13.232"
 
 jobs:
   setup:
