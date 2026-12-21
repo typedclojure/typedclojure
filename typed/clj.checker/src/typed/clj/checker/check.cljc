@@ -49,6 +49,7 @@
             [typed.clj.checker.check.special.equals :as =]
             [typed.clj.checker.check.special.extend :as extend]
             [typed.clj.checker.check.special.identical-huh :as special-identical?]
+            [typed.clj.checker.check.special.inst-poly-ctor :as inst-poly-ctor]
             [typed.clj.checker.check.special.instance-huh :as special-instance?]
             [typed.clj.checker.check.special.multi-fn :as multi-fn]
             [typed.clj.checker.check.special.not-equals :as not=]
@@ -389,33 +390,7 @@
 
 (defmulti -host-call-special #'host-call-qname)
 
-(defn typing-rule-opts [expr]
-  {:post [(map? %)]}
-  (let [opts (:form (nth (:statements expr) 2))]
-    (assert (and (seq? opts)
-                 (= 2 (count opts))
-                 (= 'quote (first opts)))
-            (str "Options of typing rule must be a quoted map literal, "
-                 "found: " (pr-str opts)
-                 " in " (pr-str (:form expr))))
-    ; (quote {...})
-    (second opts)))
-
-
-;TODO this should be a special :do op
-;manual instantiation for calls to polymorphic constructors
-(defmethod -invoke-special 'clojure.core.typed/inst-poly-ctor
-  [expr expected {::check/keys [check-expr] :as opts}]
-  {:pre [(= 2 (count (:args expr)))]
-   :post [(-> % u/expr-type r/TCResult?)]}
-  (let [{[ctor-expr targs-exprs] :args :as expr} (-> expr
-                                                     (update-in [:args 1] ana2/run-passes opts))
-        opts (assoc opts ::prs/parse-type-in-ns (cu/expr-ns expr opts))
-        targs (mapv #(prs/parse-type % opts) (ast-u/quote-expr-val targs-exprs))
-        cexpr (check-expr ctor-expr nil (assoc opts ::new/inst-ctor-types targs))]
-    (-> expr 
-        (assoc-in [:args 0] cexpr)
-        (assoc u/expr-type (u/expr-type cexpr)))))
+(defmethod -invoke-special 'clojure.core.typed/inst-poly-ctor [expr expected opts] (inst-poly-ctor/check-special-inst-poly-ctor expr expected opts))
 
 ;debug printing
 (defmethod -invoke-special 'clojure.core.typed/print-env
