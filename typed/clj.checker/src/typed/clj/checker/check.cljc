@@ -812,22 +812,9 @@
   [expr expected opts]
   (dissoc/check-special-dissoc expr expected opts))
 
-; merge
 (defmethod -invoke-special 'clojure.core/merge
-  [{fexpr :fn :keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(or (nil? %)
-              (-> % u/expr-type r/TCResult?))]}
-  (let [;FIXME possible repeated type checking
-        cargs (mapv #(check-expr % nil opts) args)
-        targs (map u/expr-type cargs)]
-    (when-some [merged (apply assoc-u/merge-types opts targs)]
-      (-> expr
-          (update :fn check-expr nil opts)
-          (assoc :args cargs
-                 u/expr-type (below/maybe-check-below
-                               (r/ret merged)
-                               expected
-                               opts))))))
+  [expr expected opts]
+  (merge/check-special-merge expr expected opts))
 
 ;conj
 (defmethod -invoke-special 'clojure.core/conj
