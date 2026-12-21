@@ -107,7 +107,7 @@
             [typed.cljc.checker.var-env :as var-env]
             [typed.cljc.runtime.env :as cenv]
             [typed.cljc.runtime.env-utils :as env-utils])
-  (:import (clojure.lang IPersistentMap Var)))
+  (:import (clojure.lang Var)))
 
 ;==========================================================
 ; # Type Checker
@@ -476,53 +476,7 @@
 
 (defmethod -invoke-apply 'clojure.core/concat [expr expected opts] (concat/check-invoke-apply-concat expr expected opts))
 (defmethod -invoke-apply 'clojure.core/hash-map [expr expected opts] (hash-map/check-invoke-apply-hash-map expr expected opts))
-
-; cli
-;TODO add cargs to result
-(defmethod -invoke-special 'clojure.tools.cli/cli
-  [{[args-expr & specs-exprs] :args :keys [env] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(-> % u/expr-type r/TCResult?)
-          (vector? (:args %))]}
-  (let [opts (assoc opts ::vs/current-env env)
-        args-expected-ty (prs/parse-type `(t/Seqable t/Str) opts)
-        cargs-expr (check-expr args-expr nil (assoc opts ::vs/current-env (:env args-expr)))
-        _ (when-not (sub/subtype? 
-                      (-> cargs-expr u/expr-type r/ret-t)
-                      args-expected-ty
-                      opts)
-            (cu/expected-error (-> cargs-expr u/expr-type r/ret-t)
-                               (r/ret args-expected-ty)
-                               (assoc opts ::vs/current-env (:env args-expr))))
-        spec-map-ty (reduce (fn [t spec-expr]
-                              (if-let [[keyt valt] (cli/parse-cli-spec spec-expr opts)]
-                                (-> t
-                                  (assoc-in [:types keyt] valt))
-                                ; resort to a general type
-                                (do
-                                  ;(prn "cli: giving up because of" (ast-u/emit-form-fn spec-expr opts)
-                                       ;"\n" spec-expr)
-                                  (reduced 
-                                    (c/RClass-of IPersistentMap [(c/RClass-of clojure.lang.Keyword opts) r/-any] opts)))))
-                            (c/-complete-hmap {} opts)
-                            specs-exprs)
-
-        actual (r/-hvec [spec-map-ty 
-                         (prs/parse-type `(t/Seqable t/Str) opts)
-                         (prs/parse-type `t/Str opts)]
-                        {}
-                        opts)
-        _ (when expected
-            (when-not (sub/subtype? actual (r/ret-t expected) opts)
-              (cu/expected-error 
-                actual expected opts)))
-        cargs (into [cargs-expr] specs-exprs)]
-    (-> expr
-        (update :fn check-expr nil opts)
-        (assoc :args cargs
-               u/expr-type (below/maybe-check-below
-                             (r/ret actual)
-                             expected
-                             opts)))))
+(defmethod -invoke-special 'clojure.tools.cli/cli [expr expected opts] (cli/check-special-cli expr expected opts))
 
 ; FIXME this needs a line number from somewhere!
 (defmethod -host-call-special '[:instance-call clojure.lang.MultiFn/addMethod]

@@ -8,15 +8,21 @@
 
 (ns ^:typed.clojure typed.cljc.checker.check.cli
   (:require [clojure.core.typed.ast-utils :as ast-u]
-            [typed.cljc.checker.utils :as u]
-            [typed.cljc.checker.type-rep :as r]
+            [clojure.core.typed.util-vars :as vs]
             [clojure.string :as str]
+            [typed.clj.checker.parse-unparse :as prs]
+            [typed.clj.checker.subtype :as sub]
+            [typed.cljc.checker.check :as check]
+            [typed.cljc.checker.check-below :as below]
+            [typed.cljc.checker.check.utils :as cu]
+            [typed.cljc.checker.constant-type :as const]
             [typed.cljc.checker.cs-gen :as cgen]
             [typed.cljc.checker.free-ops :as free-ops]
-            [typed.clj.checker.parse-unparse :as prs]
-            [typed.cljc.checker.constant-type :as const]
-            [typed.cljc.checker.check :as check]
-            [typed.cljc.checker.type-ctors :as c]))
+            [typed.cljc.checker.type-ctors :as c]
+            [typed.cljc.checker.type-rep :as r]
+            [typed.cljc.checker.utils :as u]
+            [typed.clojure :as t])
+  (:import (clojure.lang IPersistentMap)))
 
 (defn parse-fn-return-type [parse-fn-type opts]
   (let [subst-in (prs/parse-type '[String -> a]
@@ -126,3 +132,50 @@
                              opts))]
             (when type
               [name type]))))))))
+
+;TODO add cargs to result
+;; -invoke-special 'clojure.tools.cli/cli
+(defn check-special-cli
+  [{[args-expr & specs-exprs] :args :keys [env] :as expr} expected {::check/keys [check-expr] :as opts}]
+  {:post [(-> % u/expr-type r/TCResult?)
+          (vector? (:args %))]}
+  (let [opts (assoc opts ::vs/current-env env)
+        args-expected-ty (prs/parse-type `(t/Seqable t/Str) opts)
+        cargs-expr (check-expr args-expr nil (assoc opts ::vs/current-env (:env args-expr)))
+        _ (when-not (sub/subtype? 
+                      (-> cargs-expr u/expr-type r/ret-t)
+                      args-expected-ty
+                      opts)
+            (cu/expected-error (-> cargs-expr u/expr-type r/ret-t)
+                               (r/ret args-expected-ty)
+                               (assoc opts ::vs/current-env (:env args-expr))))
+        spec-map-ty (reduce (fn [t spec-expr]
+                              (if-let [[keyt valt] (parse-cli-spec spec-expr opts)]
+                                (-> t
+                                  (assoc-in [:types keyt] valt))
+                                ; resort to a general type
+                                (do
+                                  ;(prn "cli: giving up because of" (ast-u/emit-form-fn spec-expr opts)
+                                       ;"\n" spec-expr)
+                                  (reduced 
+                                    (c/RClass-of IPersistentMap [(c/RClass-of clojure.lang.Keyword opts) r/-any] opts)))))
+                            (c/-complete-hmap {} opts)
+                            specs-exprs)
+
+        actual (r/-hvec [spec-map-ty 
+                         (prs/parse-type `(t/Seqable t/Str) opts)
+                         (prs/parse-type `t/Str opts)]
+                        {}
+                        opts)
+        _ (when expected
+            (when-not (sub/subtype? actual (r/ret-t expected) opts)
+              (cu/expected-error 
+                actual expected opts)))
+        cargs (into [cargs-expr] specs-exprs)]
+    (-> expr
+        (update :fn check-expr nil opts)
+        (assoc :args cargs
+               u/expr-type (below/maybe-check-below
+                             (r/ret actual)
+                             expected
+                             opts)))))
