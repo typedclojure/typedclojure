@@ -216,7 +216,7 @@
                                           (do (chk) nil)))]
                               (-> (if-let [ex @ex]
                                     (if (-> ex ex-data :type-error)
-                                      {:errors (conj @type-errors ex)}
+                                      {:errors (conj @type-errors (err/ex->error-map ex))}
                                       {:ex ex})
                                     {:errors @type-errors})
                                   (assoc :out out :pos pos)))))

@@ -281,6 +281,12 @@
                    :errors errors})))
 
 (defn ^:no-doc
+  ex->error-map
+  "Internal use only. Convert a type error ExceptionInfo to the map representation stored in type-errors."
+  [ex]
+  (assoc (ex-data ex) :message (ex-message ex)))
+
+(defn ^:no-doc
   -init-type-errors 
   "Internal use only"
   []
