@@ -30,7 +30,6 @@
             [typed.clj.analyzer.utils :as jtau]
             [typed.clj.checker.analyze-clj :as ana-clj]
             [typed.clj.checker.array-ops :as arr-ops]
-            [typed.clj.checker.assoc-utils :as assoc-u]
             [typed.clj.checker.check.case :as case]
             [typed.clj.checker.check.def :as def]
             [typed.clj.checker.check.deftype :as deftype]
@@ -87,6 +86,7 @@
             [typed.cljc.checker.check.special.loop :as special-loop]
             [typed.cljc.checker.check.special.merge :as merge]
             [typed.cljc.checker.check.special.not :as special-not]
+            [typed.cljc.checker.check.special.vector :as vector]
             [typed.cljc.checker.check.unanalyzed :as unanalyzed]
             [typed.cljc.checker.check.utils :as cu]
             [typed.cljc.checker.check.with-meta :as with-meta]
@@ -304,13 +304,6 @@
                       (ana2/run-passes opts)
                       (assoc u/expr-type res)))))))))))
 
-(defmulti -invoke-special (fn [{{:keys [form env] :as fexpr} :fn :as expr} expected opts]
-                            {:pre [(= :invoke (:op expr))
-                                   (= :unanalyzed (:op fexpr))]
-                             :post [((some-fn nil? symbol?) %)]}
-                            (-> form
-                                (ana2/resolve-sym env opts)
-                                (ana2/var->sym opts))))
 
 (defmulti -invoke-apply (fn [{[{:keys [op form env] :as fexpr} :as args] :args :as expr} expected opts]
                           {:pre [(= :invoke (:op expr))]
@@ -345,8 +338,6 @@
               (when (symbol? tag)
                 (let [sym (symbol (str tag) (str (:method expr)))]
                   [:instance-call sym]))))))))
-
-(defmulti -host-call-special #'host-call-qname)
 
 
 ;into-array>
@@ -578,26 +569,6 @@
            :args cargs
            u/expr-type t)))
 
-
-
-;make vector
-(defmethod -invoke-special 'clojure.core/vector
-  [{:keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(-> % u/expr-type r/TCResult?)
-          (vector? (:args %))]}
-  (let [cargs (mapv #(check-expr % nil opts) args)]
-    (-> expr
-        (update :fn check-expr nil opts)
-        (assoc 
-          :args cargs
-          u/expr-type (below/maybe-check-below
-                        (r/ret (r/-hvec (mapv (comp r/ret-t u/expr-type) cargs)
-                                        {:filters (mapv (comp r/ret-f u/expr-type) cargs)
-                                         :objects (mapv (comp r/ret-o u/expr-type) cargs)}
-                                        opts))
-                        expected
-                        opts)))))
-
 ;(apply concat hmap)
 (defmethod -invoke-apply 'clojure.core/concat
   [{[_concat-fn_ & args] :args :as expr} expected {::check/keys [check-expr] :as opts}]
@@ -718,21 +689,6 @@
                              expected
                              opts)))))
 
-(defmethod -invoke-special 'typed.cljc.checker.check.utils/special-typed-expression
-  [expr expected opts]
-  (let [_ (assert (= 1 (count (:args expr))))
-        {[type-expr] :args :keys [env] :as expr} (-> expr
-                                                     (update-in [:args 0] ana2/run-passes opts))
-        _ (assert (= :quote (:op type-expr)))
-        _ (assert (= :const (-> type-expr :expr :op))
-                  (-> type-expr :expr :op))
-        t (prs/parse-type (-> type-expr :expr :val) opts)]
-    (assoc expr
-           u/expr-type (below/maybe-check-below
-                         (r/ret t)
-                         expected
-                         opts))))
-
 ; FIXME this needs a line number from somewhere!
 (defmethod -host-call-special '[:instance-call clojure.lang.MultiFn/addMethod]
   [expr expected {::vs/keys [check-config]
@@ -799,14 +755,9 @@
             (-> expr
                 (assoc-in [:args 1] cmethod-expr))))))))
 
-(defmethod -invoke-special :default [expr expected opts])
-(defmethod -host-call-special :default [expr expected opts])
-
 ;;TODO attach new :args etc.
 ;;convert apply to normal function application
 (defmethod -invoke-apply :default [expr expected opts])
-
-
 
 ;(ann internal-special-form [Expr (U nil TCResult) -> Expr])
 (u/special-do-op spec/special-form internal-special-form)
@@ -890,6 +841,14 @@
 
 ;; extensions
 
+(defmulti -invoke-special (fn [{{:keys [form env] :as fexpr} :fn :as expr} expected opts]
+                            {:pre [(= :invoke (:op expr))
+                                   (= :unanalyzed (:op fexpr))]
+                             :post [((some-fn nil? symbol?) %)]}
+                            (-> form
+                                (ana2/resolve-sym env opts)
+                                (ana2/var->sym opts))))
+(defmethod -invoke-special :default [expr expected opts])
 #?(:clj
    (do
      (defmethod -invoke-special 'io.github.frenchy64.fully-satisfies.requiring-resolve/requiring-resolve [expr expected opts] (requiring-resolve/check-requiring-resolve expr expected opts))
@@ -918,6 +877,10 @@
 (defmethod -invoke-special 'clojure.core/seq [expr expected opts] (seq/check-seq expr expected opts))
 (defmethod -invoke-special 'clojure.core/seq? [expr expected opts] (special-seq?/check-special-seq? expr expected opts))
 (defmethod -invoke-special 'clojure.core/to-array [expr expected opts] (to-array/check-to-array expr expected opts))
+(defmethod -invoke-special 'clojure.core/vector [expr expected opts] (vector/check-special-vector expr expected opts))
+
+(defmulti -host-call-special #'host-call-qname)
+(defmethod -host-call-special :default [expr expected opts])
 
 (defmethod -check ::ana2/def [expr expected opts] (def/check-def expr expected opts))
 (defmethod -check ::ana2/host-call [expr expected opts] (host-interop/check-host-call -host-call-special expr expected opts))

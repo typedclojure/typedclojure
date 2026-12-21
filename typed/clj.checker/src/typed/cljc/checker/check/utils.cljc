@@ -608,6 +608,3 @@
 
 (defn maybe-map->TCResult [m opts]
   (some-> m map->TCResult opts))
-
-(defn special-typed-expression [& args]
-  )
