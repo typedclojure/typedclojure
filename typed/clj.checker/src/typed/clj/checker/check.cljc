@@ -6,7 +6,7 @@
 ;;   the terms of this license.
 ;;   You must not remove this notice, or any other, from this software.
 
-(ns ^:typed.clojure ^:no-doc typed.clj.checker.check
+(ns ^:typed.clojure typed.clj.checker.check
   (:require [typed.clojure :as t]
             #?(:cljr [clojure.clr.io :as io]
                :default [clojure.java.io :as io])
