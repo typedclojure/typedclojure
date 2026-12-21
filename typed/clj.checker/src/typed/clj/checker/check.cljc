@@ -50,6 +50,7 @@
             [typed.clj.checker.check.special.instance-huh :as special-instance?]
             [typed.clj.checker.check.special.not-equals :as not=]
             [typed.clj.checker.check.special.push-thread-bindings :as push-thread-bindings]
+            [typed.clj.checker.check.special.requiring-resolve :as requiring-resolve]
             [typed.clj.checker.check.special.satisfies-huh :as special-satisfies?]
             [typed.clj.checker.check.special.seq :as seq]
             [typed.clj.checker.check.special.seq-huh :as special-seq?]
@@ -634,39 +635,12 @@
   [expr expected opts]
   (seq/check-seq expr expected opts))
 
-;requiring-resolve
-(defn check-requiring-resolve
-  [{fexpr :fn :keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(or (nil? %)
-              (and (-> % u/expr-type r/TCResult?)
-                   (vector? (:args %))))]}
-  ;; TODO guide the user with better error messages if any of these conditions fail.
-  ;; currently complains that requiring-resolve is not annotated.
-  (when (= 1 (count args))
-    (let [cargs (mapv #(check-expr % nil opts) args)
-          t (-> cargs first u/expr-type :t)]
-      (when-some [sym (when (r/Value? t)
-                        (let [v (:val t)]
-                          (when (qualified-symbol? v)
-                            v)))]
-          ;; assumes there are never namespace aliases that shadow namespaces
-          (when (var? (try (requiring-resolve sym)
-                           (catch #?(:cljr System.IO.FileNotFoundException :default java.io.FileNotFoundException) _)))
-            (if (var-env/lookup-Var-nofail sym opts)
-              (-> expr
-                  (update :fn check-expr nil opts)
-                  (assoc 
-                    :args cargs
-                    u/expr-type (below/maybe-check-below
-                                  (r/ret (c/-name `t/Var (r/-type-of sym)))
-                                  expected
-                                  opts)))
-              (do (println (str "WARNING: cannot check requiring-resolve call because "
-                                sym " is unannotated"))
-                  nil)))))))
-
-(defmethod -invoke-special 'clojure.core/requiring-resolve [expr expected opts] (check-requiring-resolve expr expected opts))
-#?(:clj (defmethod -invoke-special 'io.github.frenchy64.fully-satisfies.requiring-resolve/requiring-resolve [expr expected opts] (check-requiring-resolve expr expected opts)))
+(defmethod -invoke-special 'clojure.core/requiring-resolve
+  [expr expected opts]
+  (requiring-resolve/check-requiring-resolve expr expected opts))
+#?(:clj (defmethod -invoke-special 'io.github.frenchy64.fully-satisfies.requiring-resolve/requiring-resolve
+          [expr expected opts]
+          (requiring-resolve/check-requiring-resolve expr expected opts)))
 
 ;make vector
 (defmethod -invoke-special 'clojure.core/vector
