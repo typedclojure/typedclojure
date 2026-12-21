@@ -23,12 +23,10 @@
             [typed.cljc.checker.check.local :as local]
             [typed.cljc.checker.check.loop :as loop]
             [typed.cljc.checker.check.map :as map]
-            [typed.cljc.checker.check.new :as new]
             [typed.cljc.checker.check.quote :as quote]
             [typed.cljc.checker.check.recur :as recur]
             [typed.cljc.checker.check.set :as set]
             [typed.cljc.checker.check.set-bang :as set!]
-            [typed.cljc.checker.check.the-var :as the-var]
             [typed.cljc.checker.check.throw :as throw]
             [typed.cljc.checker.check.try :as try]
             [typed.cljc.checker.check.var :as var]
@@ -54,12 +52,10 @@
 (defmethod -check ::ana2/local     [expr expected opts] (local/check-local         expr expected opts))
 (defmethod -check ::ana2/loop      [expr expected opts] (loop/check-loop           expr expected opts))
 (defmethod -check ::ana2/map       [expr expected opts] (map/check-map             expr expected opts))
-(defmethod -check ::ana2/new       [expr expected opts] (new/check-new             expr expected opts))
 (defmethod -check ::ana2/quote     [expr expected opts] (quote/check-quote         expr expected opts))
 (defmethod -check ::ana2/recur     [expr expected opts] (recur/check-recur         expr expected opts))
 (defmethod -check ::ana2/set       [expr expected opts] (set/check-set             expr expected opts))
 (defmethod -check ::ana2/set!      [expr expected opts] (set!/check-set!           expr expected opts))
-(defmethod -check ::ana2/the-var   [expr expected opts] (the-var/check-the-var     expr expected opts))
 (defmethod -check ::ana2/throw     [expr expected opts] (throw/check-throw         expr expected opts))
 (defmethod -check ::ana2/try       [expr expected opts] (try/check-try             expr expected opts))
 (defmethod -check ::ana2/var       [expr expected opts] (var/check-var             expr expected opts))

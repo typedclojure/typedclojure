@@ -1633,6 +1633,7 @@ cc/any? [t/Any :-> true]
 cc/record? (t/Pred #?(:clj clojure.lang.IRecord
                       :cljs cljs.core/IRecord
                       :default t/UnsupportedPlatform))
+cc/regex? (t/Pred t/Regex)
 
 ; would be nice
 ; (t/Pred (t/Not nil))

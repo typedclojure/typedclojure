@@ -81,7 +81,7 @@ See modules for specific version coordinates:
 
 ## Compatibility
 
-Typed Clojure supports Clojure 1.13.0-alpha11 and JDK 21+.
+Typed Clojure supports Clojure 1.13.0-alpha12 and JDK 21+.
 
 ## Mailing List and Chat
 

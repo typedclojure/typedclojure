@@ -22,6 +22,7 @@
             [typed.cljc.analyzer :as ana2]
             [typed.cljc.checker.proposition-rep :as fl]))
 
+;; internal-special-form :clojure.core.typed/cast
 (defn check-cast
   [expr expected {::check/keys [check-expr] :as opts}]
   (assert (= :do (:op expr)))

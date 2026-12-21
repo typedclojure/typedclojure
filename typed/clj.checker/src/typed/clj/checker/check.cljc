@@ -21,8 +21,6 @@
             [clojure.core.typed.util-vars :as vs]
             #?(:cljr [clojure.clr.io :as io]
                :default [clojure.java.io :as io])
-            [clojure.pprint :as pprint]
-            [clojure.set :as cljset]
             [clojure.string :as str]
             [clojure.tools.reader :as reader]
             [clojure.tools.reader.reader-types :as readers]
@@ -33,13 +31,24 @@
             [typed.clj.checker.analyze-clj :as ana-clj]
             [typed.clj.checker.array-ops :as arr-ops]
             [typed.clj.checker.assoc-utils :as assoc-u]
+            [typed.clj.checker.check.case :as case]
+            [typed.clj.checker.check.def :as def]
             [typed.clj.checker.check.deftype :as deftype]
             [typed.clj.checker.check.field :as field]
             [typed.clj.checker.check.host-interop :as host-interop]
+            [typed.clj.checker.check.import :as import]
+            [typed.clj.checker.check.keyword-invoke :as keyword-invoke]
+            [typed.clj.checker.check.maybe-class :as maybe-class]
             [typed.clj.checker.check.method :as method]
+            [typed.clj.checker.check.new :as new]
+            [typed.clj.checker.check.protocol-invoke :as protocol-invoke]
             [typed.clj.checker.check.reify :as reify]
-            [typed.clj.checker.check.type-hints :as type-hints]
-            [typed.clj.checker.ctor-override-env :as ctor-override]
+            [typed.clj.checker.check.special.cast :as special-cast-jvm]
+            [typed.clj.checker.check.special.equals :as =]
+            [typed.clj.checker.check.special.push-thread-bindings :as push-thread-bindings]
+            [typed.clj.checker.check.special.seq-huh :as special-seq?]
+            [typed.clj.checker.check.special.to-array :as to-array]
+            [typed.clj.checker.check.the-var :as the-var]
             [typed.clj.checker.mm-env :as mm]
             [typed.clj.checker.parse-unparse :as prs]
             [typed.clj.checker.rclass-env :as rcls]
@@ -49,16 +58,12 @@
             [typed.cljc.analyzer :as ana2]
             [typed.cljc.analyzer.env :as env]
             [typed.cljc.checker.check :as check]
-            [typed.cljc.checker.check-impl :refer [-check]]
             [typed.cljc.checker.check-below :as below]
+            [typed.cljc.checker.check-impl :refer [-check]]
             [typed.cljc.checker.check.apply :as apply]
-            [typed.cljc.checker.check.case :as case]
             [typed.cljc.checker.check.cli :as cli]
-            [typed.cljc.checker.check.def :as def]
-            [typed.cljc.checker.check.funapp :as funapp]
             [typed.cljc.checker.check.get :as get]
             [typed.cljc.checker.check.invoke :as invoke]
-            [typed.cljc.checker.check.invoke-kw :as invoke-kw]
             [typed.cljc.checker.check.isa :as isa]
             [typed.cljc.checker.check.meta-ann :as meta-ann]
             [typed.cljc.checker.check.monitor :as monitor]
@@ -69,31 +74,20 @@
             [typed.cljc.checker.check.print-env :as print-env]
             [typed.cljc.checker.check.special.cast :as cast]
             [typed.cljc.checker.check.special.loop :as special-loop]
+            [typed.cljc.checker.check.special.not :as special-not]
             [typed.cljc.checker.check.unanalyzed :as unanalyzed]
             [typed.cljc.checker.check.utils :as cu]
             [typed.cljc.checker.check.with-meta :as with-meta]
             [typed.cljc.checker.cs-gen :as cgen]
             [typed.cljc.checker.cs-rep :as crep]
-            [typed.cljc.checker.datatype-env :as dt-env]
-            [typed.cljc.checker.proposition-ops :as fo]
-            [typed.cljc.checker.proposition-rep :as fl]
-            [typed.cljc.checker.fold-rep :as fold]
-            [typed.cljc.checker.frees :as frees]
-            [typed.cljc.checker.inst :as inst]
             [typed.cljc.checker.lex-env :as lex]
             [typed.cljc.checker.ns-deps-utils :as ns-depsu]
             [typed.cljc.checker.ns-options :as ns-opts]
             [typed.cljc.checker.object-rep :as obj]
-            [typed.cljc.checker.open-result :as open-result]
-            [typed.cljc.checker.path-rep :as pe]
-            [typed.cljc.checker.protocol-env :as ptl-env]
-            [typed.cljc.checker.subst :as subst]
-            [typed.cljc.checker.subst-obj :as subst-obj]
-            [typed.cljc.checker.tvar-bnds :as tvar-bnds]
-            [typed.cljc.checker.tvar-env :as tvar-env]
+            [typed.cljc.checker.proposition-ops :as fo]
+            [typed.cljc.checker.proposition-rep :as fl]
             [typed.cljc.checker.type-ctors :as c]
             [typed.cljc.checker.type-rep :as r]
-            [typed.cljc.checker.update :as update]
             [typed.cljc.checker.utils :as u]
             [typed.cljc.checker.var-env :as var-env]
             [typed.cljc.runtime.env :as cenv]
@@ -202,7 +196,7 @@
                  _ (assert type-errors)
                  ;_ (prn "groups" (binding [*print-level* 4
                  ;                          *print-length* 3]
-                 ;                  (clojure.pprint/pprint (update-vals groups count #_#(mapv :form %)))))
+                 ;                  ((requiring-resolve 'clojure.pprint/pprint) (update-vals groups count #_#(mapv :form %)))))
                  bndings (get-thread-bindings)
                  chker1 (fn [{:keys [form sform pos]}]
                           (fn []
@@ -299,7 +293,7 @@
                       (assoc u/expr-type res)))))))))))
 
 
-
+;;TODO move to file
 (defn should-infer-vars? [expr opts]
   (-> (cu/expr-ns expr opts)
       find-ns
@@ -378,40 +372,6 @@
                         u/expr-type (cu/error-ret expected))}
         opts))))
 
-(defn set-erase-atoms [expr cred]
-  {:pre [(u/expr-type cred)]}
-  (let [_ (some-> expr ::with-meta/erase-atom (reset! true))
-        _ (some-> expr ::replace-invoke-atom (reset! cred))]
-    nil))
-
-(defn check-the-var
-  [{:keys [^Var var env] :as expr} expected opts]
-  {:pre [(var? var)]}
-  (impl/assert-clojure opts)
-  (let [checker (cenv/checker opts)
-        id (coerce/var->symbol var)
-        macro? (.isMacro var)
-        _ (when-not (or macro?
-                        (var-env/used-var? checker id))
-            (var-env/add-used-var checker id))
-        t (var-env/lookup-Var-nofail id opts)
-        t (cond
-            t t
-            macro? r/-any
-            ;; :infer-vars are enabled for this namespace, this
-            ;; var object is the dynamic type
-            (should-infer-vars? expr opts) (r/-unchecked id)
-            :else (err/tc-delayed-error (str "Unannotated var reference: " id)
-                                        {:form (ast-u/emit-form-fn expr opts)
-                                         :return (r/TCError-maker)}
-                                        opts))]
-    (assoc expr
-           u/expr-type (below/maybe-check-below
-                         (r/ret (c/-name `t/Var t)
-                                (fo/-true-proposition))
-                         expected
-                         (assoc opts ::vs/current-expr expr)))))
-
 (defmulti -invoke-special (fn [{{:keys [form env] :as fexpr} :fn :as expr} expected opts]
                             {:pre [(= :invoke (:op expr))
                                    (= :unanalyzed (:op fexpr))]
@@ -456,126 +416,18 @@
 
 (defmulti -host-call-special #'host-call-qname)
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;; Keyword lookups
-
-
-; only handle special case that the first argument is literal class
 (defmethod -invoke-special 'clojure.core/cast
-  [{:keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(or (nil? %)
-              (and (r/TCResult? (u/expr-type %))
-                   (vector? (:args %))))]}
-  (when (= 2 (count args))
-    (let [cargs (mapv #(check-expr % nil opts) args)
-          ct (-> (first cargs) u/expr-type r/ret-t (c/fully-resolve-type opts))]
-      (when (and (r/Value? ct) (class? (:val ct)))
-        (let [v-t (-> (check-expr (second args) nil opts) u/expr-type r/ret-t)
-              t (c/In [v-t (c/Un [r/-nil (c/RClass-of-with-unknown-params (:val ct) opts)]
-                                 opts)]
-                      opts)]
-          (-> expr
-              (update :fn check-expr nil opts)
-              (assoc :args cargs
-                     u/expr-type (below/maybe-check-below
-                                   (r/ret t)
-                                   expected
-                                   opts))))))))
+  [expr expected opts]
+  (special-cast-jvm/check-special-cast expr expected opts))
 
-; ignore some keyword argument related intersections
 (defmethod -invoke-special 'clojure.core/seq?
-  [{:keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(or (nil? %)
-              (and (r/TCResult? (u/expr-type %))
-                   (vector? (:args %))))]}
-  (when (= 1 (count args))
-    (let [{[ctarget] :args :as cexpr}
-          (-> expr
-              (update :fn check-expr nil opts)
-              (update :args #(mapv (fn [t] (check-expr t nil opts)) %)))
-          targett (-> ctarget u/expr-type r/ret-t (c/fully-resolve-type opts))]
-      (cond 
-        ; records never extend ISeq
-        ;; TODO move this to subtyping
-        (r/Record? targett)
-        (assoc cexpr
-               u/expr-type (below/maybe-check-below
-                             (r/ret r/-false (fo/-false-proposition))
-                             expected
-                             opts))))))
+  [expr expected opts]
+  (special-seq?/check-special-seq? expr expected opts))
 
 (defmethod -invoke-special 'clojure.core/extend
-  [expr expected {::check/keys [check-expr] :as opts}]
-  {:post [(and (r/TCResult? (u/expr-type %))
-               (vector? (:args %)))]}
-  (when-not ((every-pred odd? pos?) (count (:args expr)))
-    (err/int-error (str "Wrong number of arguments to extend, expected at least one with an even "
-                        "number of variable arguments, given " (count (:args expr)))
-                   opts))
-  (let [checker (cenv/checker opts)
-        {[catype & protos :as args] :args :as expr}
-        (-> expr
-            ;atype
-            (update-in [:args 0] check-expr nil opts))
-        expr (-> expr
-                 ; don't check extend
-                 ;(update :fn check-expr nil opts)
-                 (assoc u/expr-type (below/maybe-check-below
-                                      (r/ret r/-nil (fo/-false-proposition))
-                                      expected
-                                      opts)))
-        ; this is a Value type containing a java.lang.Class instance representing
-        ; the type extending the protocol, or (Value nil) if extending to nil
-        target-literal-class (r/ret-t (u/expr-type catype))]
-    (cond
-      (not (and (r/Value? target-literal-class)
-                ((some-fn class? nil?) (:val target-literal-class))))
-      (err/tc-delayed-error
-        (str "Must provide a Class or nil as first argument to extend, "
-             "got " (pr-str (prs/unparse-type target-literal-class opts)))
-        {:return expr}
-        opts)
-
-      (and expected (not (sub/subtype? r/-any (r/ret-t expected) opts)))
-      (do (cu/expected-error r/-any expected opts)
-          expr)
-      :else
-      (let [; this is the actual core.typed type of the thing extending the protocol
-            target-type (let [v (:val target-literal-class)]
-                          (if (nil? v)
-                            r/-nil
-                            (c/RClass-of-with-unknown-params v opts)))
-            ; build expected types for each method map
-            extends (for [[prcl-expr mmap-expr] (partition 2 protos)]
-                      (let [prcl-expr (-> prcl-expr (ana2/analyze-outer-root opts) (ana2/run-pre-passes opts))
-                            protocol (do (when-not (= :var (:op prcl-expr))
-                                           (err/int-error "Must reference protocol directly with var in extend" opts))
-                                         (ptl-env/resolve-protocol checker (coerce/var->symbol (:var prcl-expr)) opts))
-                            _ (when-not (r/Protocol? protocol)
-                                (err/int-error (str "Expecting Protocol type, found " protocol) opts))
-                            expected-mmap (c/make-HMap opts
-                                                       ;get all combinations
-                                                       {:optional
-                                                        (into {}
-                                                              (map
-                                                                (fn [[msym mtype]]
-                                                                  [(r/-val (keyword (name msym))) 
-                                                                   (cu/extend-method-expected target-type mtype opts)]))
-                                                              (:methods protocol))})]
-                        {:expected-hmap expected-mmap
-                         :prcl-expr prcl-expr
-                         :mmap-expr mmap-expr}))
-            cargs (into [catype]
-                        (mapcat
-                          (fn [{:keys [mmap-expr expected-hmap prcl-expr]}]
-                            (let [cprcl-expr (check-expr prcl-expr nil opts)
-                                  cmmap-expr (check-expr mmap-expr (r/ret expected-hmap) opts)]
-                              [cprcl-expr cmmap-expr])))
-                        extends)
-            _ (assert (== (count cargs)
-                          (count args)))]
-        (assoc expr
-               :args cargs)))))
+  [expr expected opts]
+  ((requiring-resolve 'typed.cljc.checker.check.special.extend/check-special-extend)
+   expr expected opts))
 
 ;into-array>
 ;
@@ -617,65 +469,16 @@
                              expected
                              opts)))))
 
-;not
 (defmethod -invoke-special 'clojure.core/not
-  [{:keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(or (nil? %)
-              (and (-> % u/expr-type r/TCResult?)
-                   (vector? (:args %))))]}
-  (when (= 1 (count args)) 
-    (let [[ctarget :as cargs] (mapv #(check-expr % nil opts) args)
-          {fs+ :then fs- :else} (-> ctarget u/expr-type r/ret-f)]
-      (assoc expr
-             :args cargs
-             u/expr-type (below/maybe-check-below
-                           (r/ret (prs/parse-type 'boolean opts) 
-                                  ;flip filters
-                                  (fo/-FS fs- fs+)
-                                  obj/-empty)
-                           expected
-                           opts)))))
+  [expr expected opts]
+  (special-not/check-special-not expr expected opts))
 
-;to-array
 (defmethod -invoke-special 'clojure.core/to-array
-  [{:keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(or (nil? %)
-              (and (-> % u/expr-type r/TCResult?)
-                   (vector? (:args %))))]}
-  (when (= 1 (count args)) 
-    (let [[ctarget :as cargs] (mapv #(check-expr % nil opts) args)
-          targett (-> ctarget u/expr-type r/ret-t)]
-      ;(prn "to-array" targett)
-      (cond
-        ;; handle seq-to-map-for-destructuring expansion introduced in Clojure 1.11
-        (sub/subtype? targett r/-any-kw-args-seq opts)
-        (let [res (reduce (fn [t union-t]
-                            (if-some [intersection-ts
-                                      (seq (keep #(do (assert ((some-fn r/KwArgsSeq? r/CountRange?)
-                                                               %)
-                                                              (print-str "TODO" (class %)))
-                                                      (when (r/KwArgsSeq? %)
-                                                        (c/KwArgsSeq->KwArgsArray %)))
-                                                 (c/flatten-intersections [union-t])))]
-                              (c/Un [t (c/In intersection-ts opts)]
-                                    opts)
-                              t))
-                          (r/Bottom)
-                          (c/flatten-unions [targett]))
-              _ (assert (not (sub/subtype? res (r/Bottom) opts))
-                        targett)]
-          (assoc expr
-                 :args cargs
-                 u/expr-type (below/maybe-check-below
-                               (r/ret res)
-                               expected
-                               opts)))))))
+  [expr expected opts]
+  (to-array/check-to-array expr expected opts))
 
-;get
 (defmethod -invoke-special 'clojure.core/get
-  [{fexpr :fn :keys [args] :as expr} expected opts]
-  {:post [(or (nil? %)
-              (-> % u/expr-type r/TCResult?))]}
+  [expr expected opts]
   (get/invoke-get expr expected opts))
 
 (defmethod -host-call-special '[:static-call clojure.lang.RT/get]
@@ -774,95 +577,17 @@
       (assoc :op :prim-invoke
              ::op ::jana2/prim-invoke)))
 
-;;TODO when cu/should-rewrite?, add type hints for ILookupThunk
 (defmethod -check ::ana2/keyword-invoke
-  [{kw :keyword :keys [target] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:pre [(and (= :const (:op kw))
-              (keyword? (:val kw)))]
-   :post [(r/TCResult? (u/expr-type %))]}
-  (impl/assert-clojure opts)
-  (let [ckw (check-expr kw nil opts)
-        ctarget (check-expr target nil opts)]
-    (assoc expr
-           :keyword ckw
-           :target ctarget
-           u/expr-type (invoke-kw/invoke-keyword
-                         expr
-                         (u/expr-type ckw)
-                         (u/expr-type ctarget)
-                         nil
-                         expected
-                         opts))))
-
-;; TODO refactor into own file
-(defn protocol-invoke [{:keys [protocol-fn target args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  (let [cprotocol-fn (check-expr protocol-fn nil opts)
-        ctarget (check-expr target nil opts)
-        cargs (mapv #(check-expr % nil opts) args)
-        ftype (u/expr-type cprotocol-fn)
-        argtys (map u/expr-type (cons ctarget cargs))
-        actual (funapp/check-funapp cprotocol-fn (cons ctarget cargs) ftype argtys expected {} opts)]
-    (assoc expr
-           :target ctarget
-           :protocol-fn cprotocol-fn
-           :args cargs
-           u/expr-type actual)))
-
-(defmethod -check ::ana2/protocol-invoke ; protocol methods
   [expr expected opts]
-  (impl/assert-clojure opts)
-  (protocol-invoke expr expected opts))
+  (keyword-invoke/check-keyword-invoke expr expected opts))
 
-;binding
-;FIXME use `check-normal-def`
-;FIXME record checked-var-def info
+(defmethod -check ::ana2/protocol-invoke
+  [expr expected opts]
+  (protocol-invoke/check-protocol-invoke expr expected opts))
+
 (defmethod -invoke-special 'clojure.core/push-thread-bindings
-  [{[bindings-expr :as args] :args :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [((every-pred vector? #(= 1 (count %))) (:args %))
-          (-> % u/expr-type r/TCResult?)]}
-  (when-not (= 1 (count args))
-    (err/int-error (str "push-thread-bindings expected one argument, given " (count args)) opts))
-  (let [bindings-expr (-> bindings-expr (ana2/analyze-outer-root opts) (ana2/run-pre-passes opts))
-        bindings-expr (cond-> bindings-expr 
-                        (= :invoke (-> bindings-expr :op))
-                        (update :fn ana2/run-passes opts))
-        ; only support (push-thread-bindings (hash-map ~@[var bnd ...]))
-        ; like `binding`s expansion
-        _ (when-not (and (= :invoke (-> bindings-expr :op))
-                         (= #'hash-map (-> bindings-expr :fn :var))
-                         (even? (count (-> bindings-expr :args))))
-            (err/nyi-error (str "Can only check push-thread-bindings with a well-formed call to hash-map as first argument"
-                                " (like bindings expansion)")
-                           opts))
-        new-bindings-exprs (partition 2 (-> bindings-expr :args))
-        cargs
-        [(assoc bindings-expr
-                :args
-                (into []
-                      (mapcat (fn [[var-expr bnd-expr]]
-                                (let [{:keys [op var] :as var-expr} (-> var-expr (ana2/analyze-outer-root opts) (ana2/run-pre-passes opts))]
-                                  (when-not (= :the-var op)
-                                    (err/int-error (str "push-thread-bindings must have var literals for keys") opts))
-                                  (let [expected (var-env/type-of (coerce/var->symbol var) opts)
-                                        cvar-expr (check-expr var-expr nil opts)
-                                        cexpr (check-expr bnd-expr (r/ret expected) opts)
-                                        actual (-> cexpr u/expr-type r/ret-t)]
-                                    (when-not (sub/subtype? actual expected opts)
-                                      (err/tc-delayed-error (str "Expected binding for "
-                                                                 (coerce/var->symbol var)
-                                                                 " to be: " (prs/unparse-type expected opts)
-                                                                 ", Actual: " (prs/unparse-type actual opts))
-                                                            opts))
-                                    [cvar-expr cexpr]))))
-                      new-bindings-exprs))]]
-    (-> expr
-        ; push-thread-bindings is unannotated
-        #_(update :fn check-expr nil opts)
-        (assoc :args cargs
-               u/expr-type (below/maybe-check-below
-                             (r/ret r/-nil)
-                             expected
-                             opts)))))
+  [expr expected opts]
+  (push-thread-bindings/check-special-push-thread-bindings expr expected opts))
 
 (defn typing-rule-opts [expr]
   {:post [(map? %)]}
@@ -876,16 +601,9 @@
     ; (quote {...})
     (second opts)))
 
-;=
 (defmethod -invoke-special 'clojure.core/=
-  [{:keys [args] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [(vector? (:args %))
-          (-> % u/expr-type r/TCResult?)]}
-  (let [cargs (mapv #(check-expr % nil opts) args)]
-    (-> expr
-        (update :fn check-expr nil opts)
-        (assoc :args cargs
-               u/expr-type (equiv/tc-equiv := (map u/expr-type cargs) expected opts)))))
+  [expr expected opts]
+  (=/check-special-= expr expected opts))
 
 ;not=
 (defmethod -invoke-special 'clojure.core/not=
@@ -952,7 +670,7 @@
                                                      (update-in [:args 1] ana2/run-passes opts))
         opts (assoc opts ::prs/parse-type-in-ns (cu/expr-ns expr opts))
         targs (mapv #(prs/parse-type % opts) (ast-u/quote-expr-val targs-exprs))
-        cexpr (check-expr ctor-expr nil (assoc opts ::inst-ctor-types targs))]
+        cexpr (check-expr ctor-expr nil (assoc opts ::new/inst-ctor-types targs))]
     (-> expr 
         (assoc-in [:args 0] cexpr)
         (assoc u/expr-type (u/expr-type cexpr)))))
@@ -997,7 +715,7 @@
     ;(prn (:fl t))
     (let [opts (prs/with-unparse-ns opts (cu/expr-ns expr opts))] 
       (if (fl/PropositionSet? (:fl t))
-        (do (pprint/pprint (prs/unparse-proposition-set (:fl t) opts))
+        (do ((requiring-resolve 'clojure.pprint/pprint) (prs/unparse-proposition-set (:fl t) opts))
             (flush))
         (prn (:fl t)))
       (prn (prs/unparse-object (:o t) opts)))
@@ -1463,6 +1181,8 @@
                     u/expr-type (cu/error-ret expected))}
     opts))
 
+(defmethod -check ::ana2/the-var [expr expected opts] (the-var/check-the-var expr expected opts))
+
 (defmethod -check ::jana2/monitor-enter [expr expected opts] (monitor/check-monitor expr expected opts))
 (defmethod -check ::jana2/monitor-exit  [expr expected opts] (monitor/check-monitor expr expected opts))
 
@@ -1487,15 +1207,8 @@
   (host-interop/check-maybe-host-form expr expected opts))
 
 (defmethod -check ::ana2/maybe-class
-  [expr expected {::check/keys [check-expr] :as opts}]
-  (impl/assert-clojure opts)
-  (let [expr (ana2/run-post-passes expr opts)]
-    (if (= :maybe-class (:op expr))
-      (err/tc-delayed-error (str "Unresolved host interop: " (:form expr)
-                                 "\n\nHint: use *warn-on-reflection* to identify reflective calls")
-                            {:return (assoc expr u/expr-type (or expected r/-error))}
-                            opts)
-      (check-expr expr expected opts))))
+  [expr expected opts]
+  (maybe-class/check-maybe-class expr expected opts))
 
 (defmethod -invoke-special 'clojure.core/instance?
   [{[cls-expr :as args] :args :as expr} expected {::check/keys [check-expr] :as opts}]
@@ -1642,91 +1355,13 @@
 
 (defmethod -new-special :default [expr expected opts])
 
-(defn check-new
-  [expr expected {::check/keys [check-expr] :as opts}]
-  {:post [(-> % u/expr-type r/TCResult?)
-          (vector? (:args %))]}
-  ;(prn ":new" (mapv (juxt :op :tag) (cons (:class expr) (:args expr))))
-  (impl/assert-clojure opts)
-  (let [opts (-> opts
-                 (assoc ::vs/current-env (:env expr))
-                 (assoc ::vs/current-expr expr))]
-    (or (-new-special expr expected opts)
-        (let [checker (cenv/checker opts)
-              inst-types (::inst-ctor-types opts)
-              expr (-> expr
-                       (update :class check-expr nil opts)
-                       (update :args #(let [opts (assoc opts ::inst-ctor-types nil)]
-                                        (mapv (fn [e] (check-expr e nil opts)) %)))
-                       ;delegate eval to check-expr
-                       (ana2/run-post-passes opts))
-              ;; call when we're convinced there's no way to rewrite this AST node
-              ;; in a non-reflective way.
-              give-up (fn [expr]
-                        (let [clssym (cu/NewExpr->qualsym expr)]
-                          (err/tc-delayed-error (str "Unresolved constructor invocation " 
-                                                     (type-hints/suggest-type-hints 
-                                                       nil 
-                                                       nil 
-                                                       (map (comp r/ret-t u/expr-type) (:args expr))
-                                                       {:constructor-call clssym}
-                                                       opts)
-                                                     ".\n\nHint: add type hints")
-                                                {:form (ast-u/emit-form-fn expr opts)
-                                                 :return (assoc expr
-                                                                u/expr-type (cu/error-ret expected))}
-                                                opts)))
-              ;; returns the function type for this constructor, or nil if
-              ;; it is reflective.
-              ctor-fn (fn [expr]
-                        (when (:validated? expr)
-                          (let [clssym (cu/NewExpr->qualsym expr)]
-                            (or (ctor-override/get-constructor-override checker clssym opts)
-                                (and (dt-env/get-datatype checker clssym opts)
-                                     (cu/DataType-ctor-type clssym opts))
-                                (when-let [ctor (cu/NewExpr->Ctor expr)]
-                                  (cu/Constructor->Function ctor opts))))))
-              ;; check a non-reflective constructor
-              check-validated (fn [expr]
-                                (let [ifn (-> (ctor-fn expr)
-                                              (cond-> inst-types
-                                                (inst/manual-inst inst-types {} opts))
-                                              r/ret)
-                                      ;_ (prn "Expected constructor" (prs/unparse-type (r/ret-t ifn) opts))
-                                      res-type (funapp/check-funapp expr (:args expr) ifn (map u/expr-type (:args expr)) expected {} opts)]
-                                  (assoc expr
-                                         u/expr-type res-type)))]
-          ;; try to rewrite, otherwise error on reflection
-          (cond
-            (:validated? expr) (check-validated expr)
+(defmethod -check ::ana2/new
+  [expr expected opts]
+  (new/check-new expr expected -new-special opts))
 
-            (cu/should-rewrite? opts) (let [expr (update expr :args #(mapv host-interop/add-type-hints %))
-                                            rexpr (host-interop/try-resolve-reflection expr opts)]
-                                        ;; rexpr can only be :new
-                                        (case (:op rexpr)
-                                          (:new) (if (:validated? rexpr)
-                                                   (check-validated rexpr)
-                                                   (give-up rexpr))))
-            :else (give-up expr))))))
-
-(defn check-def
-  [{:keys [var env] :as expr} expected opts]
-  (impl/assert-clojure opts)
-  (let [checker (cenv/checker opts)
-        prs-ns (cu/expr-ns expr opts)
-        mvar (meta var)
-        qsym (coerce/var->symbol var)
-        opts (-> opts
-                 (assoc ::vs/current-env env)
-                 (assoc ::prs/parse-type-in-ns prs-ns))]
-    ; annotation side effect
-    ;; TODO convert to type provider
-    (when-let [[_ tsyn] (find mvar :ann)]
-      (let [ann-type (prs/parse-type tsyn opts)]
-        (var-env/add-var-type checker qsym ann-type opts)))
-    (when (:no-check mvar)
-      (var-env/add-nocheck-var checker qsym))
-    (def/check-def expr expected opts)))
+(defmethod -check ::ana2/def
+  [expr expected opts]
+  (def/check-def expr expected opts))
 
 (defmethod -check ::jana2/deftype
   [expr expected opts]
@@ -1738,73 +1373,15 @@
 
 (defmethod -check ::jana2/import
   [expr expected opts]
-  (assoc expr
-         u/expr-type (below/maybe-check-below
-                       (r/ret r/-nil)
-                       expected
-                       opts)))
+  (import/check-import expr expected opts))
 
 (defmethod -check ::jana2/case-test
-  [{:keys [test] :as expr} expected {::check/keys [check-expr] :as opts}]
-  (let [ctest (check-expr test expected opts)]
-    (assoc expr
-           :test ctest
-           u/expr-type (u/expr-type ctest))))
+  [expr expected opts]
+  (case/check-case-test expr expected opts))
 
 (defmethod -check ::jana2/case
-  [{target :test :keys [tests thens default] :as expr} expected {::check/keys [check-expr] :as opts}]
-  {:post [((every-pred vector?
-                       (con/every-c? (every-pred
-                                       (comp #{:case-test} :op)
-                                       :test)))
-           (:tests %))
-          ((every-pred vector?
-                       (con/every-c? (every-pred
-                                       (comp #{:case-then} :op)
-                                       :then)))
-           (:thens %))
-          (-> % u/expr-type r/TCResult?)]}
-  ; tests have no duplicates
-  (let [opts (-> opts
-                 (assoc ::vs/current-env (:env expr))
-                 (assoc ::vs/current-expr expr))
-        ctarget (check-expr target nil opts)
-        target-ret (u/expr-type ctarget)
-        _ (assert (r/TCResult? target-ret))
-        ctests (mapv #(check-expr % nil opts) tests)
-        tests-rets (map u/expr-type ctests)
-        ; Can we derive extra information from 'failed'
-        ; tests? Delegate to check-case-thens for future enhancements.
-        cthens (case/check-case-thens target-ret tests-rets thens expected opts)
-        cdefault (let [flag+ (volatile! true)
-                       neg-tst-fl (let [val-ts (map (comp #(c/fully-resolve-type % opts) r/ret-t) tests-rets)]
-                                    (if (every? r/Value? val-ts)
-                                      (fo/-not-proposition-at (c/Un val-ts opts)
-                                                         (r/ret-o target-ret))
-                                      fl/-top))
-                       env-default (update/env+ (lex/lexical-env opts) [neg-tst-fl] flag+ opts)
-                       _ (when-not @flag+
-                           ;; FIXME should we ignore this branch?
-                           (u/tc-warning "Local became bottom when checking case default" opts))]
-                   ;(prn "neg-tst-fl" neg-tst-fl)
-                   ;(prn "env-default" env-default)
-                   (check-expr default expected (var-env/with-lexical-env opts env-default)))
-        ;; FIXME this is a duplicated expected test, already done able
-        case-result (let [type (c/Un (map (comp :t u/expr-type) (cons cdefault cthens)) opts)
-                          ; TODO
-                          filter (fo/-FS fl/-top fl/-top)
-                          ; TODO
-                          object obj/-empty]
-                      (below/maybe-check-below
-                        (r/ret type filter object)
-                        expected
-                        opts))]
-    (assoc expr
-           :test ctarget
-           :tests ctests
-           :thens cthens
-           :default cdefault
-           u/expr-type case-result)))
+  [expr expected opts]
+  (case/check-case expr expected opts))
 
 ;; public ops
 
@@ -1822,7 +1399,7 @@
          ((some-fn nil? r/TCResult?) expected)]
    :post [(r/TCResult? (u/expr-type %))]}
   ;(prn "check-expr" op)
-  ;(clojure.pprint/pprint (emit-form/emit-form expr))
+  ;((requiring-resolve 'clojure.pprint/pprint) (emit-form/emit-form expr))
   ;; to keep :post condition
   (loop [expr expr]
     (assert (not (u/expr-type expr))
