@@ -35,10 +35,10 @@
                  (assoc ::vs/current-expr expr))]
     (or (-new-special expr expected opts)
         (let [checker (cenv/checker opts)
-              inst-types (::inst-ctor-types opts)
+              inst-types (:typed.clj.checker.check/inst-ctor-types opts)
               expr (-> expr
                        (update :class check-expr nil opts)
-                       (update :args #(let [opts (assoc opts ::inst-ctor-types nil)]
+                       (update :args #(let [opts (assoc opts :typed.clj.checker.check/inst-ctor-types nil)]
                                         (mapv (fn [e] (check-expr e nil opts)) %)))
                        ;delegate eval to check-expr
                        (ana2/run-post-passes opts))
