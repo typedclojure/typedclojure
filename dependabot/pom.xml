@@ -4,7 +4,7 @@
   <modelVersion>4.0.0</modelVersion>
   <groupId>org.typedclojure</groupId>
   <artifactId>pom.typed</artifactId>
-  <version>1.4.1-SNAPSHOT</version>
+  <version>1.4.3-SNAPSHOT</version>
   <name>pom</name>
   <description>Dependabot support for Typed Clojure's repo</description>
   <packaging>pom</packaging>

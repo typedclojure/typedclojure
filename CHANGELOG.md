@@ -1,4 +1,10 @@
+# 1.4.2 (2026/12/21)
+
+- rerelease to fix git tag
+
 # 1.4.1 (2026/12/21)
+
+Note: the git tag on this release is incorrect, use 1.4.2.
 
 - add annotation for `clojure.core/regex?`
   - also add internal excludes for existing vars called `regex?`
