@@ -1,5 +1,0 @@
-- add annotation for `clojure.core/regex?`
-  - also add internal excludes for existing vars called `regex?`
-- Fix `Invalid reference state` crash when an internal error is reported while checking a namespace
-  - Internal errors are now reported as type errors instead of crashing the checker
-  - https://github.com/typedclojure/typedclojure/issues/275
