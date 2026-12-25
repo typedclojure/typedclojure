@@ -1,4 +1,4 @@
-(ns typed-test.clojure.lsp.protocol-test
+(ns ^:typed.clojure typed-test.clojure.lsp.protocol-test
   (:require [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [typed.clojure.lsp.protocol :as protocol])

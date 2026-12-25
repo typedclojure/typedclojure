@@ -6,7 +6,7 @@
 ;;   the terms of this license.
 ;;   You must not remove this notice, or any other, from this software.
 
-(ns typed.clojure.lsp.protocol
+(ns ^:typed.clojure typed.clojure.lsp.protocol
   "LSP wire framing over a java.io.Reader and java.io.Writer.
 
   Ported from lsp-playground's lsp.clj, but over characters rather than bytes:

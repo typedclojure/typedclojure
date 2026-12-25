@@ -6,7 +6,7 @@
 ;;   the terms of this license.
 ;;   You must not remove this notice, or any other, from this software.
 
-(ns typed.clojure.lsp.server
+(ns ^:typed.clojure typed.clojure.lsp.server
   "The Typed Clojure language server. Speaks LSP over a Reader and Writer.
 
   Supported, ported from typedclojure-lsp:

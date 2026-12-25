@@ -1,4 +1,4 @@
-(ns clojure.core.typed.test.internal-error-macro
+(ns ^:typed.clojure clojure.core.typed.test.internal-error-macro
   "Macro and defuspecial rule used by internal error tests. Intentionally not ^:typed.clojure."
   (:require [clojure.core.typed.errors :as err]
             [clojure.core.typed.util-vars :as uvs]

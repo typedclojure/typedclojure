@@ -1,4 +1,4 @@
-(ns typed.dev.helpers
+(ns ^:typed.clojure typed.dev.helpers
   (:require [clojure.string :as str]
             [clojure.java.io :as io]))
 

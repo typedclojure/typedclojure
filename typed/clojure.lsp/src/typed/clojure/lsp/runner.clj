@@ -6,7 +6,7 @@
 ;;   the terms of this license.
 ;;   You must not remove this notice, or any other, from this software.
 
-(ns typed.clojure.lsp.runner
+(ns ^:typed.clojure typed.clojure.lsp.runner
   "Runs typed.clojure over directories and returns the outcome as data.
   Ported from typedclojure-lsp's runner.clj, without its type annotations."
   (:require [typed.clojure :as t]))

@@ -6,7 +6,7 @@
 ;;   the terms of this license.
 ;;   You must not remove this notice, or any other, from this software.
 
-(ns typed.clojure.lsp.path
+(ns ^:typed.clojure typed.clojure.lsp.path
   "Which directories to type check: the classpath entries that are directories."
   (:require [clojure.string :as str])
   (:import [java.io File]))

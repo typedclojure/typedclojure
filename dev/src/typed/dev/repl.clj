@@ -1,4 +1,4 @@
-(ns typed.dev.repl
+(ns ^:typed.clojure typed.dev.repl
   (:refer-clojure :exclude [requiring-resolve])
   (:require [clojure.main :as m]
             [nrepl.cmdline :as cmdline]

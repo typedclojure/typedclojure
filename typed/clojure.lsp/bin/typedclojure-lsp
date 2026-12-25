@@ -72,8 +72,37 @@ fail_without_port() {
   exit 1
 }
 
+# Runs typed.clojure.lsp/start! inside the nREPL JVM, with its stdin and stdout
+# carried by two named pipes. The JVM opens them; this script copies our stdin
+# into the input pipe and the output pipe back to our stdout. `bb repl` only
+# evaluates the form, so its own output goes to stderr, never to the LSP stdout.
+serve_via_nrepl() {
+  local port_file="$1" dir in out cat_in bb_pid
+  dir="$(mktemp -d)" || return 1
+  in="$dir/in"
+  out="$dir/out"
+  mkfifo "$in" "$out" || { rm -rf "$dir"; return 1; }
+
+  bb repl --connect "$(cat "$port_file")" -e \
+    "((requiring-resolve 'typed.clojure.lsp/start!) (clojure.java.io/reader \"$in\") (clojure.java.io/writer \"$out\"))" \
+    >&2 &
+  bb_pid=$!
+
+  # Explicit <&0: a background job's stdin would otherwise be /dev/null.
+  cat <&0 > "$in" &
+  cat_in=$!
+
+  # Blocks until the JVM opens the output pipe; returns when the server closes it.
+  cat < "$out"
+
+  kill "$cat_in" 2>/dev/null
+  wait "$bb_pid" 2>/dev/null
+  rm -rf "$dir"
+}
+
 if port_file="$(find_nrepl_port "$PWD")"; then
-  exec bb repl --connect "$(cat "$port_file")" -e "((requiring-resolve 'typed.clojure.lsp/start!))"
+  serve_via_nrepl "$port_file"
+  exit $?
 fi
 
 fail_without_port

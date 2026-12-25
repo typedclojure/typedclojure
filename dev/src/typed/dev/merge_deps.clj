@@ -1,7 +1,7 @@
 #!/usr/bin/env bb
 ;; usage: ./script/gen-dev-project
 
-(ns typed.dev.merge-deps
+(ns ^:typed.clojure typed.dev.merge-deps
   (:require [clojure.java.io :as io]
             [clojure.pprint :as pp]
             [clojure.set :as set]
