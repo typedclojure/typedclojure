@@ -1,3 +1,11 @@
+;;   Copyright (c) Ambrose Bonnaire-Sergeant, Rich Hickey & contributors.
+;;   The use and distribution terms for this software are covered by the
+;;   Eclipse Public License 1.0 (https://opensource.org/license/epl-1-0/)
+;;   which can be found in the file epl-v10.html at the root of this distribution.
+;;   By using this software in any fashion, you are agreeing to be bound by
+;;   the terms of this license.
+;;   You must not remove this notice, or any other, from this software.
+
 ;; Editor entry point for typed.clojure.lsp, run by bin/typedclojure-lsp and the :typedclojure-lsp task via babashka.
 ;; The editor speaks LSP on this process's stdin and stdout, so nothing here may print
 ;; to stdout except framed LSP messages. Logs and `bb repl` output go to stderr.
@@ -17,7 +25,7 @@
             [clojure.java.io :as io]
             [clojure.string :as str]))
 
-(defn- find-nrepl-port
+(defn find-nrepl-port
   "Path of the nearest .nrepl-port in dir or one of its parents, or nil."
   [dir]
   (loop [d (fs/absolutize dir)]
@@ -26,7 +34,7 @@
             (nil? (fs/parent d)) nil
             :else (recur (fs/parent d))))))
 
-(defn- read-line*
+(defn read-line*
   "Reads one line terminated by LF (CR removed) from in. nil at EOF."
   [^java.io.InputStream in]
   (let [sb (StringBuilder.)]
@@ -36,7 +44,7 @@
               (= c (int \newline)) (str/replace (str sb) #"\r$" "")
               :else (do (.append sb (char c)) (recur)))))))
 
-(defn- read-message
+(defn read-message
   "Reads one Content-Length framed JSON message. nil at EOF."
   [^java.io.InputStream in]
   (loop [len nil]
@@ -50,7 +58,7 @@
 
             :else (recur len)))))
 
-(defn- send-message!
+(defn send-message!
   "Writes one framed message to out and flushes."
   [^java.io.OutputStream out msg]
   (let [body ^bytes (.getBytes (json/generate-string msg) "UTF-8")]
@@ -58,7 +66,7 @@
     (.write out body)
     (.flush out)))
 
-(defn- fail-without-port!
+(defn fail-without-port!
   "Tells the editor why the server cannot start, then exits with status 1."
   []
   (let [expected (str (fs/path (System/getProperty "user.dir") ".nrepl-port"))
@@ -76,7 +84,7 @@
                                    :error {:code -32603 :message text}})))
     (System/exit 1)))
 
-(defn- serve-via-nrepl!
+(defn serve-via-nrepl!
   "Runs typed.clojure.lsp/start! in the nREPL at port-file, with the LSP transport on
   two named pipes, and relays this process's stdio to them until the server exits."
   [port-file]
