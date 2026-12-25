@@ -2,7 +2,7 @@
 {:paths ["src"]
  :deps {org.clojure/clojure {:mvn/version "1.13.0-alpha12"}}
  :aliases {:scratchpad {:extra-paths ["scratchpad"]}
-  :test
+           :test
            {:jvm-opts ["-Dtyped.clojure.preserve-check-ns-after-opt-in=true"]
             :extra-deps {org.typedclojure/typed.clj.checker
                          {:local/root "../clj.checker"
