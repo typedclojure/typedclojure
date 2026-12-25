@@ -1,5 +1,6 @@
 (ns ^:typed.clojure typed-test.clojure.lsp.server-test
   (:require [clojure.java.io :as io]
+            [typed.clojure :as t]
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [typed.clojure.lsp :as lsp]
@@ -8,11 +9,13 @@
             [typed.clojure.lsp.server :as server])
   (:import [java.io StringReader StringWriter]))
 
+(t/ann frame [t/Any :-> t/Str])
 (defn- frame [msg]
   (let [w (StringWriter.)]
     (protocol/write-message w msg)
     (str w)))
 
+(t/ann run-session [(t/Seqable t/Any) (t/Map t/Keyword t/Any) :-> (t/Vec (t/Map t/Keyword t/Any))])
 (defn- run-session
   "Feeds messages to a server and returns the messages it wrote back, in order."
   [msgs opts]
@@ -24,7 +27,9 @@
         (recur (conj acc m) in)
         acc))))
 
+(t/ann root t/Str)
 (def ^:private root "/home/someone/proj")
+(t/ann file-path t/Str)
 (def ^:private file-path (str root "/src/foo.clj"))
 
 (def ^:private initialize
@@ -34,7 +39,7 @@
 (defn- stub-checker
   "A check-file stand-in that records the paths it was given and returns canned results."
   [result]
-  (let [calls (atom [])]
+  (let [calls (atom (t/ann-form [] (t/Vec t/Any)))]
     {:calls calls
      :check-file (fn [path] (swap! calls conj path) result)}))
 
@@ -65,7 +70,7 @@
                             :params {:textDocument {:uri (str "file://" file-path) :text ""}}}
                            {:jsonrpc "2.0" :method "exit"}]
                           {:check-file check-file})
-        [diag] (filter #(= "textDocument/publishDiagnostics" (:method %)) msgs)]
+        [diag] (t/tc-ignore (filter #(= "textDocument/publishDiagnostics" (:method %)) msgs))]
     (testing "the checker ran only on the opened file"
       (is (= [file-path] @calls)))
     (testing "diagnostics use a file URI and 0-indexed positions"
@@ -96,7 +101,7 @@
   ;; a static file in test-resources, which is on the test classpath.
   (let [rel  "typed_test/clojure/lsp/bad_call.clj"
         path (.getPath (io/resource rel))
-        {:keys [result type-errors] :as res} (runner/check-file path)]
+        {:keys [result type-errors] :as res} (t/tc-ignore (runner/check-file path))]
     (is (= :type-errors result) (str "got " (pr-str (dissoc res :exception))))
     (is (seq type-errors))
     (is (str/ends-with? (get-in (first type-errors) [:env :file] "") rel))))

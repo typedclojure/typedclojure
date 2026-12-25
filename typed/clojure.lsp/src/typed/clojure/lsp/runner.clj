@@ -11,8 +11,7 @@
   Ported from typedclojure-lsp's runner.clj, without its type annotations."
   (:require [clojure.java.io :as io]
             [typed.clojure :as t])
-  (:import [clojure.lang ExceptionInfo]
-           [java.io File PushbackReader]))
+  (:import [java.io File PushbackReader]))
 
 (t/ann type-error [t/Any :-> t/Any])
 (defn- type-error
@@ -30,12 +29,6 @@
      :form       form
      :type-error type-error
      :env        {:line line :column column :file file}}))
-
-(t/ann ex-info->type-errors [ExceptionInfo :-> t/Any])
-(defn- ex-info->type-errors
-  "Turns the ExceptionInfo that typed.clojure throws into plain maps."
-  [exinf]
-  (t/tc-ignore (mapv type-error (:errors (ex-data exinf)))))
 
 (t/ann file-ns [t/Str :-> t/Any])
 (defn- file-ns
@@ -61,11 +54,12 @@
   [path]
   (if-let [nsym (t/tc-ignore (file-ns path))]
     (try
-      (t/check-ns-clj nsym)
-      {:result :ok}
-      (catch ExceptionInfo e
-        {:result :type-errors
-         :type-errors (ex-info->type-errors e)})
+      (let [{:keys [type-errors]} (t/tc-ignore
+                                    ((requiring-resolve 'typed.clj.checker/check-ns-info) nsym))]
+        (if (seq type-errors)
+          {:result :type-errors
+           :type-errors (t/tc-ignore (mapv type-error type-errors))}
+          {:result :ok}))
       (catch Throwable e
         {:result :exception
          :exception e}))

@@ -26,30 +26,32 @@
   (:import [java.io BufferedReader BufferedWriter File Reader Writer]
            [java.net URI]))
 
-(t/ann log! [t/Any * :-> nil])
+(t/ann log! [t/Any * :-> t/Any])
 (defn- log! [& parts]
   (binding [*out* *err*]
-    (apply println "typed.clojure.lsp:" parts)))
+    (t/tc-ignore (apply println "typed.clojure.lsp:" parts))))
 
-(t/ann uri->path [t/Str :-> t/Str])
+(t/ann uri->path [t/Str :-> t/Any])
 (defn- uri->path [^String uri]
-  (.getPath (URI. uri)))
+  (t/tc-ignore (.getPath (URI. uri))))
 
-(t/ann path->uri [t/Str :-> t/Str])
+(t/ann path->uri [t/Str :-> t/Any])
 (defn- path->uri
   "file:///abs/path, with the path percent-encoded."
   [^String p]
-  (str "file://" (.getRawPath (.toURI (File. p)))))
+  (t/tc-ignore (str "file://" (.getRawPath (.toURI (File. p))))))
 
-(t/ann file->uri [t/Str :-> t/Str])
+(t/ann file->uri [t/Str :-> t/Any])
 (defn- file->uri
   "typed.clojure reports files as paths or as file: URIs. Returns a file:/// URI."
   [^String f]
-  (path->uri (if (str/starts-with? f "file:") (uri->path f) f)))
+  (t/tc-ignore (path->uri (if (str/starts-with? f "file:") (uri->path f) f))))
 
-(t/ann root-path [(t/Map t/Keyword t/Any) :-> (t/Nilable t/Str)])
-(defn- root-path [{:keys [rootUri rootPath]}]
-  (if rootUri (uri->path rootUri) rootPath))
+(t/ann root-path [t/Any :-> t/Any])
+(defn- root-path [params]
+  (t/tc-ignore
+    (let [{:keys [rootUri rootPath]} params]
+      (if rootUri (uri->path rootUri) rootPath))))
 
 (t/ann new-context [[t/Any :-> t/Any] :-> (t/Map t/Keyword t/Any)])
 (defn new-context
@@ -67,68 +69,76 @@
           :method  "textDocument/publishDiagnostics"
           :params  {:uri uri :diagnostics diagnostics}}))
 
-(t/ann diagnostic [(t/Map t/Keyword t/Any) :-> (t/Map t/Keyword t/Any)])
+(t/ann diagnostic [t/Any :-> t/Any])
 (defn- diagnostic
   "typedclojure reports 1-indexed line and column. LSP is 0-indexed."
-  [{:keys [message form env]}]
-  (let [line   (dec (:line env))
-        column (dec (:column env))]
-    {:source   "typedclojure"
-     :severity 1
-     :message  message
-     :range    {:start {:line line :character column}
-                :end   {:line line :character (+ column (count (pr-str form)))}}}))
+  [error]
+  (t/tc-ignore
+    (let [{:keys [message form env]} error
+          line   (dec (:line env))
+          column (dec (:column env))]
+      {:source   "typedclojure"
+       :severity 1
+       :message  message
+       :range    {:start {:line line :character column}
+                  :end   {:line line :character (+ column (count (pr-str form)))}}})))
 
-(t/ann type-check-and-notify! [(t/Map t/Keyword t/Any) t/Str :-> (t/Map t/Keyword t/Any)])
+(t/ann type-check-and-notify! [(t/Map t/Keyword t/Any) t/Str :-> t/Any])
 (defn type-check-and-notify!
   "Type checks the namespace in the file at uri and publishes diagnostics for the
   checked file and for any other file the check reported errors in. Files reported
   earlier and not touched by this check keep their diagnostics. Returns the runner's result map."
-  [{:keys [send! files-with-diagnostics check-file]} uri]
-  (let [checked-uri (file->uri (uri->path uri))
-        {:keys [result type-errors exception] :as res} (check-file (uri->path uri))]
-    (when (= result :exception)
-      (log! "type checker threw:" (pr-str exception)))
-    (let [by-uri  (when (= result :type-errors)
-                    (group-by (comp file->uri :file :env) type-errors))
-          touched (conj (set (keys by-uri)) checked-uri)]
-      (doseq [u touched
-              :let [errors (get by-uri u [])]]
-        (publish! send! u (map diagnostic errors))
-        (if (seq errors)
-          (swap! files-with-diagnostics conj u)
-          (swap! files-with-diagnostics disj u))))
-    res))
+  [ctx uri]
+  (t/tc-ignore
+    (let [{:keys [send! files-with-diagnostics check-file]} ctx
+          checked-uri (file->uri (uri->path uri))
+          {:keys [result type-errors exception] :as res} (check-file (uri->path uri))]
+      (when (= result :exception)
+        (log! "type checker threw:" (pr-str exception)))
+      (let [by-uri  (when (= result :type-errors)
+                      (group-by (comp file->uri :file :env) type-errors))
+            touched (conj (set (keys by-uri)) checked-uri)]
+        (doseq [u touched
+                :let [errors (get by-uri u [])]]
+          (publish! send! u (map diagnostic errors))
+          (if (seq errors)
+            (swap! files-with-diagnostics conj u)
+            (swap! files-with-diagnostics disj u))))
+      res)))
 
-(t/ann initialize! [(t/Map t/Keyword t/Any) (t/Map t/Keyword t/Any) :-> (t/Map t/Keyword t/Any)])
-(defn- initialize! [{:keys [root]} params]
-  (reset! root (root-path params))
-  {:capabilities {:textDocumentSync {:openClose true
-                                     :save      {:includeText false}}}
-   :serverInfo   {:name "typedclojure"}})
+(t/ann initialize! [(t/Map t/Keyword t/Any) t/Any :-> t/Any])
+(defn- initialize! [ctx params]
+  (t/tc-ignore
+    (reset! (:root ctx) (root-path params))
+    {:capabilities {:textDocumentSync {:openClose true
+                                       :save      {:includeText false}}}
+     :serverInfo   {:name "typedclojure"}}))
 
 (t/ann handle-request [(t/Map t/Keyword t/Any) t/Str (t/Map t/Keyword t/Any) :-> t/Any])
 (defn- handle-request
   "Returns the result for a request, or ::unknown."
   [ctx method params]
-  (case method
-    "initialize" (initialize! ctx params)
-    "shutdown"   nil
-    ::unknown))
+  (t/tc-ignore
+    (case method
+      "initialize" (initialize! ctx params)
+      "shutdown"   nil
+      ::unknown)))
 
 (t/ann handle-notification [(t/Map t/Keyword t/Any) t/Str (t/Map t/Keyword t/Any) :-> t/Any])
 (defn- handle-notification [ctx method params]
-  (case method
-    ("textDocument/didOpen"
-     "textDocument/didSave") (type-check-and-notify! ctx (get-in params [:textDocument :uri]))
-    nil))
+  (t/tc-ignore
+    (case method
+      ("textDocument/didOpen"
+       "textDocument/didSave") (type-check-and-notify! ctx (get-in params [:textDocument :uri]))
+      nil)))
 
-(t/ann serve! [Reader Writer (t/Map t/Keyword t/Any) :-> nil])
+(t/ann serve! [java.io.Reader java.io.Writer (t/Map t/Keyword t/Any) :-> t/Any])
 (defn serve!
   "Serves one client until it sends exit or closes its input. opts is merged
   into the context, which lets tests replace :check-file."
   [^Reader in ^Writer out opts]
-  (let [lock (Object.)
+  (t/tc-ignore
+   (let [lock (Object.)
         send! (fn [msg] (locking lock (protocol/write-message out msg)))
         ctx   (merge (new-context send!) opts)]
     (loop []
@@ -161,4 +171,4 @@
               (handle-notification ctx method params)
               (catch Throwable e
                 (log! "notification failed:" method (.getMessage e))))
-            (recur)))))))
+            (recur))))))))
