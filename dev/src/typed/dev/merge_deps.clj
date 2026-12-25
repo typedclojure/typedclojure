@@ -25,6 +25,9 @@
       :jvm-opts ["-agentpath:/Applications/YourKit-Java-Profiler-2019.8.app/Contents/Resources/bin/mac/libyjpagent.dylib"])
     :spec-skip-macros
     {:jvm-opts [spec-skip-macros]}
+    ;; ./scratchpad holds agents' experiment namespaces, loaded into the running REPL
+    :scratchpad
+    {:extra-paths ["scratchpad"]}
     :cognitect-test-runner
     {:jvm-opts [spec-skip-macros]
      :extra-paths (test-paths)

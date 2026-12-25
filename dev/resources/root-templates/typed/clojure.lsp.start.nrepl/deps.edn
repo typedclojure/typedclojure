@@ -4,7 +4,8 @@
         cheshire/cheshire {:mvn/version "{◊cheshire-mvn-version◊}"}
         babashka/fs {:mvn/version "{◊fs-mvn-version◊}"}
         nrepl/nrepl {:mvn/version "{◊nrepl-mvn-version◊}"}}
- :aliases {:test
+ :aliases {:scratchpad {:extra-paths ["scratchpad"]}
+  :test
            {:extra-paths ["test"]}
            :nREPL
            {:extra-deps

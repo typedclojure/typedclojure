@@ -3,7 +3,8 @@
  :deps {org.clojure/clojure {:mvn/version "{◊clojure-mvn-version◊}"}
         cheshire/cheshire {:mvn/version "{◊cheshire-mvn-version◊}"}
         {◊typedclojure-group-id◊}/typed.clj.runtime {:local/root "../clj.runtime" :deps/manifest :deps}}
- :aliases {:test
+ :aliases {:scratchpad {:extra-paths ["scratchpad"]}
+  :test
            {:extra-paths ["test" "test-resources"]
             :extra-deps {{◊typedclojure-group-id◊}/typed.clj.checker {:local/root "../clj.checker" :deps/manifest :deps}}}
            :nREPL

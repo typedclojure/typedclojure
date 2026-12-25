@@ -5,4 +5,4 @@
 
 set -xe
 
-clj "$@" -M:test:nREPL:spec-skip-macros
+clj "$@" -M:test:nREPL:spec-skip-macros:scratchpad

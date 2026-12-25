@@ -6,7 +6,8 @@
         org.ow2.asm/asm {:mvn/version "{◊asm-mvn-version◊}"}
         {◊typedclojure-group-id◊}/typed.cljc.analyzer {:local/root "../cljc.analyzer"
                                               :deps/manifest :deps}}
- :aliases {:nREPL
+ :aliases {:scratchpad {:extra-paths ["scratchpad"]}
+  :nREPL
            {:extra-deps
             {nrepl/nrepl {:mvn/version "{◊nrepl-mvn-version◊}"}}
             :main-opts ["-m" "nrepl.cmdline"
