@@ -24,4 +24,3 @@ Things to know when using it:
 
 - Reload what you changed: `(require 'ns.name :reload)`. Reloading does not remove vars that were deleted from a file, so `ns-unmap` them, or the old tests still run.
 - A namespace that failed to load can be left half-defined. Later loads then fail with misleading errors such as "No namespace: ...". Use `remove-ns` to get a clean state.
-- Tests for the LSP: `(clojure.test/run-tests 'typed-test.clojure.lsp.server-test 'typed-test.clojure.lsp.forms-test 'typed-test.clojure.lsp.protocol-test)` after requiring them.
