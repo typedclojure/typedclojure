@@ -15,13 +15,15 @@
 ;;    to a loopback socket that we open, and relays stdin into it and its output to stdout.
 ;; 3. Not found: answer the editor's first request with an error that names the directory
 ;;    where .nrepl-port was expected.
-;;
-;; The nREPL client is a library dependency, so no `bb repl` subprocess is needed.
 (ns typed.clojure.lsp.start.nrepl
   (:require [babashka.fs :as fs]
             [cheshire.core :as json]
             [clojure.string :as str]
-            [nrepl.core :as nrepl]))
+            [nrepl.core :as nrepl])
+  (:import [java.io Closeable InputStream OutputStream]
+           [java.net InetAddress ServerSocket SocketTimeoutException Socket]))
+
+(set! *warn-on-reflection* true)
 
 (defn find-nrepl-port
   "Path of the nearest .nrepl-port in dir or one of its parents, or nil."
@@ -34,7 +36,7 @@
 
 (defn read-line*
   "Reads one line terminated by LF (CR removed) from in. nil at EOF."
-  [^java.io.InputStream in]
+  [^InputStream in]
   (let [sb (StringBuilder.)]
     (loop []
       (let [c (.read in)]
@@ -46,19 +48,19 @@
   "Reads one Content-Length framed JSON message. nil at EOF."
   [^java.io.InputStream in]
   (loop [len nil]
-    (let [line (read-line* in)]
-      (cond (nil? line) nil
-            (str/starts-with? line "Content-Length:")
-            (recur (parse-long (str/trim (subs line (count "Content-Length:")))))
+    (when-some [line (read-line* in)]
+      (cond
+        (str/starts-with? line "Content-Length:")
+        (recur (parse-long (str/trim (subs line (count "Content-Length:")))))
 
-            (and (= line "") len)
-            (json/parse-string (String. (.readNBytes in (int len)) "UTF-8") true)
+        (and (= line "") len)
+        (json/parse-string (String. (.readNBytes in (int len)) "UTF-8") true)
 
-            :else (recur len)))))
+        :else (recur len)))))
 
 (defn send-message!
   "Writes one framed message to out and flushes."
-  [^java.io.OutputStream out msg]
+  [^OutputStream out msg]
   (let [body ^bytes (.getBytes (json/generate-string msg) "UTF-8")]
     (.write out (.getBytes (str "Content-Length: " (alength body) "\r\n\r\n") "UTF-8"))
     (.write out body)
@@ -99,7 +101,7 @@
                 nil
                 responses))
       (finally
-        (.close ^java.io.Closeable transport)))))
+        (.close ^Closeable transport)))))
 
 (defn relay-via-nrepl!
   "Evaluates (make-code lsp-port) in the nREPL at nrepl-port. The evaluated code must connect
@@ -107,16 +109,16 @@
   connection, closing it when in ends, and copies the connection's output to out until the
   server closes it. Evaluation output goes to stderr. Returns the evaluation's exception
   message, or nil."
-  [nrepl-port make-code ^java.io.InputStream in ^java.io.OutputStream out]
-  (with-open [server (java.net.ServerSocket. 0 1 (java.net.InetAddress/getByName "127.0.0.1"))]
+  [nrepl-port make-code ^InputStream in ^OutputStream out]
+  (with-open [^ServerSocket server (ServerSocket. 0 1 (InetAddress/getByName "127.0.0.1"))]
     (.setSoTimeout server 30000)
     (let [evaluation (future (eval-form! nrepl-port (make-code (.getLocalPort server))
                                          (fn [text] (binding [*out* *err*] (print text) (flush)))))
-          conn       (try (.accept server)
-                          (catch java.net.SocketTimeoutException _ nil))]
+          ^Socket conn (try (.accept server)
+                          (catch SocketTimeoutException _ nil))]
       (if-not conn
         (or @evaluation "typed.clojure.lsp: the server did not connect back in time")
-        (with-open [conn conn]
+        (with-open [^Socket conn conn]
           ;; Editor stdin -> server input. Shutting down our output ends the server's input.
           (future (let [buf (byte-array 8192)]
                     (loop []
@@ -146,7 +148,7 @@
                  port
                  (fn [lsp-port]
                    ;; runs on JVM running typed.clojure.lsp
-                   `(with-open [s# (java.net.Socket. "127.0.0.1" ~lsp-port)]
+                   `(with-open [s# (Socket. "127.0.0.1" ~lsp-port)]
                       ((requiring-resolve 'typed.clojure.lsp/start!)
                        ((requiring-resolve 'clojure.java.io/reader) (.getInputStream s#))
                        ((requiring-resolve 'clojure.java.io/writer) (.getOutputStream s#)))))
