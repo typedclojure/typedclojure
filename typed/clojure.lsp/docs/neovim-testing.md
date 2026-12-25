@@ -5,15 +5,17 @@ it has a `.typedclojure-lsp/start` script. The editor runs that script, which ru
 `:typedclojure-lsp` task in the project's `bb.edn`.
 
 ```
-Neovim ──stdio──▶ .typedclojure-lsp/start ──exec──▶ bb typedclojure-lsp ──┬── nREPL client ──▶ nREPL JVM: start! (in-fifo, out-fifo)
+Neovim ──stdio──▶ .typedclojure-lsp/start ──exec──▶ bb typedclojure-lsp ──┬── nREPL client ──▶ nREPL JVM: start! (streams on a socket)
                   (cd to project root)              (finds .nrepl-port)   │                    (typed checker runs here)
-                                                                          └── stdin ⇄ named pipes ⇄ start! reader/writer
+                                                                          └── stdin ⇄ loopback socket (127.0.0.1) ⇄ start! reader/writer
 ```
 
-The task finds `.nrepl-port` in the project directory or one of its parents, creates two named
-pipes, and evaluates `typed.clojure.lsp/start!` on them through the nREPL client library
-(`nrepl.core`), with no `bb repl` subprocess. It copies the editor's stdin into one pipe and
-the other pipe back to the editor's stdout, so the JVM never touches the editor's stdio directly.
+The task finds `.nrepl-port` in the project directory or one of its parents. It opens a
+`ServerSocket` on `127.0.0.1` on a free port, then evaluates `typed.clojure.lsp/start!` through the
+nREPL client library (`nrepl.core`), with no `bb repl` subprocess. The evaluated code connects
+back to that port and passes the socket's streams to `start!`. The task copies the editor's stdin
+into the socket and the socket's output back to the editor's stdout, so the JVM never touches the
+editor's stdio directly.
 Each copy loop flushes after every chunk, so replies reach the editor as they are written.
 
 ## Setting up a project
@@ -56,7 +58,7 @@ This repository dogfoods the setup. Its `bb.edn` is in `dev/`, so its start scri
 | Framing | `typed/clojure.lsp/src/typed/clojure/lsp/protocol.clj` | `Content-Length` framing over a Reader and Writer |
 | Checker | `typed/clojure.lsp/src/typed/clojure/lsp/runner.clj` | Runs `typed.clojure/check-dir-clj` and returns data |
 | Classpath | `typed/clojure.lsp/src/typed/clojure/lsp/path.clj` | Which directories to check |
-| Connector | `typed/clojure.lsp.start.nrepl/src/typed/clojure/lsp/start/nrepl.clj` | Finds `.nrepl-port`, creates named pipes, relays stdio, or answers with an error. `-main` is the task |
+| Connector | `typed/clojure.lsp.start.nrepl/src/typed/clojure/lsp/start/nrepl.clj` | Finds `.nrepl-port`, opens a loopback socket, relays stdio, or answers with an error. `-main` is the task |
 | Task glue | `dev/bb.edn` (this repo), `example-projects/typedclojure-lsp/bb.edn` | Depends on the connector and defines `:typedclojure-lsp` |
 | Start script | `.typedclojure-lsp/start` | Runs the task from the project root |
 | Neovim | `typed/clojure.lsp/nvim/typedclojure_lsp.lua` | Starts each project's start script for `clojure` buffers |

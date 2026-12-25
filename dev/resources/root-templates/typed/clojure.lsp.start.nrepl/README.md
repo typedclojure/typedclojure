@@ -13,7 +13,8 @@ project's `:typedclojure-lsp` babashka task, which the `.typedclojure-lsp/start`
 See [typed/clojure.lsp](../clojure.lsp/README.md) for setup.
 
 `-main` finds `.nrepl-port` in the working directory or one of its parents, asks that nREPL to
-run `typed.clojure.lsp/start!` on two named pipes, and relays this process's stdio to them.
+run `typed.clojure.lsp/start!` with its streams connected to a loopback socket that this process
+opens, and relays this process's stdio over that socket.
 
 ## Releases and Dependency Information
 

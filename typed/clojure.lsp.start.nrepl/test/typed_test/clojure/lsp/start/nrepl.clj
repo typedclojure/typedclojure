@@ -85,3 +85,21 @@
         (is (string? (nrepl/eval-form! port "(throw (ex-info \"boom\" {}))" (fn [_])))))
       (finally
         (server/stop-server srv)))))
+
+(deftest relay-via-nrepl!-test
+  (let [srv (server/start-server :port 0 :bind "127.0.0.1")]
+    (try
+      (testing "echoes stdin through the loopback socket back to stdout"
+        (let [in  (java.io.ByteArrayInputStream. (.getBytes "hello lsp\n" "UTF-8"))
+              out (java.io.ByteArrayOutputStream.)
+              ex  (nrepl/relay-via-nrepl!
+                   (:port srv)
+                   (fn [lsp-port]
+                     (format "(with-open [s (java.net.Socket. \"127.0.0.1\" %d)] (let [i (.getInputStream s) o (.getOutputStream s)] (clojure.java.io/copy i o) (.flush o)))"
+                             lsp-port))
+                   in out)]
+          (is (nil? ex))
+          (is (= "hello lsp\n" (.toString out "UTF-8")))))
+      (finally
+        (server/stop-server srv)))))
+
