@@ -14,6 +14,7 @@
   (:import [clojure.lang ExceptionInfo]
            [java.io File PushbackReader]))
 
+(t/ann type-error [t/Any :-> t/Any])
 (defn- type-error
   "Normalizes one error. This typed.clojure version reports each error as a map
   {:message :form :type-error :env {:line :column :file}}. Older versions wrapped
@@ -30,31 +31,35 @@
      :type-error type-error
      :env        {:line line :column column :file file}}))
 
+(t/ann ex-info->type-errors [ExceptionInfo :-> t/Any])
 (defn- ex-info->type-errors
   "Turns the ExceptionInfo that typed.clojure throws into plain maps."
   [exinf]
-  (mapv type-error (:errors (ex-data exinf))))
+  (t/tc-ignore (mapv type-error (:errors (ex-data exinf)))))
 
+(t/ann file-ns [t/Str :-> t/Any])
 (defn- file-ns
   "The namespace symbol declared by the (ns ...) form in the file at path, or nil."
   [^String path]
   (try
     (with-open [rdr (PushbackReader. (io/reader (File. path)))]
       (loop []
-        (let [form (read {:eof ::eof :read-cond :allow :features #{:clj}} rdr)]
+        (let [form (t/tc-ignore
+                     (read {:eof ::eof :read-cond :allow :features #{:clj}} rdr))]
           (cond
             (= form ::eof)                         nil
             (and (seq? form) (= 'ns (first form))) (second form)
             :else                                  (recur)))))
     (catch Exception _ nil)))
 
+(t/ann check-file [t/Str :-> (t/Map t/Keyword t/Any)])
 (defn check-file
   "Type checks the namespace declared in the file at path. Returns one of:
     {:result :ok}                                ; also for files that declare no namespace
     {:result :type-errors :type-errors [...]}   ; each has :message :form :env {:line :column :file}
     {:result :exception :exception Throwable}"
   [path]
-  (if-let [nsym (file-ns path)]
+  (if-let [nsym (t/tc-ignore (file-ns path))]
     (try
       (t/check-ns-clj nsym)
       {:result :ok}

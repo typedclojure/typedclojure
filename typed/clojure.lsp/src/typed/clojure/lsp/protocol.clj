@@ -17,11 +17,16 @@
       Content-Length: 42\\r\\n
       \\r\\n
       {\"jsonrpc\":\"2.0\", ...}"
-  (:require [cheshire.core :as json])
+  (:require [cheshire.core :as json]
+            [typed.clojure :as t])
   (:import [java.io EOFException Reader Writer]))
+
+(t/ann cheshire.core/generate-string [t/Any :-> t/Str])
+(t/ann cheshire.core/parse-string [t/Str t/Any :-> t/Any])
 
 (set! *warn-on-reflection* true)
 
+(t/ann read-header-line [Reader :-> (t/Nilable t/Str)])
 (defn- read-header-line
   "Reads up to a newline. Returns the line without CR/LF, or nil at EOF."
   ^String [^Reader in]
@@ -33,6 +38,7 @@
               (= c 13) (recur)
               :else    (do (.append sb (char c)) (recur)))))))
 
+(t/ann utf8-width [Character :-> t/Int])
 (defn- utf8-width
   "Number of bytes a char takes in UTF-8. A surrogate pair counts 2 + 2 = 4."
   [^Character ch]
@@ -42,6 +48,7 @@
           (or (Character/isSurrogate ch))  2
           :else                            3)))
 
+(t/ann read-body [Reader t/Int :-> t/Str])
 (defn- read-body
   "Reads characters until they add up to len UTF-8 bytes."
   [^Reader in len]
@@ -56,6 +63,7 @@
             (.append sb ch)
             (recur (+ n (int (utf8-width ch))))))))))
 
+(t/ann read-message [Reader :-> (t/Nilable (t/Map t/Keyword t/Any))])
 (defn read-message
   "Blocks until one framed message arrives. Returns it as a map with keyword keys,
   or nil at EOF."
@@ -71,6 +79,7 @@
         (recur (Long/parseLong (.trim (subs line (count "Content-Length:")))))
         :else (recur len)))))
 
+(t/ann write-message [Writer (t/Map t/Keyword t/Any) :-> nil])
 (defn write-message
   "Frames and writes one message, then flushes. Callers sharing a writer must lock around it."
   [^Writer out msg]

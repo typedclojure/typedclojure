@@ -20,31 +20,38 @@
 
   Logs go to *err*. Only framed LSP messages may go to the writer."
   (:require [clojure.string :as str]
+            [typed.clojure :as t]
             [typed.clojure.lsp.protocol :as protocol]
             [typed.clojure.lsp.runner :as runner])
   (:import [java.io BufferedReader BufferedWriter File Reader Writer]
            [java.net URI]))
 
+(t/ann log! [t/Any * :-> nil])
 (defn- log! [& parts]
   (binding [*out* *err*]
     (apply println "typed.clojure.lsp:" parts)))
 
+(t/ann uri->path [t/Str :-> t/Str])
 (defn- uri->path [^String uri]
   (.getPath (URI. uri)))
 
+(t/ann path->uri [t/Str :-> t/Str])
 (defn- path->uri
   "file:///abs/path, with the path percent-encoded."
   [^String p]
   (str "file://" (.getRawPath (.toURI (File. p)))))
 
+(t/ann file->uri [t/Str :-> t/Str])
 (defn- file->uri
   "typed.clojure reports files as paths or as file: URIs. Returns a file:/// URI."
   [^String f]
   (path->uri (if (str/starts-with? f "file:") (uri->path f) f)))
 
+(t/ann root-path [(t/Map t/Keyword t/Any) :-> (t/Nilable t/Str)])
 (defn- root-path [{:keys [rootUri rootPath]}]
   (if rootUri (uri->path rootUri) rootPath))
 
+(t/ann new-context [[t/Any :-> t/Any] :-> (t/Map t/Keyword t/Any)])
 (defn new-context
   "The state one client session shares. send! writes one LSP message."
   [send!]
@@ -53,12 +60,14 @@
    :root                  (atom nil)
    :check-file            runner/check-file})
 
+(t/ann publish! [[t/Any :-> t/Any] t/Str t/Any :-> t/Any])
 (defn- publish!
   [send! uri diagnostics]
   (send! {:jsonrpc "2.0"
           :method  "textDocument/publishDiagnostics"
           :params  {:uri uri :diagnostics diagnostics}}))
 
+(t/ann diagnostic [(t/Map t/Keyword t/Any) :-> (t/Map t/Keyword t/Any)])
 (defn- diagnostic
   "typedclojure reports 1-indexed line and column. LSP is 0-indexed."
   [{:keys [message form env]}]
@@ -70,6 +79,7 @@
      :range    {:start {:line line :character column}
                 :end   {:line line :character (+ column (count (pr-str form)))}}}))
 
+(t/ann type-check-and-notify! [(t/Map t/Keyword t/Any) t/Str :-> (t/Map t/Keyword t/Any)])
 (defn type-check-and-notify!
   "Type checks the namespace in the file at uri and publishes diagnostics for the
   checked file and for any other file the check reported errors in. Files reported
@@ -90,12 +100,14 @@
           (swap! files-with-diagnostics disj u))))
     res))
 
+(t/ann initialize! [(t/Map t/Keyword t/Any) (t/Map t/Keyword t/Any) :-> (t/Map t/Keyword t/Any)])
 (defn- initialize! [{:keys [root]} params]
   (reset! root (root-path params))
   {:capabilities {:textDocumentSync {:openClose true
                                      :save      {:includeText false}}}
    :serverInfo   {:name "typedclojure"}})
 
+(t/ann handle-request [(t/Map t/Keyword t/Any) t/Str (t/Map t/Keyword t/Any) :-> t/Any])
 (defn- handle-request
   "Returns the result for a request, or ::unknown."
   [ctx method params]
@@ -104,12 +116,14 @@
     "shutdown"   nil
     ::unknown))
 
+(t/ann handle-notification [(t/Map t/Keyword t/Any) t/Str (t/Map t/Keyword t/Any) :-> t/Any])
 (defn- handle-notification [ctx method params]
   (case method
     ("textDocument/didOpen"
      "textDocument/didSave") (type-check-and-notify! ctx (get-in params [:textDocument :uri]))
     nil))
 
+(t/ann serve! [Reader Writer (t/Map t/Keyword t/Any) :-> nil])
 (defn serve!
   "Serves one client until it sends exit or closes its input. opts is merged
   into the context, which lets tests replace :check-file."
