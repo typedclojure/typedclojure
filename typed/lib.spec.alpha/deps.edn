@@ -1,7 +1,8 @@
 ;; DO NOT EDIT! Instead, edit `dev/resources/root-templates/typed/lib.spec.alpha/deps.edn` and run `./script/regen-selmer.sh`
 {:paths ["src"]
  :deps {org.clojure/clojure {:mvn/version "1.13.0-alpha12"}}
- :aliases {:test
+ :aliases {:scratchpad {:extra-paths ["scratchpad"]}
+  :test
            {:jvm-opts ["-Dtyped.clojure.preserve-check-ns-after-opt-in=true"]
             :extra-deps {org.typedclojure/typed.clj.checker
                          {:local/root "../clj.checker"

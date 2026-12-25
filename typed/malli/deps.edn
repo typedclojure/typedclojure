@@ -5,7 +5,8 @@
         io.github.frenchy64/fully-satisfies {:mvn/version "1.12.0"}
         org.typedclojure/typed.clj.runtime {:local/root "../clj.runtime"
                                               :deps/manifest :deps}}
- :aliases {:test
+ :aliases {:scratchpad {:extra-paths ["scratchpad"]}
+  :test
            {:jvm-opts ["-Dtyped.clojure.preserve-check-ns-after-opt-in=true"]
             :extra-paths ["test"]
             :extra-deps {org.typedclojure/typed.clj.checker {:local/root "../clj.checker" :deps/manifest :deps}}}
