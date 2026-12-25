@@ -47,4 +47,15 @@
                  u/expr-type (below/maybe-check-below
                                (r/ret res)
                                expected
-                               opts)))))))
+                               opts)))
+        ;; any other argument, such as a map destructured by a :keys binding whose type is
+        ;; not a seq of keyword args. Without this case the call falls back to checking
+        ;; clojure.core/to-array as an unannotated var, which is an error. The result is an
+        ;; Object array, as in (Array Object), which is the domain of createAsIfByAssoc.
+        :else
+        (assoc expr
+               :args cargs
+               u/expr-type (below/maybe-check-below
+                             (r/ret (r/PrimitiveArray-maker Object (c/RClass-of Object opts) (c/RClass-of Object opts)))
+                             expected
+                             opts))))))

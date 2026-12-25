@@ -1,0 +1,1 @@
+- fix checking of `to-array` when its argument is not a seq of keyword args, such as map destructuring with `:keys` on a map whose type is not a seq
