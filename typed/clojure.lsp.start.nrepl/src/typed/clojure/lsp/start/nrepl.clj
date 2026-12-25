@@ -21,7 +21,7 @@
             [clojure.string :as str]
             [nrepl.core :as nrepl])
   (:import [java.io Closeable InputStream OutputStream]
-           [java.net InetAddress ServerSocket SocketTimeoutException Socket]))
+           [java.net InetAddress ServerSocket SocketTimeoutException]))
 
 (set! *warn-on-reflection* true)
 
@@ -46,7 +46,7 @@
 
 (defn read-message
   "Reads one Content-Length framed JSON message. nil at EOF."
-  [^java.io.InputStream in]
+  [^InputStream in]
   (loop [len nil]
     (when-some [line (read-line* in)]
       (cond
@@ -61,7 +61,7 @@
 (defn send-message!
   "Writes one framed message to out and flushes."
   [^OutputStream out msg]
-  (let [body ^bytes (.getBytes (json/generate-string msg) "UTF-8")]
+  (let [body (.getBytes (json/generate-string msg) "UTF-8")]
     (.write out (.getBytes (str "Content-Length: " (alength body) "\r\n\r\n") "UTF-8"))
     (.write out body)
     (.flush out)))
@@ -148,10 +148,10 @@
                  port
                  (fn [lsp-port]
                    ;; runs on JVM running typed.clojure.lsp
-                   `(with-open [s# (Socket. "127.0.0.1" ~lsp-port)]
-                      ((requiring-resolve 'typed.clojure.lsp/start!)
-                       ((requiring-resolve 'clojure.java.io/reader) (.getInputStream s#))
-                       ((requiring-resolve 'clojure.java.io/writer) (.getOutputStream s#)))))
+                   `(clojure.core/with-open [s# (java.net.Socket. "127.0.0.1" ~lsp-port)]
+                      ((clojure.core/requiring-resolve 'typed.clojure.lsp/start!)
+                       ((clojure.core/requiring-resolve 'clojure.java.io/reader) (.getInputStream s#))
+                       ((clojure.core/requiring-resolve 'clojure.java.io/writer) (.getOutputStream s#)))))
                  System/in
                  System/out)]
     (when ex-msg
