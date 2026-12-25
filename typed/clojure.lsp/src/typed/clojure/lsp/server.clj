@@ -263,22 +263,28 @@
 
 (t/ann position-data [t/Any :-> t/Any])
 (defn- position-data
-  "The ex-data of t if it has a line, otherwise nil."
+  "The position of t, as ex-data with :line, if it has one, otherwise nil. The position is
+  either in the ex-data itself or in its :env, as for an internal error of the checker."
   [^Throwable t]
-  (let [d (ex-data t)]
-    (when (or (:line d) (:clojure.error/line d)) d)))
+  (let [d (ex-data t)
+        p (if (:line (:env d)) (:env d) d)]
+    (when (or (:line p) (:clojure.error/line p)) p)))
 
 (t/ann exception-error [Throwable :-> ErrorMap])
 (defn- exception-error
   "An exception that stopped a check, as an error map for diagnostic, so it is reported in
   the editor. The message is that of the innermost cause, which names the problem: a
-  compile error wraps it. The position is the first :line and :column (or the compiler's
-  :clojure.error/line and :clojure.error/column) found in the cause chain. Without a
-  position, the diagnostic is at line 1."
+  compile error wraps it. An internal error of the checker is wrapped by one that names the
+  top-level form it was checking, so its message is used. The position is the first :line
+  and :column (or the compiler's :clojure.error/line and :clojure.error/column) found in the
+  cause chain. Without a position, the diagnostic is at line 1."
   [e]
   (let [chain    (cause-chain e)
-        position (some position-data chain)]
-    {:message (->str (or (ex-message (peek chain)) e))
+        position (some position-data chain)
+        message  (if (:type-error (ex-data e))
+                   (ex-message e)
+                   (ex-message (peek chain)))]
+    {:message (->str (or message e))
      :form    nil
      :env     {:line   (int-or-nil (or (:line position) (:clojure.error/line position)))
                :column (int-or-nil (or (:column position) (:clojure.error/column position)))

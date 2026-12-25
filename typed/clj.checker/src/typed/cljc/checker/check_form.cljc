@@ -121,7 +121,7 @@
           c-ast (try
                   (check-top-level form expected {} opts)
                   (catch #?(:cljr Exception :default Throwable) e
-                    (let [e e]
+                    (let [e (err/form-internal-error e form {})]
                       ;(prn "reset terminal-error")
                       (reset! terminal-error e)
                       nil)))
