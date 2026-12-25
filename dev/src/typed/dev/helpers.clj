@@ -64,4 +64,5 @@
    :fully-satisfies-bb-sha "37149ae490af63071a2d92e730f22324e7835f24"
    :clj-async-profiler-mvn-version "1.7.0"
    :javaparser-mvn-version "3.26.1"
+   :cheshire-mvn-version "6.2.1"
    })

@@ -22,7 +22,7 @@
 (defn- ex-info->type-errors
   "Turns the ExceptionInfo that typed.clojure throws into plain maps."
   [exinf]
-  (map type-error (:errors (ex-data exinf))))
+  (mapv type-error (:errors (ex-data exinf))))
 
 (defn check-dirs
   "Type checks dirs. Returns one of:

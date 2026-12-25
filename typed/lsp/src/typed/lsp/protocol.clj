@@ -12,14 +12,16 @@
   (:require [cheshire.core :as json])
   (:import [java.io EOFException Reader Writer]))
 
+(set! *warn-on-reflection* true)
+
 (defn- read-header-line
   "Reads up to a newline. Returns the line without CR/LF, or nil at EOF."
-  [^Reader in]
+  ^String [^Reader in]
   (let [sb (StringBuilder.)]
     (loop []
       (let [c (.read in)]
         (cond (= c -1) nil
-              (= c 10) (str sb)
+              (= c 10) (str sb) ;; FIXME: is it safe to assume \r is always before?
               (= c 13) (recur)
               :else    (do (.append sb (char c)) (recur)))))))
 
@@ -44,7 +46,7 @@
             (throw (EOFException. "stream ended inside a message body")))
           (let [ch (char c)]
             (.append sb ch)
-            (recur (+ n (utf8-width ch)))))))))
+            (recur (+ n (int (utf8-width ch))))))))))
 
 (defn read-message
   "Blocks until one framed message arrives. Returns it as a map with keyword keys,
@@ -57,7 +59,7 @@
         (= line "") (if len
                       (json/parse-string (read-body in len) true)
                       (recur nil))
-        (.startsWith ^String line "Content-Length:")
+        (.startsWith line "Content-Length:")
         (recur (Long/parseLong (.trim (subs line (count "Content-Length:")))))
         :else (recur len)))))
 

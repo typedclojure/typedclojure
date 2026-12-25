@@ -1,9 +1,11 @@
 {% do-not-edit-edn-comment %}
 {:paths ["src"]
  :deps {org.clojure/clojure {:mvn/version "{◊clojure-mvn-version◊}"}
-         cheshire/cheshire {:mvn/version "5.11.0"}}
+        cheshire/cheshire {:mvn/version "{◊cheshire-mvn-version◊}"}
+        {◊typedclojure-group-id◊}/typed.clj.runtime {:local/root "../clj.runtime" :deps/manifest :deps}}
  :aliases {:test
-           {:extra-paths ["test"]}
+           {:extra-paths ["test"]
+            :extra-deps {{◊typedclojure-group-id◊}/typed.clj.checker {:local/root "../clj.checker" :deps/manifest :deps}}}
            :nREPL
            {:extra-deps
             {nrepl/nrepl {:mvn/version "{◊nrepl-mvn-version◊}"}
