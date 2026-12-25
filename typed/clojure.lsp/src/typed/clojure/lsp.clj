@@ -18,7 +18,7 @@
             [typed.clojure.lsp.server :as server])
   (:import [java.io BufferedReader BufferedWriter]))
 
-(t/ann start! (t/IFn [:-> nil] [java.io.Reader java.io.Writer :-> nil]))
+(t/ann start! (t/IFn [:-> nil] [Reader java.io.Writer :-> nil]))
 (defn start!
   "Serves one LSP client until it sends exit or closes its input. Blocks while serving.
   With no arguments, uses *in* and *out*, which is how the REPL session carries the

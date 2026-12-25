@@ -232,3 +232,25 @@
         (is (= #{3} (set (map #(get-in % [:env :line]) (:type-errors res))))
             "the errors are at the form's line in the document")
         (when pool (.shutdown pool))))))
+
+(deftest a-compile-error-is-reported-at-its-line
+  ;; An unresolved symbol makes the checker throw, not report a type error. The compiler wraps
+  ;; the cause and puts the position in :clojure.error/line. The editor must get a diagnostic
+  ;; with the cause's message, on the line of the symbol.
+  (let [e    (try (load-string "(ns typed-test.clojure.lsp.compile-error)\n\n(defn f [x]\n  (le x 1))\n")
+                  nil
+                  (catch Throwable t t))
+        msgs (run-session [initialize
+                           {:jsonrpc "2.0" :method "textDocument/didOpen"
+                            :params {:textDocument {:uri (str "file://" file-path) :text ""}}}
+                           {:jsonrpc "2.0" :method "exit"}]
+                          {:check-file (fn [_] {:result :exception :exception e})})
+        diags (for [m msgs
+                    :when (= "textDocument/publishDiagnostics" (:method m))
+                    d (get-in m [:params :diagnostics])]
+                d)]
+    (is (some? e) "the snippet does not compile")
+    (is (some #(re-find #"Unable to resolve symbol: le" (:message %)) diags)
+        (str "published: " (pr-str diags)))
+    (is (some #(= 3 (get-in % [:range :start :line])) diags)
+        "the diagnostic is on line 4 of the snippet, 0-indexed 3")))

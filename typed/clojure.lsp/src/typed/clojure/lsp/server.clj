@@ -110,6 +110,25 @@
        :range    {:start {:line line :character column}
                   :end   {:line line :character (+ column (count (pr-str form)))}}})))
 
+(t/ann exception-error [t/Any :-> t/Any])
+(defn- exception-error
+  "An exception that stopped a check, as an error map for diagnostic, so it is reported in
+  the editor. The message is that of the innermost cause, which names the problem: a
+  compile error wraps it. The position is the first :line and :column (or the compiler's
+  :clojure.error/line and :clojure.error/column) found in the cause chain. Without a
+  position, the diagnostic is at line 1."
+  [e]
+  (t/tc-ignore
+    (let [chain    (take-while some? (iterate #(.getCause ^Throwable %) e))
+          position (some (fn [^Throwable t]
+                           (let [d (ex-data t)]
+                             (when (or (:line d) (:clojure.error/line d)) d)))
+                         chain)]
+      {:message (or (ex-message (last chain)) (str e))
+       :form    nil
+       :env     {:line   (or (:line position) (:clojure.error/line position))
+                 :column (or (:column position) (:clojure.error/column position))}})))
+
 (t/ann cancel-pending! [(t/Map t/Keyword t/Any) [t/Any :-> t/Any] :-> t/Any])
 (defn- cancel-pending!
   "Cancels each running form check whose [uri form-key] satisfies pred. Shutting down a check's
@@ -153,8 +172,9 @@
           (swap! pending dissoc k)
           (when (= :exception (:result res))
             (log! "type checker threw:" (pr-str (:exception res))))
-          (let [diags (if (= :type-errors (:result res))
-                        (mapv diagnostic (:type-errors res))
+          (let [diags (case (:result res)
+                        :type-errors (mapv diagnostic (:type-errors res))
+                        :exception   [(diagnostic (exception-error (:exception res)))]
                         [])
                 cache (store-form-diagnostics (get @form-diagnostics uri {}) rng k diags)
                 all   (vec (mapcat (comp :diagnostics val) cache))]
@@ -205,8 +225,10 @@
           {:keys [result type-errors exception] :as res} (check-file (uri->path uri))]
       (when (= result :exception)
         (log! "type checker threw:" (pr-str exception)))
-      (let [by-uri  (when (= result :type-errors)
-                      (group-by (comp file->uri :file :env) type-errors))
+      (let [by-uri  (cond-> (when (= result :type-errors)
+                              (group-by (comp file->uri :file :env) type-errors))
+                      (= result :exception)
+                      (assoc checked-uri [(exception-error exception)]))
             touched (conj (set (keys by-uri)) checked-uri)]
         (locking lock
           (cancel-form-checks! ctx checked-uri)

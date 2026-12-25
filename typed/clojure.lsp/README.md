@@ -103,9 +103,6 @@ Latest stable release is 1.4.2.
 
 [API Reference](https://api.typedclojure.org/latest/typed.clojure.lsp/index.html)
 
-For agents and contributors type checking namespaces through the LSP, see
-[docs/agents-type-checking.md](docs/agents-type-checking.md).
-
 ## License
 
 Copyright © Ambrose Bonnaire-Sergeant, Rich Hickey & contributors.
