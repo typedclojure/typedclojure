@@ -1,6 +1,7 @@
 {% do-not-edit-edn-comment %}
 {:paths ["src"]
- :deps {org.clojure/clojure {:mvn/version "{◊clojure-mvn-version◊}"}}
+ :deps {org.clojure/clojure {:mvn/version "{◊clojure-mvn-version◊}"}
+         cheshire/cheshire {:mvn/version "5.11.0"}}
  :aliases {:test
            {:extra-paths ["test"]}
            :nREPL

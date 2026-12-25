@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Editor entry point for typed.lsp. The editor talks LSP on this script's stdin and stdout,
+# so nothing here may print anything except framed LSP messages.
+#
+# 1. Search for .nrepl-port in the working directory and its parents (as Conjure does).
+# 2. Found: connect to that nREPL with babashka and start the server inside its JVM.
+# 3. Not found: answer the editor's first request with an error that names the directory
+#    where .nrepl-port was expected.
+
+find_nrepl_port() {
+  local dir="$1"
+  while :; do
+    if [ -s "$dir/.nrepl-port" ]; then
+      printf '%s\n' "$dir/.nrepl-port"
+      return 0
+    fi
+    [ "$dir" = "/" ] && return 1
+    dir="$(dirname "$dir")"
+  done
+}
+
+# Reads one framed LSP message from stdin into BODY. Returns 1 at EOF.
+read_message() {
+  local line len=0
+  while IFS= read -r line; do
+    line="${line%$'\r'}"
+    case "$line" in
+      Content-Length:*)
+        len="${line#Content-Length:}"
+        len="${len//[[:space:]]/}"
+        ;;
+      "")
+        if [ "$len" -gt 0 ]; then
+          BODY="$(head -c "$len")"
+          return 0
+        fi
+        ;;
+    esac
+  done
+  return 1
+}
+
+json_escape() {
+  local s="$1"
+  s="${s//\\/\\\\}"
+  s="${s//\"/\\\"}"
+  printf '%s' "$s"
+}
+
+# Writes one framed LSP message to stdout.
+send_message() {
+  local body="$1" n
+  n="$(printf '%s' "$body" | wc -c | tr -d '[:space:]')"
+  printf 'Content-Length: %s\r\n\r\n%s' "$n" "$body"
+}
+
+fail_without_port() {
+  local expected="$PWD/.nrepl-port"
+  local text="typed.lsp: no .nrepl-port found. Expected it at $expected (searched that directory and its parents). Start a REPL in your project (for example: clojure -M:nREPL) and restart the language server."
+  printf '%s\n' "$text" >&2
+
+  # Read the client's first request so we can answer it. An error response to
+  # initialize is what makes editors report that the server failed to start.
+  if read_message; then
+    local id
+    id="$(printf '%s' "$BODY" | grep -oE '"id"[[:space:]]*:[[:space:]]*("[^"]*"|-?[0-9]+)' | head -1 | sed -E 's/^"id"[[:space:]]*:[[:space:]]*//')"
+    send_message "{\"jsonrpc\":\"2.0\",\"method\":\"window/showMessage\",\"params\":{\"type\":1,\"message\":\"$(json_escape "$text")\"}}"
+    if [ -n "$id" ]; then
+      send_message "{\"jsonrpc\":\"2.0\",\"id\":$id,\"error\":{\"code\":-32603,\"message\":\"$(json_escape "$text")\"}}"
+    fi
+  fi
+  exit 1
+}
+
+if port_file="$(find_nrepl_port "$PWD")"; then
+  exec bb repl --connect "$(cat "$port_file")" -e "((requiring-resolve 'typed.lsp/start!))"
+fi
+
+fail_without_port

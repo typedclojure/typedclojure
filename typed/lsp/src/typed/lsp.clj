@@ -6,4 +6,20 @@
 ;;   the terms of this license.
 ;;   You must not remove this notice, or any other, from this software.
 
-(ns typed.lsp)
+(ns typed.lsp
+  "Typed Clojure language server, run inside an already-running JVM.
+
+  The editor starts bin/typed-lsp, which connects to the project's nREPL and
+  evaluates (typed.lsp/start!). The REPL's stdin and stdout then carry the LSP
+  transport. Nothing else may be written to stdout, so logs go to stderr."
+  (:require [typed.lsp.server :as server])
+  (:import [java.io BufferedReader BufferedWriter]))
+
+(defn start!
+  "Serves one LSP client until it sends exit or closes its input. Blocks while serving.
+  With no arguments, uses *in* and *out*, which is how the REPL session carries the
+  transport. Returns nil."
+  ([] (start! *in* *out*))
+  ([in out]
+   (server/serve! (BufferedReader. in) (BufferedWriter. out) {})
+   nil))
