@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
-# Editor entry point for typed.clojure.lsp. The implementation is in typedclojure_lsp.clj,
-# run with babashka. See docs/neovim-testing.md for the architecture.
-exec bb "$(dirname "$0")/typedclojure_lsp.clj" "$@"
+# Editor entry point for typed.clojure.lsp. The implementation is typed.clojure.lsp.connect.nrepl,
+# in typed/clojure.lsp.connect.nrepl/src, run with babashka. See docs/neovim-testing.md.
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"  # typed/
+exec bb -cp "$root/clojure.lsp.connect.nrepl/src" -m typed.clojure.lsp.connect.nrepl "$@"

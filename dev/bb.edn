@@ -1,2 +1,5 @@
 {:paths ["src"
-         "resources"]}
+         "resources"]
+ :deps {org.typedclojure/typed.clojure.lsp.connect.nrepl {:local/root "../typed/clojure.lsp.connect.nrepl"}}
+ :tasks {typedclojure-lsp {:requires ([typed.clojure.lsp.connect.nrepl])
+                           :task (typed.clojure.lsp.connect.nrepl/-main)}}}

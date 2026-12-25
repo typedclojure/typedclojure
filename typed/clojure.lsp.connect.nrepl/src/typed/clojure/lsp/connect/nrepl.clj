@@ -1,4 +1,4 @@
-;; Editor entry point for typed.clojure.lsp, run by bin/typedclojure-lsp via `exec bb`.
+;; Editor entry point for typed.clojure.lsp, run by bin/typedclojure-lsp and the :typedclojure-lsp task via babashka.
 ;; The editor speaks LSP on this process's stdin and stdout, so nothing here may print
 ;; to stdout except framed LSP messages. Logs and `bb repl` output go to stderr.
 ;;
@@ -10,7 +10,7 @@
 ;;
 ;; Why pipes: `bb repl --connect` buffers responses until its stdin closes, so the editor
 ;; never got an `initialize` reply. Named pipes let the JVM read and write as data arrives.
-(ns typedclojure-lsp
+(ns typed.clojure.lsp.connect.nrepl
   (:require [babashka.fs :as fs]
             [babashka.process :as p]
             [cheshire.core :as json]
@@ -120,5 +120,3 @@
   (if-let [port-file (find-nrepl-port (System/getProperty "user.dir"))]
     (serve-via-nrepl! port-file)
     (fail-without-port!)))
-
-(-main)
