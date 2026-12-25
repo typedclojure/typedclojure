@@ -19,6 +19,7 @@
     "typed/lib.clojure/test"
     "typed/lib.core.async/test"
     "typed/lib.spec.alpha/test"
+    "typed/lsp/test"
     "typed/malli/test"],
    :extra-deps
    {babashka/fs {:mvn/version "0.5.34"},
@@ -51,13 +52,15 @@
     "--dir"
     "typed/lib.spec.alpha/test"
     "--dir"
+    "typed/lsp/test"
+    "--dir"
     "typed/malli/test"],
    :exec-fn cognitect.test-runner.api/test,
    :exec-args
    [":patterns"
     "[\".*test.*\"]"
     ":dirs"
-    "[\"typed/clj.analyzer/test\" \"typed/clj.checker/test\" \"typed/clj.runtime/test\" \"typed/cljc.analyzer/test\" \"typed/lib.clojure/test\" \"typed/lib.core.async/test\" \"typed/lib.spec.alpha/test\" \"typed/malli/test\"]"]},
+    "[\"typed/clj.analyzer/test\" \"typed/clj.checker/test\" \"typed/clj.runtime/test\" \"typed/cljc.analyzer/test\" \"typed/lib.clojure/test\" \"typed/lib.core.async/test\" \"typed/lib.spec.alpha/test\" \"typed/lsp/test\" \"typed/malli/test\"]"]},
   :eastwood
   {:extra-deps
    {jonase/eastwood
@@ -79,6 +82,7 @@
     "typed/lib.clojure/test"
     "typed/lib.core.async/test"
     "typed/lib.spec.alpha/test"
+    "typed/lsp/test"
     "typed/malli/test"],
    :extra-deps
    {babashka/fs {:mvn/version "0.5.34"},
@@ -130,6 +134,7 @@
     "typed/lib.clojure/test"
     "typed/lib.core.async/test"
     "typed/lib.spec.alpha/test"
+    "typed/lsp/test"
     "typed/malli/test"],
    :jvm-opts
    ["-Dclojure.spec.skip-macros=true"
@@ -148,6 +153,7 @@
      "typed/lib.clojure/src"
      "typed/lib.core.async/src"
      "typed/lib.spec.alpha/src"
+     "typed/lsp/src"
      "typed/malli/src"],
     :watch-dirs
     ("typed/clj.analyzer/src"
@@ -158,6 +164,7 @@
      "typed/lib.clojure/src"
      "typed/lib.core.async/src"
      "typed/lib.spec.alpha/src"
+     "typed/lsp/src"
      "typed/malli/src"
      "typed/clj.analyzer/test"
      "typed/clj.checker/test"
@@ -167,6 +174,7 @@
      "typed/lib.clojure/test"
      "typed/lib.core.async/test"
      "typed/lib.spec.alpha/test"
+     "typed/lsp/test"
      "typed/malli/test"),
     :refresh-dirs
     ("typed/clj.analyzer/src"
@@ -177,6 +185,7 @@
      "typed/lib.clojure/src"
      "typed/lib.core.async/src"
      "typed/lib.spec.alpha/src"
+     "typed/lsp/src"
      "typed/malli/src"
      "typed/clj.analyzer/test"
      "typed/clj.checker/test"
@@ -185,6 +194,7 @@
      "typed/lib.clojure/test"
      "typed/lib.core.async/test"
      "typed/lib.spec.alpha/test"
+     "typed/lsp/test"
      "typed/malli/test")},
    :exec-fn typed.clojure.main/exec}},
  :deps
@@ -205,5 +215,7 @@
   org.typedclojure/typed.lib.clojure
   {:deps/manifest :deps, :local/root "typed/lib.clojure"},
   org.typedclojure/typed.clj.runtime
-  {:deps/manifest :deps, :local/root "typed/clj.runtime"}},
+  {:deps/manifest :deps, :local/root "typed/clj.runtime"},
+  org.typedclojure/typed.lsp
+  {:deps/manifest :deps, :local/root "typed/lsp"}},
  :paths ["dev/src"]}
