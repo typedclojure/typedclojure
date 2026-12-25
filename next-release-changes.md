@@ -1,0 +1,1 @@
+- add agent instructions (`CLAUDE.md`) and a `scratchpad/` directory on the classpath of the REPL for existing projects; `script/clean` deletes the scratchpad directories

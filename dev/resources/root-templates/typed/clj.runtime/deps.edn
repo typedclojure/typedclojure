@@ -2,7 +2,8 @@
 {:paths ["src" "resources"]
  :deps {org.clojure/clojure {:mvn/version "{◊clojure-mvn-version◊}"}
         io.github.frenchy64/fully-satisfies {:mvn/version "{◊fully-satisfies-mvn-version◊}"}}
- :aliases {:test
+ :aliases {:scratchpad {:extra-paths ["scratchpad"]}
+           :test
            {:extra-paths ["test"]
             :jvm-opts ["-Dtyped.clojure.preserve-check-ns-after-opt-in=true"]}
            :nREPL

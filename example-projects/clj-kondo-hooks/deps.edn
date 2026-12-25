@@ -1,6 +1,7 @@
 {:deps {org.clojure/clojure {:mvn/version "1.12.0"}
         org.typedclojure/typed.clj.runtime {:local/root "../../typed/clj.runtime"}}
- :aliases {:dev {:extra-paths ["test"]}
+ :aliases {:scratchpad {:extra-paths ["scratchpad"]}
+           :dev {:extra-paths ["test"]}
            :clj-kondo
            {:replace-deps {clj-kondo/clj-kondo {:git/url "https://github.com/clj-kondo/clj-kondo"
                                                 ;; pinned to temp version that resolves https://github.com/clj-kondo/clj-kondo/issues/2636

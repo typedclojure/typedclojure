@@ -3,7 +3,8 @@
  :deps {org.clojure/clojure {:mvn/version "1.13.0-alpha12"}
         org.typedclojure/typed.clj.checker {:local/root "../../typed/clj.checker"}}
  :resource-paths ["resources"]
- :aliases {:nREPL
+ :aliases {:scratchpad {:extra-paths ["scratchpad"]}
+           :nREPL
            {:extra-deps
             {nrepl/nrepl {:mvn/version "1.8.0"}
              cider/cider-nrepl {:mvn/version "0.65.1"}},
