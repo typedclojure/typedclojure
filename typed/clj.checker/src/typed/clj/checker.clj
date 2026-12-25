@@ -36,6 +36,10 @@
   - :beta-limit      A natural integer which denotes the maximum number of beta reductions
                      the type system can perform on a single top-level form (post Gilardi-scenario).
   - :check-config    Configuration map for the type checker. (See corresponding option for `check-ns`)
+  - :check-threadpool  An ExecutorService used to check subexpressions in parallel, e.g.
+                     `(Executors/newVirtualThreadPerTaskExecutor)`. Calling `shutdownNow`
+                     on it interrupts the check and any subtasks it started, which lets a
+                     caller cancel a check that is no longer wanted. Default: nil (sequential).
   
   Return map
   - :ret             TCResult inferred for the current form
@@ -43,10 +47,12 @@
   - :result          The evaluated result of :out-form, if any.
   - :ex              A fatal exception thrown during checking, if any.
   - :type-errors     A sequence of delayed errors."
-  [form & {:as opt}]
+  [form & {:keys [check-threadpool] :as opt}]
   (load-if-needed)
   (check-form-clj/check-form-info form (update opt :check-config #(into (default-check-config) %))
-                                  (->opts)))
+                                  (cond-> (->opts)
+                                    check-threadpool (assoc :clojure.core.typed.util-vars/check-threadpool
+                                                            check-threadpool))))
 
 (core/defn check-form*
   "Function that takes a form and optional expected type syntax and

@@ -52,6 +52,22 @@ LSP result. Several things look like they work and silently don't.
    The LSP and the direct check should agree. If they don't, the nREPL is
    stale, or the check threw (rule 3). Reload, then compare again.
 
+## The LSP checks the file as loaded, not as on disk
+
+The LSP checks one top-level form at a time, from the editor's buffer. The form
+is not evaluated (`:check-form-eval :never`), so a `defn` that is not yet in the
+running JVM has no var. The checker then reports `Could not find var f in
+namespace ns`, and the LSP publishes nothing for that form.
+
+- **Load the file before you expect edit checks to work.** The runner requires
+  the form's namespace if it is not loaded, but that loads the file from the
+  classpath as it is on disk, not the buffer. A new `def` in an unsaved buffer
+  needs the file loaded (e.g. `(load-file ...)` or a reload in the nREPL) first.
+- **A namespace that is not on the classpath cannot be checked by edit.** The
+  require fails, and the server logs `type checker threw`.
+- **Edit checks are for the form you touched.** Other forms keep their last
+  result until a save checks the whole namespace.
+
 ## Writing annotations that survive
 
 - **Qualify Java classes in annotations** (`java.io.Reader`, not `Reader`).

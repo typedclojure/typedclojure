@@ -64,3 +64,42 @@
         {:result :exception
          :exception e}))
     {:result :ok}))
+
+(t/ann ensure-ns [t/Symbol :-> t/Any])
+(defn- ensure-ns
+  "The namespace named sym, required if it is not loaded. require takes the same lock as
+  requiring-resolve and the checker's own require, so the two cannot load a file at once.
+  require does not reload a loaded namespace."
+  [sym]
+  (t/tc-ignore
+    (locking clojure.lang.RT/REQUIRE_LOCK
+      (require sym))
+    (the-ns sym)))
+
+(t/ann check-form [(t/Map t/Keyword t/Any) :-> t/Any])
+(defn check-form
+  "Type checks one top-level form from a document, in the namespace ns. The form is read
+  from the document, so its line and column metadata point into that document.
+  opts:
+    :ns               the namespace symbol the form is in
+    :form             the form
+    :check-threadpool an ExecutorService for the check's subtasks. shutdownNow on it cancels
+                      the check. Returns the same shapes as check-file."
+  [{:keys [ns form check-threadpool]}]
+  (t/tc-ignore
+    (try
+      ;; The checker prints warnings to *out*. Keep them off the LSP stream.
+      (binding [*ns* (ensure-ns ns)
+                *out* *err*]
+        ;; :never, so the form is not evaluated. An editor check must not run user code.
+        (let [check-form-info (requiring-resolve 'typed.clj.checker/check-form-info)
+              {:keys [ex type-errors]} (check-form-info form
+                                                        :check-config {:check-form-eval :never}
+                                                        :check-threadpool check-threadpool)]
+          (cond
+            ex                 {:result :exception :exception ex}
+            (seq type-errors)  {:result :type-errors
+                                :type-errors (mapv type-error type-errors)}
+            :else              {:result :ok})))
+      (catch Throwable e
+        {:result :exception :exception e}))))

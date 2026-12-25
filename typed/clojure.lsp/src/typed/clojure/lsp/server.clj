@@ -11,20 +11,30 @@
 
   Supported, ported from typedclojure-lsp:
     initialize                 records the project root
-    textDocument/didOpen       type checks the opened file
+    textDocument/didOpen       keeps the document's text and type checks the opened file
+    textDocument/didChange     keeps the document's text up to date, and type checks the
+                               top-level form each edit touched
     textDocument/didSave       type checks the saved file
+    textDocument/didClose      forgets the document and cancels its form checks
     shutdown, exit
 
-  Each check type checks only the namespace in that file. It publishes the file's
+  Each file check type checks only the namespace in that file. It publishes the file's
   diagnostics (an empty list clears them), plus any other file the check reported errors in.
+
+  Each edit check type checks one top-level form, with check-form-info. A new check of a form
+  cancels the check of that form that is still running. A check runs on virtual threads, and
+  cancelling it shuts down its thread pool, which interrupts the check. A check's result is
+  published only if it is still the current check of its form.
 
   Logs go to *err*. Only framed LSP messages may go to the writer."
   (:require [clojure.string :as str]
             [typed.clojure :as t]
+            [typed.clojure.lsp.forms :as forms]
             [typed.clojure.lsp.protocol :as protocol]
             [typed.clojure.lsp.runner :as runner])
   (:import [java.io BufferedReader BufferedWriter File Reader Writer]
-           [java.net URI]))
+           [java.net URI]
+           [java.util.concurrent Callable ExecutorService Executors Future]))
 
 (t/ann log! [t/Any * :-> t/Any])
 (defn- log! [& parts]
@@ -47,6 +57,12 @@
   [^String f]
   (t/tc-ignore (path->uri (if (str/starts-with? f "file:") (uri->path f) f))))
 
+(t/ann canonical-uri [t/Str :-> t/Any])
+(defn- canonical-uri
+  "The file:/// URI that keys a document's state, whatever form the client sent."
+  [uri]
+  (t/tc-ignore (file->uri (uri->path uri))))
+
 (t/ann root-path [t/Any :-> t/Any])
 (defn- root-path [params]
   (t/tc-ignore
@@ -55,12 +71,23 @@
 
 (t/ann new-context [[t/Any :-> t/Any] :-> (t/Map t/Keyword t/Any)])
 (defn new-context
-  "The state one client session shares. send! writes one LSP message."
+  "The state one client session shares. send! writes one LSP message.
+
+  :lock guards :pending, :form-diagnostics and the publishing of diagnostics, so that a check
+  that finishes cannot publish over a newer check or a whole-file check.
+  :documents         canonical uri -> the document's text
+  :form-diagnostics  canonical uri -> {form-key {:range [start end] :diagnostics [...]}}
+  :pending           [canonical uri, form-key] -> {:token :pool :future}, for each running form check"
   [send!]
-  {:send!                 send!
+  {:send!                  send!
+   :lock                   (Object.)
    :files-with-diagnostics (atom #{})
-   :root                  (atom nil)
-   :check-file            runner/check-file})
+   :root                   (atom nil)
+   :documents              (atom {})
+   :form-diagnostics       (atom {})
+   :pending                (atom {})
+   :check-file             runner/check-file
+   :check-form             runner/check-form})
 
 (t/ann publish! [[t/Any :-> t/Any] t/Str t/Any :-> t/Any])
 (defn- publish!
@@ -75,22 +102,105 @@
   [error]
   (t/tc-ignore
     (let [{:keys [message form env]} error
-          line   (dec (:line env))
-          column (dec (:column env))]
+          line   (dec (or (:line env) 1))
+          column (dec (or (:column env) 1))]
       {:source   "typedclojure"
        :severity 1
        :message  message
        :range    {:start {:line line :character column}
                   :end   {:line line :character (+ column (count (pr-str form)))}}})))
 
+(t/ann cancel-pending! [(t/Map t/Keyword t/Any) [t/Any :-> t/Any] :-> t/Any])
+(defn- cancel-pending!
+  "Cancels each running form check whose [uri form-key] satisfies pred. Shutting down a check's
+  pool interrupts the check and any subtasks it started. The check's result is then discarded.
+  Caller holds the lock."
+  [ctx pred]
+  (t/tc-ignore
+    (let [pending (:pending ctx)]
+      (doseq [[k {:keys [^ExecutorService pool]}] @pending
+              :when (pred k)]
+        (.shutdownNow pool)
+        (swap! pending dissoc k)))))
+
+(t/ann cancel-form-checks! [(t/Map t/Keyword t/Any) t/Str :-> t/Any])
+(defn- cancel-form-checks!
+  "Cancels every running form check of the document at uri. Caller holds the lock."
+  [ctx uri]
+  (t/tc-ignore
+    (cancel-pending! ctx (fn [[u _]] (= u uri)))))
+
+(t/ann store-form-diagnostics [t/Any t/Any t/Any t/Any :-> t/Any])
+(defn- store-form-diagnostics
+  "Returns cache with the entries that overlap the lines rng ([start end]) removed, and the
+  diagnostics of form key k stored for those lines. Entries from before an edit that moved or
+  renamed a form are dropped, since the check of the new form covers those lines."
+  [cache rng k diagnostics]
+  (t/tc-ignore
+    (let [[start end] rng]
+      (-> (into {} (remove (fn [[_ {[s e] :range}]] (and (<= s end) (<= start e)))) cache)
+          (assoc k {:range [start end] :diagnostics diagnostics})))))
+
+(t/ann finish-form-check! [(t/Map t/Keyword t/Any) t/Str t/Any t/Any t/Any t/Any :-> t/Any])
+(defn- finish-form-check!
+  "Publishes the result of a form check, unless the check was cancelled or replaced.
+  rng is the [start end] lines the form spans."
+  [ctx uri k token rng res]
+  (t/tc-ignore
+    (let [{:keys [lock pending form-diagnostics send! files-with-diagnostics]} ctx]
+      (locking lock
+        (when (identical? token (:token (get @pending k)))
+          (swap! pending dissoc k)
+          (when (= :exception (:result res))
+            (log! "type checker threw:" (pr-str (:exception res))))
+          (let [diags (if (= :type-errors (:result res))
+                        (mapv diagnostic (:type-errors res))
+                        [])
+                cache (store-form-diagnostics (get @form-diagnostics uri {}) rng k diags)
+                all   (vec (mapcat (comp :diagnostics val) cache))]
+            (swap! form-diagnostics assoc uri cache)
+            (if (seq all)
+              (swap! files-with-diagnostics conj uri)
+              (swap! files-with-diagnostics disj uri))
+            (publish! send! uri all)))))))
+
+(t/ann schedule-form-check! [(t/Map t/Keyword t/Any) t/Str t/Any :-> t/Any])
+(defn- schedule-form-check!
+  "Starts a check of one top-level form entry (from forms/read-top-level-forms) of the document
+  at uri. The check of the same form, if it is still running, is cancelled first."
+  [ctx uri {:keys [ns form start-line end-line] :as entry}]
+  (t/tc-ignore
+    (let [{:keys [lock pending check-form]} ctx
+          k     [uri (forms/form-key entry)]
+          token (Object.)
+          pool  (Executors/newVirtualThreadPerTaskExecutor)
+          task  (fn []
+                  (let [res (try
+                              (check-form {:ns ns :form form :check-threadpool pool})
+                              (catch Throwable e
+                                {:result :exception :exception e}))]
+                    (try
+                      (finish-form-check! ctx uri k token [start-line end-line] res)
+                      (finally
+                        (.shutdown pool)))))]
+      (locking lock
+        (cancel-pending! ctx (fn [key] (= key k)))
+        (swap! pending assoc k {:token token :pool pool}))
+      (let [fut (.submit pool ^Callable task)]
+        (locking lock
+          (when (identical? token (:token (get @pending k)))
+            (swap! pending assoc-in [k :future] fut)))))))
+
 (t/ann type-check-and-notify! [(t/Map t/Keyword t/Any) t/Str :-> t/Any])
 (defn type-check-and-notify!
   "Type checks the namespace in the file at uri and publishes diagnostics for the
   checked file and for any other file the check reported errors in. Files reported
-  earlier and not touched by this check keep their diagnostics. Returns the runner's result map."
+  earlier and not touched by this check keep their diagnostics. Returns the runner's result map.
+  The check replaces the diagnostics of the files it publishes, so form checks of those files
+  are cancelled."
   [ctx uri]
   (t/tc-ignore
-    (let [{:keys [send! files-with-diagnostics check-file]} ctx
+    (let [{:keys [send! files-with-diagnostics check-file lock form-diagnostics]} ctx
           checked-uri (file->uri (uri->path uri))
           {:keys [result type-errors exception] :as res} (check-file (uri->path uri))]
       (when (= result :exception)
@@ -98,19 +208,64 @@
       (let [by-uri  (when (= result :type-errors)
                       (group-by (comp file->uri :file :env) type-errors))
             touched (conj (set (keys by-uri)) checked-uri)]
-        (doseq [u touched
-                :let [errors (get by-uri u [])]]
-          (publish! send! u (map diagnostic errors))
-          (if (seq errors)
-            (swap! files-with-diagnostics conj u)
-            (swap! files-with-diagnostics disj u))))
+        (locking lock
+          (cancel-form-checks! ctx checked-uri)
+          (doseq [u touched
+                  :let [errors (get by-uri u [])]]
+            (cancel-form-checks! ctx u)
+            (swap! form-diagnostics dissoc u)
+            (publish! send! u (map diagnostic errors))
+            (if (seq errors)
+              (swap! files-with-diagnostics conj u)
+              (swap! files-with-diagnostics disj u)))))
       res)))
+
+(t/ann did-open! [(t/Map t/Keyword t/Any) t/Any :-> t/Any])
+(defn- did-open! [ctx params]
+  (t/tc-ignore
+    (let [{:keys [textDocument]} params]
+      (swap! (:documents ctx) assoc (canonical-uri (:uri textDocument)) (:text textDocument))
+      (type-check-and-notify! ctx (:uri textDocument)))))
+
+(t/ann did-change! [(t/Map t/Keyword t/Any) t/Any :-> t/Any])
+(defn- did-change!
+  "Applies the edits to the document's text, then starts a check of each top-level form the
+  edits touched. An edit without a range replaces the whole text, and touches no form."
+  [ctx params]
+  (t/tc-ignore
+    (let [uri      (canonical-uri (get-in params [:textDocument :uri]))
+          changes  (:contentChanges params)
+          documents (:documents ctx)]
+      (when-let [old (get @documents uri)]
+        (let [new-text (reduce forms/apply-change old changes)
+              _        (swap! documents assoc uri new-text)
+              ;; the 1-based lines each ranged edit covers, in the text after the edit
+              spans    (for [{:keys [range text]} changes
+                             :when range
+                             :let [first-line (inc (get-in range [:start :line]))]]
+                         [first-line
+                          (+ first-line (count (filter #(= \newline %) text)))])
+              {read-forms :forms} (forms/read-top-level-forms new-text)
+              touched  (distinct
+                         (mapcat (fn [[l1 l2]] (forms/forms-touching read-forms l1 l2)) spans))]
+          (doseq [entry touched
+                  :when (:ns entry)]
+            (schedule-form-check! ctx uri entry)))))))
+
+(t/ann did-close! [(t/Map t/Keyword t/Any) t/Any :-> t/Any])
+(defn- did-close! [ctx params]
+  (t/tc-ignore
+    (let [uri (canonical-uri (get-in params [:textDocument :uri]))]
+      (locking (:lock ctx)
+        (cancel-pending! ctx (fn [[u _]] (= u uri)))
+        (swap! (:documents ctx) dissoc uri)))))
 
 (t/ann initialize! [(t/Map t/Keyword t/Any) t/Any :-> t/Any])
 (defn- initialize! [ctx params]
   (t/tc-ignore
     (reset! (:root ctx) (root-path params))
     {:capabilities {:textDocumentSync {:openClose true
+                                       :change    2
                                        :save      {:includeText false}}}
      :serverInfo   {:name "typedclojure"}}))
 
@@ -128,47 +283,66 @@
 (defn- handle-notification [ctx method params]
   (t/tc-ignore
     (case method
-      ("textDocument/didOpen"
-       "textDocument/didSave") (type-check-and-notify! ctx (get-in params [:textDocument :uri]))
+      "textDocument/didOpen"   (did-open! ctx params)
+      "textDocument/didChange" (did-change! ctx params)
+      "textDocument/didSave"   (type-check-and-notify! ctx (get-in params [:textDocument :uri]))
+      "textDocument/didClose"  (did-close! ctx params)
       nil)))
+
+(t/ann await-form-checks! [(t/Map t/Keyword t/Any) :-> t/Any])
+(defn- await-form-checks!
+  "Waits for the form checks that are still running. Each one publishes its result, or is
+  discarded, when it finishes. The snapshot is taken under the lock, because a check removes
+  itself from :pending and then publishes, while holding the lock."
+  [ctx]
+  (t/tc-ignore
+    (loop []
+      (when-let [futs (seq (locking (:lock ctx)
+                             (keep :future (vals @(:pending ctx)))))]
+        (doseq [^Future f futs]
+          (try (.get f) (catch Throwable _ nil)))
+        (recur)))))
 
 (t/ann serve! [java.io.Reader java.io.Writer (t/Map t/Keyword t/Any) :-> t/Any])
 (defn serve!
   "Serves one client until it sends exit or closes its input. opts is merged
-  into the context, which lets tests replace :check-file."
+  into the context, which lets tests replace :check-file and :check-form.
+  Form checks still running when the client exits are waited for, so their diagnostics are sent."
   [^Reader in ^Writer out opts]
   (t/tc-ignore
    (let [lock (Object.)
         send! (fn [msg] (locking lock (protocol/write-message out msg)))
         ctx   (merge (new-context send!) opts)]
-    (loop []
-      (when-let [{:keys [id method params]} (protocol/read-message in)]
-        (cond
-          (= method "exit") nil
+    (do
+      (loop []
+        (when-let [{:keys [id method params]} (protocol/read-message in)]
+          (cond
+            (= method "exit") nil
 
-          id
-          (let [result (try
-                         (handle-request ctx method params)
-                         (catch Throwable e
-                           (log! "request failed:" method (.getMessage e))
-                           ::failed))]
-            (send! (cond
-                     (= result ::unknown)
-                     {:jsonrpc "2.0" :id id
-                      :error {:code -32601 :message (str "method not found: " method)}}
+            id
+            (let [result (try
+                           (handle-request ctx method params)
+                           (catch Throwable e
+                             (log! "request failed:" method (.getMessage e))
+                             ::failed))]
+              (send! (cond
+                       (= result ::unknown)
+                       {:jsonrpc "2.0" :id id
+                        :error {:code -32601 :message (str "method not found: " method)}}
 
-                     (= result ::failed)
-                     {:jsonrpc "2.0" :id id
-                      :error {:code -32603 :message (str method " failed")}}
+                       (= result ::failed)
+                       {:jsonrpc "2.0" :id id
+                        :error {:code -32603 :message (str method " failed")}}
 
-                     :else
-                     {:jsonrpc "2.0" :id id :result result}))
-            (recur))
+                       :else
+                       {:jsonrpc "2.0" :id id :result result}))
+              (recur))
 
-          :else
-          (do
-            (try
-              (handle-notification ctx method params)
-              (catch Throwable e
-                (log! "notification failed:" method (.getMessage e))))
-            (recur))))))))
+            :else
+            (do
+              (try
+                (handle-notification ctx method params)
+                (catch Throwable e
+                  (log! "notification failed:" method (.getMessage e))))
+              (recur)))))
+      (await-form-checks! ctx)))))

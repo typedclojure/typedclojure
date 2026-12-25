@@ -54,9 +54,10 @@ This repository dogfoods the setup. Its `bb.edn` is in `dev/`, so its start scri
 | Piece | File | What it is |
 |---|---|---|
 | Entry | `typed/clojure.lsp/src/typed/clojure/lsp.clj` | `start!`, the function the REPL runs |
-| Server | `typed/clojure.lsp/src/typed/clojure/lsp/server.clj` | initialize, didOpen, didSave, shutdown, exit |
+| Server | `typed/clojure.lsp/src/typed/clojure/lsp/server.clj` | initialize, didOpen, didChange, didSave, didClose, shutdown, exit |
+| Forms | `typed/clojure.lsp/src/typed/clojure/lsp/forms.clj` | Applies incremental edits to a document, and finds the top-level form an edit touched |
 | Framing | `typed/clojure.lsp/src/typed/clojure/lsp/protocol.clj` | `Content-Length` framing over a Reader and Writer |
-| Checker | `typed/clojure.lsp/src/typed/clojure/lsp/runner.clj` | Runs `typed.clojure/check-ns-clj` on the namespace in one file and returns data |
+| Checker | `typed/clojure.lsp/src/typed/clojure/lsp/runner.clj` | Runs `check-ns` on the namespace in one file, or `check-form-info` on one top-level form, and returns data |
 | Connector | `typed/clojure.lsp.start.nrepl/src/typed/clojure/lsp/start/nrepl.clj` | Finds `.nrepl-port`, opens a loopback socket, relays stdio, or answers with an error. `-main` is the task |
 | Task glue | `dev/bb.edn` (this repo), `example-projects/typedclojure-lsp/bb.edn` | Depends on the connector and defines `:typedclojure-lsp` |
 | Start script | `.typedclojure-lsp/start` | Runs the task from the project root |
@@ -134,6 +135,9 @@ which has its own start script and a type error in `src/typed_example/bad_call.c
   `serverInfo.name = "typedclojure"`.
 - `textDocument/publishDiagnostics` after `didOpen` and `didSave`.
   A file with no errors gets `diagnostics = []`.
+- `textDocument/publishDiagnostics` after `didChange`, for the top-level form the edit touched.
+  The diagnostics of the file's other forms stay, until a `didSave` checks the whole namespace.
+  An edit that is still typing an unbalanced form is not checked until the form closes.
 - `window/showMessage` only when no `.nrepl-port` was found.
 
 ## 4. Things that go wrong

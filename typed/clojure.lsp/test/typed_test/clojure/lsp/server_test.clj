@@ -4,10 +4,12 @@
             [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [typed.clojure.lsp :as lsp]
+            [typed.clojure.lsp.forms :as forms]
             [typed.clojure.lsp.protocol :as protocol]
             [typed.clojure.lsp.runner :as runner]
             [typed.clojure.lsp.server :as server])
-  (:import [java.io StringReader StringWriter]))
+  (:import [java.io PipedReader PipedWriter StringReader StringWriter]
+           [java.util.concurrent CountDownLatch TimeUnit]))
 
 (t/ann frame [t/Any :-> t/Str])
 (defn- frame [msg]
@@ -110,3 +112,123 @@
   (let [out (StringWriter.)]
     (is (nil? (lsp/start! (StringReader. (frame {:jsonrpc "2.0" :method "exit"}))
                           out)))))
+
+(defn- parse-messages [s]
+  (loop [acc [] in (StringReader. s)]
+    (if-let [m (protocol/read-message in)]
+      (recur (conj acc m) in)
+      acc)))
+
+(defn- diagnostics-published
+  "The diagnostics of each publishDiagnostics message, in order."
+  [msgs]
+  (map #(get-in % [:params :diagnostics])
+       (filter #(= "textDocument/publishDiagnostics" (:method %)) msgs)))
+
+(def ^:private edit-doc
+  "(ns foo.bar)\n(defn good [x] x)\n\n(defn bad\n  [x]\n  (inc x))\n")
+
+(defn- did-open [text]
+  {:jsonrpc "2.0" :method "textDocument/didOpen"
+   :params {:textDocument {:uri (str "file://" file-path) :text text}}})
+
+(defn- did-change
+  "Inserts text at the 0-based line and character."
+  [line character text]
+  {:jsonrpc "2.0" :method "textDocument/didChange"
+   :params {:textDocument {:uri (str "file://" file-path) :version 2}
+            :contentChanges [{:range {:start {:line line :character character}
+                                      :end   {:line line :character character}}
+                              :text text}]}})
+
+(defn- bad-form-error
+  "The error check-form reports for a (defn bad ...) form, at the form's own line."
+  [form]
+  {:message "Bad form" :form '(inc :a) :type-error :t
+   :env {:line (:line (meta form)) :column 1}})
+
+(deftest did-change-checks-the-edited-form-only
+  (let [checked (atom [])
+        check-form (fn [{:keys [form]}]
+                     (swap! checked conj (second form))
+                     (if (= 'bad (second form))
+                       {:result :type-errors :type-errors [(bad-form-error form)]}
+                       {:result :ok}))
+        msgs (run-session [initialize
+                           (did-open edit-doc)
+                           (did-change 4 2 " ")
+                           {:jsonrpc "2.0" :method "exit"}]
+                          {:check-file (fn [_] {:result :ok})
+                           :check-form check-form})
+        [_ after-change] (diagnostics-published msgs)]
+    (is (= ['bad] @checked) "only the form on the edited line is checked")
+    (is (= 1 (count after-change)))
+    (is (= 3 (get-in (first after-change) [:range :start :line]))
+        "the diagnostic points at the 0-indexed line of the form")))
+
+(deftest did-change-keeps-diagnostics-of-other-forms
+  (let [check-form (fn [{:keys [form]}]
+                     (if (= 'bad (second form))
+                       {:result :type-errors :type-errors [(bad-form-error form)]}
+                       {:result :ok}))
+        msgs (run-session [initialize
+                           (did-open edit-doc)
+                           (did-change 4 2 " ")           ; bad: one error
+                           (did-change 1 2 " ")           ; good: no error
+                           {:jsonrpc "2.0" :method "exit"}]
+                          {:check-file (fn [_] {:result :ok})
+                           :check-form check-form})
+        published (vec (diagnostics-published msgs))]
+    (is (= 1 (count (last published)))
+        "the checks may finish in either order, and the last publish still has bad's error")))
+
+(deftest a-new-edit-cancels-the-running-check-of-the-same-form
+  (let [started   (CountDownLatch. 1)
+        interrupted (atom false)
+        calls     (atom 0)
+        check-form (fn [{:keys [form]}]
+                     (let [n (swap! calls inc)]
+                       (if (= 1 n)
+                         ;; the first check blocks until it is cancelled
+                         (do (.countDown started)
+                             (try (Thread/sleep 10000)
+                                  (catch InterruptedException e
+                                    (reset! interrupted true)
+                                    {:result :exception :exception e})))
+                         {:result :type-errors :type-errors [(bad-form-error form)]})))
+        out (StringWriter.)
+        pw  (PipedWriter.)
+        pr  (PipedReader. pw)
+        send! (fn [m] (.write pw (str (frame m))) (.flush pw))
+        feeder (Thread.
+                 (fn []
+                   (try
+                     (send! initialize)
+                     (send! (did-open edit-doc))
+                     (send! (did-change 4 2 " "))
+                     (.await started 10 TimeUnit/SECONDS)
+                     (send! (did-change 4 3 " "))
+                     (send! {:jsonrpc "2.0" :method "exit"})
+                     (finally (.close pw)))))]
+    (.start feeder)
+    (server/serve! pr out {:check-file (fn [_] {:result :ok})
+                           :check-form check-form})
+    (.join feeder)
+    (let [published (diagnostics-published (parse-messages (str out)))]
+      (is @interrupted "the replaced check was interrupted")
+      (is (= 1 (count (last published)))
+          "the newer check's result is the last one published")
+      (is (= 2 @calls)))))
+
+(deftest real-checker-checks-one-form
+  ;; The form is read from text, as the server does, so its errors point into that text.
+  ;; With a pool, the checker runs subexpressions on it in parallel.
+  (let [text "(ns foo.bar)\n\n(+ 1 \"oops\" (inc :a))\n"
+        entry (last (:forms (forms/read-top-level-forms text)))]
+    (doseq [pool [nil (java.util.concurrent.Executors/newVirtualThreadPerTaskExecutor)]]
+      (let [res (t/tc-ignore (runner/check-form {:ns 'typed-test.clojure.lsp.bad-call :form (:form entry)
+                                                 :check-threadpool pool}))]
+        (is (= :type-errors (:result res)) (str "got " (pr-str (dissoc res :exception))))
+        (is (= #{3} (set (map #(get-in % [:env :line]) (:type-errors res))))
+            "the errors are at the form's line in the document")
+        (when pool (.shutdown pool))))))
