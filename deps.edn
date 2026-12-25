@@ -230,9 +230,8 @@
   {:deps/manifest :deps, :local/root "typed/lib.spec.alpha"},
   org.typedclojure/typed.lib.clojure
   {:deps/manifest :deps, :local/root "typed/lib.clojure"},
-  org.typedclojure/typed.clj.runtime
-  {:deps/manifest :deps, :local/root "typed/clj.runtime"},
   org.typedclojure/typed.clojure.lsp.start.nrepl
-  {:deps/manifest :deps,
-   :local/root "typed/clojure.lsp.start.nrepl"}},
+  {:deps/manifest :deps, :local/root "typed/clojure.lsp.start.nrepl"},
+  org.typedclojure/typed.clj.runtime
+  {:deps/manifest :deps, :local/root "typed/clj.runtime"}},
  :paths ["dev/src"]}

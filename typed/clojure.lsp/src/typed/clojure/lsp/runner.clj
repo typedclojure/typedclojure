@@ -7,9 +7,12 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure typed.clojure.lsp.runner
-  "Runs typed.clojure over directories and returns the outcome as data.
+  "Runs typed.clojure over one file and returns the outcome as data.
   Ported from typedclojure-lsp's runner.clj, without its type annotations."
-  (:require [typed.clojure :as t]))
+  (:require [clojure.java.io :as io]
+            [typed.clojure :as t])
+  (:import [clojure.lang ExceptionInfo]
+           [java.io File PushbackReader]))
 
 (defn- type-error
   "Normalizes one error. This typed.clojure version reports each error as a map
@@ -32,18 +35,33 @@
   [exinf]
   (mapv type-error (:errors (ex-data exinf))))
 
-(defn check-dirs
-  "Type checks dirs. Returns one of:
-    {:result :ok}
+(defn- file-ns
+  "The namespace symbol declared by the (ns ...) form in the file at path, or nil."
+  [^String path]
+  (try
+    (with-open [rdr (PushbackReader. (io/reader (File. path)))]
+      (loop []
+        (let [form (read {:eof ::eof :read-cond :allow :features #{:clj}} rdr)]
+          (cond
+            (= form ::eof)                         nil
+            (and (seq? form) (= 'ns (first form))) (second form)
+            :else                                  (recur)))))
+    (catch Exception _ nil)))
+
+(defn check-file
+  "Type checks the namespace declared in the file at path. Returns one of:
+    {:result :ok}                                ; also for files that declare no namespace
     {:result :type-errors :type-errors [...]}   ; each has :message :form :env {:line :column :file}
     {:result :exception :exception Throwable}"
-  [dirs]
-  (try
-    (t/check-dir-clj dirs)
-    {:result :ok}
-    (catch clojure.lang.ExceptionInfo e
-      {:result :type-errors
-       :type-errors (ex-info->type-errors e)})
-    (catch Throwable e
-      {:result :exception
-       :exception e})))
+  [path]
+  (if-let [nsym (file-ns path)]
+    (try
+      (t/check-ns-clj nsym)
+      {:result :ok}
+      (catch ExceptionInfo e
+        {:result :type-errors
+         :type-errors (ex-info->type-errors e)})
+      (catch Throwable e
+        {:result :exception
+         :exception e}))
+    {:result :ok}))

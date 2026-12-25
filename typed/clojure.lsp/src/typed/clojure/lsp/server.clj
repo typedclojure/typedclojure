@@ -11,17 +11,15 @@
 
   Supported, ported from typedclojure-lsp:
     initialize                 records the project root
-    initialized                type checks
-    textDocument/didOpen       type checks
-    textDocument/didSave       type checks
+    textDocument/didOpen       type checks the opened file
+    textDocument/didSave       type checks the saved file
     shutdown, exit
 
-  Every type check publishes diagnostics for all files it found errors in,
-  and clears files that had diagnostics before but none now.
+  Each check type checks only the namespace in that file. It publishes the file's
+  diagnostics (an empty list clears them), plus any other file the check reported errors in.
 
   Logs go to *err*. Only framed LSP messages may go to the writer."
   (:require [clojure.string :as str]
-            [typed.clojure.lsp.path :as path]
             [typed.clojure.lsp.protocol :as protocol]
             [typed.clojure.lsp.runner :as runner])
   (:import [java.io BufferedReader BufferedWriter File Reader Writer]
@@ -53,7 +51,7 @@
   {:send!                 send!
    :files-with-diagnostics (atom #{})
    :root                  (atom nil)
-   :check-dirs            runner/check-dirs})
+   :check-file            runner/check-file})
 
 (defn- publish!
   [send! uri diagnostics]
@@ -73,24 +71,23 @@
                 :end   {:line line :character (+ column (count (pr-str form)))}}}))
 
 (defn type-check-and-notify!
-  "Type checks the classpath directories under the project root and publishes
-  diagnostics. Returns the runner's result map."
-  [{:keys [send! files-with-diagnostics root check-dirs]}]
-  (let [root-dir (some-> @root)
-        dirs     (if root-dir
-                   (filter #(str/starts-with? % root-dir) (path/classpath-dirs))
-                   [])
-        {:keys [result type-errors exception] :as res} (check-dirs dirs)]
+  "Type checks the namespace in the file at uri and publishes diagnostics for the
+  checked file and for any other file the check reported errors in. Files reported
+  earlier and not touched by this check keep their diagnostics. Returns the runner's result map."
+  [{:keys [send! files-with-diagnostics check-file]} uri]
+  (let [checked-uri (file->uri (uri->path uri))
+        {:keys [result type-errors exception] :as res} (check-file (uri->path uri))]
     (when (= result :exception)
       (log! "type checker threw:" (pr-str exception)))
-    (doseq [uri @files-with-diagnostics]
-      (publish! send! uri []))
-    (reset! files-with-diagnostics #{})
-    (when (= result :type-errors)
-      (doseq [[file errors] (group-by (comp :file :env) type-errors)
-              :let [uri (file->uri file)]]
-        (swap! files-with-diagnostics conj uri)
-        (publish! send! uri (map diagnostic errors))))
+    (let [by-uri  (when (= result :type-errors)
+                    (group-by (comp file->uri :file :env) type-errors))
+          touched (conj (set (keys by-uri)) checked-uri)]
+      (doseq [u touched
+              :let [errors (get by-uri u [])]]
+        (publish! send! u (map diagnostic errors))
+        (if (seq errors)
+          (swap! files-with-diagnostics conj u)
+          (swap! files-with-diagnostics disj u))))
     res))
 
 (defn- initialize! [{:keys [root]} params]
@@ -107,16 +104,15 @@
     "shutdown"   nil
     ::unknown))
 
-(defn- handle-notification [ctx method _params]
+(defn- handle-notification [ctx method params]
   (case method
-    ("initialized"
-     "textDocument/didOpen"
-     "textDocument/didSave") (type-check-and-notify! ctx)
+    ("textDocument/didOpen"
+     "textDocument/didSave") (type-check-and-notify! ctx (get-in params [:textDocument :uri]))
     nil))
 
 (defn serve!
   "Serves one client until it sends exit or closes its input. opts is merged
-  into the context, which lets tests replace :check-dirs."
+  into the context, which lets tests replace :check-file."
   [^Reader in ^Writer out opts]
   (let [lock (Object.)
         send! (fn [msg] (locking lock (protocol/write-message out msg)))

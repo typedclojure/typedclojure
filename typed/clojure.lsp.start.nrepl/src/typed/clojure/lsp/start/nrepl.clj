@@ -15,13 +15,13 @@
 ;;    to a loopback socket that we open, and relays stdin into it and its output to stdout.
 ;; 3. Not found: answer the editor's first request with an error that names the directory
 ;;    where .nrepl-port was expected.
-(ns typed.clojure.lsp.start.nrepl
+(ns ^:typed.clojure typed.clojure.lsp.start.nrepl
   (:require [babashka.fs :as fs]
             [cheshire.core :as json]
             [clojure.string :as str]
             [nrepl.core :as nrepl])
   (:import [java.io Closeable InputStream OutputStream]
-           [java.net InetAddress ServerSocket SocketTimeoutException]))
+           [java.net InetAddress ServerSocket Socket SocketTimeoutException]))
 
 (set! *warn-on-reflection* true)
 
@@ -73,7 +73,8 @@
         text (str "typed.clojure.lsp: no .nrepl-port found. Expected it at " expected
                   " (searched that directory and its parents). Start a REPL in your project"
                   " (for example: clojure -M:nREPL) and restart the language server.")]
-    (binding [*out* *err*] (println text))
+    (binding [*out* *err*]
+      (println text))
     ;; Read the client's first request so we can answer it. An error response to
     ;; initialize is what makes editors report that the server failed to start.
     (when-let [req (read-message System/in)]
@@ -82,7 +83,7 @@
       (when (some? (:id req))
         (send-message! System/out {:jsonrpc "2.0" :id (:id req)
                                    :error {:code -32603 :message text}})))
-    (System/exit 1)))
+    1))
 
 (defn eval-form!
   "Evaluates code in a new session of the nREPL listening on port. Calls (on-output text)
@@ -157,9 +158,11 @@
     (when ex-msg
       (binding [*out* *err*]
         (println "typed.clojure.lsp: evaluation failed:" ex-msg)))
-    (System/exit (if ex-msg 1 0))))
+    (if ex-msg 1 0)))
 
-(defn -main [& _]
+(defn start! []
   (if-let [port-file (find-nrepl-port (System/getProperty "user.dir"))]
     (serve-via-nrepl! port-file)
     (fail-without-port!)))
+
+(defn -main [& _] (System/exit (start!)))

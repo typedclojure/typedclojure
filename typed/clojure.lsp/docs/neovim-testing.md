@@ -54,10 +54,9 @@ This repository dogfoods the setup. Its `bb.edn` is in `dev/`, so its start scri
 | Piece | File | What it is |
 |---|---|---|
 | Entry | `typed/clojure.lsp/src/typed/clojure/lsp.clj` | `start!`, the function the REPL runs |
-| Server | `typed/clojure.lsp/src/typed/clojure/lsp/server.clj` | initialize, initialized, didOpen, didSave, shutdown, exit |
+| Server | `typed/clojure.lsp/src/typed/clojure/lsp/server.clj` | initialize, didOpen, didSave, shutdown, exit |
 | Framing | `typed/clojure.lsp/src/typed/clojure/lsp/protocol.clj` | `Content-Length` framing over a Reader and Writer |
-| Checker | `typed/clojure.lsp/src/typed/clojure/lsp/runner.clj` | Runs `typed.clojure/check-dir-clj` and returns data |
-| Classpath | `typed/clojure.lsp/src/typed/clojure/lsp/path.clj` | Which directories to check |
+| Checker | `typed/clojure.lsp/src/typed/clojure/lsp/runner.clj` | Runs `typed.clojure/check-ns-clj` on the namespace in one file and returns data |
 | Connector | `typed/clojure.lsp.start.nrepl/src/typed/clojure/lsp/start/nrepl.clj` | Finds `.nrepl-port`, opens a loopback socket, relays stdio, or answers with an error. `-main` is the task |
 | Task glue | `dev/bb.edn` (this repo), `example-projects/typedclojure-lsp/bb.edn` | Depends on the connector and defines `:typedclojure-lsp` |
 | Start script | `.typedclojure-lsp/start` | Runs the task from the project root |
@@ -89,20 +88,22 @@ should arrive within a second, while stdin is still open:
 ## 2. Configure Neovim
 
 Run `:luafile typed/clojure.lsp/nvim/typedclojure_lsp.lua` to try it, or add it to your `init.lua`.
+This uses `vim.lsp.config` and `vim.lsp.enable`, so it needs Neovim 0.11 or later.
 
 ```lua
-vim.api.nvim_create_autocmd("FileType", {
-  pattern = "clojure",
-  callback = function(args)
-    local root = vim.fs.root(args.buf, { ".typedclojure-lsp", "bb.edn", "deps.edn", ".git" }) or vim.fn.getcwd()
-    vim.lsp.start({
-      name = "typedclojure-lsp",
-      cmd = { root .. "/.typedclojure-lsp/start" },
-      cmd_cwd = root,
-      root_dir = root,
+vim.lsp.config("typedclojure-lsp", {
+  cmd = function(dispatchers, config)
+    return vim.lsp.rpc.start({ config.root_dir .. "/.typedclojure-lsp/start" }, dispatchers, {
+      cwd = config.root_dir,
     })
   end,
+  filetypes = { "clojure" },
+  root_dir = function(bufnr, on_dir)
+    on_dir(vim.fs.root(bufnr, { ".typedclojure-lsp", "bb.edn", "deps.edn", ".git" }) or vim.fn.getcwd())
+  end,
 })
+
+vim.lsp.enable("typedclojure-lsp")
 ```
 
 Watch the log while you test: `:log lsp`.

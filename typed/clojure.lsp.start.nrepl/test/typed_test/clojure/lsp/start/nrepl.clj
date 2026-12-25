@@ -6,7 +6,7 @@
 ;;   the terms of this license.
 ;;   You must not remove this notice, or any other, from this software.
 
-(ns typed-test.clojure.lsp.start.nrepl
+(ns ^:typed.clojure typed-test.clojure.lsp.start.nrepl
   (:require [clojure.test :refer [deftest is testing]]
             [babashka.fs :as fs]
             [cheshire.core :as json]
