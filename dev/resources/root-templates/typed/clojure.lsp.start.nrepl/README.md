@@ -8,7 +8,12 @@
   <a href='https://opencollective.com/typedclojure'><img src='../../doc/images/donate-to-our-collective.png'></a>
 </p>
 
-FIXME
+Connects an editor to a typed.clojure.lsp server running in an nREPL. It is used by a
+project's `:typedclojure-lsp` babashka task, which the `.typedclojure-lsp/start` script runs.
+See [typed/clojure.lsp](../clojure.lsp/README.md) for setup.
+
+`-main` finds `.nrepl-port` in the working directory or one of its parents, asks that nREPL to
+run `typed.clojure.lsp/start!` on two named pipes, and relays this process's stdio to them.
 
 ## Releases and Dependency Information
 

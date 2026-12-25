@@ -1,38 +1,67 @@
 # Testing typed.clojure.lsp in Neovim
 
-The language server runs inside a JVM that you already have running. The editor
-starts `bin/typedclojure-lsp`, which finds `.nrepl-port` and asks that nREPL to evaluate
-`typed.clojure.lsp/start!`, passing it two named pipes. The launcher copies the editor's
-stdin into one pipe and the other pipe back to the editor's stdout, so the JVM never touches
-the editor's stdio directly.
+The language server runs inside a JVM that you already have running. Each project that uses
+it has a `.typedclojure-lsp/start` script. The editor runs that script, which runs the
+`:typedclojure-lsp` task in the project's `bb.edn`.
 
 ```
-Neovim ──stdio──▶ bin/typedclojure-lsp ──exec──▶ bb -m typed.clojure.lsp.start.nrepl ──┬── bb repl --connect ──▶ nREPL JVM: start! (in-fifo, out-fifo)
-                  (finds .nrepl-port)                                          │                         (typed checker runs here)
-                                                                               └── stdin ⇄ named pipes ⇄ start! reader/writer
+Neovim ──stdio──▶ .typedclojure-lsp/start ──exec──▶ bb typedclojure-lsp ──┬── nREPL client ──▶ nREPL JVM: start! (in-fifo, out-fifo)
+                  (cd to project root)              (finds .nrepl-port)   │                    (typed checker runs here)
+                                                                          └── stdin ⇄ named pipes ⇄ start! reader/writer
 ```
 
-Why the pipes: an earlier version had the JVM read the launcher's stdin through
-`bb repl --connect`. `bb` buffered the responses until stdin closed, so the editor never
-got an `initialize` reply. The named pipes avoid that. Only `bb` runs outside the JVM:
-it sends the eval and copies bytes, so no JVM sits in the editor's stdio path. The copy
-loops flush after each chunk; `io/copy` only flushes at the end, which hides replies. Each message is flushed as it is written
-(`protocol/write-message`). The `bb` process stays alive for the whole session, and the
-session ends when the editor closes stdin or the server closes its output pipe.
+The task finds `.nrepl-port` in the project directory or one of its parents, creates two named
+pipes, and evaluates `typed.clojure.lsp/start!` on them through the nREPL client library
+(`nrepl.core`), with no `bb repl` subprocess. It copies the editor's stdin into one pipe and
+the other pipe back to the editor's stdout, so the JVM never touches the editor's stdio directly.
+Each copy loop flushes after every chunk, so replies reach the editor as they are written.
+
+## Setting up a project
+
+A project needs three things:
+
+1. A `bb.edn` that depends on the connector and defines the task.
+   See [`example-projects/typedclojure-lsp/bb.edn`](../../../example-projects/typedclojure-lsp/bb.edn):
+
+   ```clj
+   {:deps {org.typedclojure/typed.clojure.lsp.start.nrepl
+           {:local/root "../../typed/clojure.lsp.start.nrepl"}}
+    :tasks {typedclojure-lsp {:requires ([typed.clojure.lsp.start.nrepl])
+                              :task (typed.clojure.lsp.start.nrepl/-main)}}}
+   ```
+
+   Outside this repository, use a git dependency with `:deps/root "typed/clojure.lsp.start.nrepl"`.
+
+2. A `.typedclojure-lsp/start` script that runs the task from the project root:
+
+   ```sh
+   #!/usr/bin/env bash
+   root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+   cd "$root" && exec bb typedclojure-lsp "$@"
+   ```
+
+   Make it executable with `chmod +x .typedclojure-lsp/start`.
+
+3. A running nREPL in the project. It writes `.nrepl-port`, which the task finds.
+
+This repository dogfoods the setup. Its `bb.edn` is in `dev/`, so its start script is
+[`.typedclojure-lsp/start`](../../../.typedclojure-lsp/start) at the root and runs the task from `dev/`.
 
 ## What's where
 
 | Piece | File | What it is |
 |---|---|---|
-| Entry | `typed/clojure.lsp/src/typed/clojure.lsp.clj` | `start!`, the function the REPL runs |
-| Server | `typed/clojure.lsp/src/typed/clojure.lsp/server.clj` | initialize, initialized, didOpen, didSave, shutdown, exit |
-| Framing | `typed/clojure.lsp/src/typed/clojure.lsp/protocol.clj` | `Content-Length` framing over a Reader and Writer |
-| Checker | `typed/clojure.lsp/src/typed/clojure.lsp/runner.clj` | Runs `typed.clojure/check-dir-clj` and returns data |
-| Classpath | `typed/clojure.lsp/src/typed/clojure.lsp/path.clj` | Which directories to check |
-| Launcher | `typed/clojure.lsp/bin/typedclojure-lsp` | A bash shim that runs `exec bb -m typed.clojure.lsp.start.nrepl` |
-| Babashka script | `typed/clojure.lsp.start.nrepl/src/typed/clojure/lsp/start/nrepl.clj` | Finds `.nrepl-port`, creates named pipes, relays stdio, or answers with an error |
-| Neovim | `typed/clojure.lsp/nvim/typedclojure_lsp.lua` | Starts the server for `clojure` buffers |
+| Entry | `typed/clojure.lsp/src/typed/clojure/lsp.clj` | `start!`, the function the REPL runs |
+| Server | `typed/clojure.lsp/src/typed/clojure/lsp/server.clj` | initialize, initialized, didOpen, didSave, shutdown, exit |
+| Framing | `typed/clojure.lsp/src/typed/clojure/lsp/protocol.clj` | `Content-Length` framing over a Reader and Writer |
+| Checker | `typed/clojure.lsp/src/typed/clojure/lsp/runner.clj` | Runs `typed.clojure/check-dir-clj` and returns data |
+| Classpath | `typed/clojure.lsp/src/typed/clojure/lsp/path.clj` | Which directories to check |
+| Connector | `typed/clojure.lsp.start.nrepl/src/typed/clojure/lsp/start/nrepl.clj` | Finds `.nrepl-port`, creates named pipes, relays stdio, or answers with an error. `-main` is the task |
+| Task glue | `dev/bb.edn` (this repo), `example-projects/typedclojure-lsp/bb.edn` | Depends on the connector and defines `:typedclojure-lsp` |
+| Start script | `.typedclojure-lsp/start` | Runs the task from the project root |
+| Neovim | `typed/clojure.lsp/nvim/typedclojure_lsp.lua` | Starts each project's start script for `clojure` buffers |
 | Unit tests | `typed/clojure.lsp/test/typed_test/clojure/lsp/*.clj` | Smoke tests, run in the REPL |
+| Connector tests | `typed/clojure.lsp.start.nrepl/test/typed_test/clojure/lsp/start/nrepl.clj` | Framing and port lookup. Run with `script/test-bb` |
 
 ## 1. Start the nREPL
 
@@ -45,29 +74,31 @@ bb repl --connect "$(cat .nrepl-port)" -e "(requiring-resolve 'typed.clojure.lsp
 ```
 
 This prints `#'typed.clojure.lsp/start!`. If it says `Could not locate typed/clojure.lsp`, the
-classpath is missing `typed/clojure.lsp/src`. Restart the REPL with the command above.
+classpath is missing `typed/clojure.lsp/src`. Restart the REPL.
 
-To check the launcher without an editor, hold stdin open and send `initialize`. The reply
+To check the start script without an editor, hold stdin open and send `initialize`. The reply
 should arrive within a second, while stdin is still open:
 
 ```sh
 ( printf 'Content-Length: 58\r\n\r\n{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'; sleep 5 ) \
-  | typed/clojure.lsp/bin/typedclojure-lsp
+  | .typedclojure-lsp/start
 ```
 
 ## 2. Configure Neovim
 
-Run `:luafile typed/clojure.lsp/nvim/typedclojure_lsp.lua` to try it.
-Set `bin` if your checkout is somewhere else.
+Run `:luafile typed/clojure.lsp/nvim/typedclojure_lsp.lua` to try it, or add it to your `init.lua`.
 
 ```lua
-local bin = vim.fn.expand("~/Projects/typedclojure-local-dev/lsp/typed/clojure.lsp/bin/typedclojure-lsp")
-
 vim.api.nvim_create_autocmd("FileType", {
   pattern = "clojure",
   callback = function(args)
-    local root = vim.fs.root(args.buf, { "deps.edn", "project.clj", ".git" }) or vim.fn.getcwd()
-    vim.lsp.start({ name = "typedclojure-lsp", cmd = { bin }, cmd_cwd = root, root_dir = root })
+    local root = vim.fs.root(args.buf, { ".typedclojure-lsp", "bb.edn", "deps.edn", ".git" }) or vim.fn.getcwd()
+    vim.lsp.start({
+      name = "typedclojure-lsp",
+      cmd = { root .. "/.typedclojure-lsp/start" },
+      cmd_cwd = root,
+      root_dir = root,
+    })
   end,
 })
 ```
@@ -87,25 +118,30 @@ Open `typed/clojure.lsp/test-resources/typed_test/clojure/lsp/bad_call.clj` in n
 4. **Diagnostic under the cursor.** Move onto the error and `<C-w>d`, or `:lua vim.diagnostic.open_float()`.
 5. **Clear.** Fix the error and save. The file's diagnostics go empty, not stale.
 6. **Stop.** `:lsp stop typedclojure-lsp`. The `bb` process exits and the server ends. The nREPL is still up.
-7. **Restart.** `:lsp stop typedclojure-lsp`. Diagnostics come back for the open file.
+7. **Restart.** Open the file again. Diagnostics come back for the open file.
 
-Every notification is logged, and the log is the first place to look when
-something is off.
+Every notification is logged, and the log is the first place to look when something is off.
+
+Try the same checklist in [`example-projects/typedclojure-lsp`](../../../example-projects/typedclojure-lsp),
+which has its own start script and a type error in `src/typed_example/bad_call.clj`.
 
 ### Expected log lines
 
-- `initialize` request with `rootUri` set to your repo, and a response with
+- `initialize` request with `rootUri` set to your project, and a response with
   `serverInfo.name = "typedclojure"`.
 - `textDocument/publishDiagnostics` after `didOpen` and `didSave`.
   A file with no errors gets `diagnostics = []`.
-- Notification from the server: `window/showMessage` only when no port was found.
+- `window/showMessage` only when no `.nrepl-port` was found.
 
 ## 4. Things that go wrong
 
-**No `.nrepl-port` found.** The launcher searches the directory Neovim starts the
-server in (the project root, via `cmd_cwd`) and its parents. Neovim shows the
-message "no .nrepl-port found. Expected it at ..." and the initialize request fails.
-Start the REPL from step 1, or `cd` to the directory that has the file.
+**No `.nrepl-port` found.** The task searches the project directory (the start script's
+`cmd_cwd`) and its parents. The editor shows "no .nrepl-port found. Expected it at ..." and the
+initialize request fails. Start the REPL from step 1, or move the project so that a parent
+directory does not hide the one you want.
+
+**The project is under a directory with its own `.nrepl-port`.** The task connects to that
+nREPL, not the one you expected. Keep the project out of that directory tree, or delete the stray file.
 
 **Server starts, then nothing happens.** The REPL can be running an old
 classpath. Restart it from step 1. Or check the output of the nREPL terminal:

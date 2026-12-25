@@ -8,7 +8,44 @@
   <a href='https://opencollective.com/typedclojure'><img src='../../doc/images/donate-to-our-collective.png'></a>
 </p>
 
-FIXME
+## Usage
+
+typed.clojure.lsp runs inside a JVM you already have running. The editor starts a
+`.typedclojure-lsp/start` script in your project, which runs the `:typedclojure-lsp` task
+from your `bb.edn`. That task connects to the nREPL in your project.
+
+1. Add the connector to your `bb.edn`. It is in the `typed/clojure.lsp.start.nrepl` directory of
+   the typedclojure repository:
+
+   ```clj
+   {:deps {org.typedclojure/typed.clojure.lsp.start.nrepl
+           {:git/url "https://github.com/typedclojure/typedclojure"
+            :deps/root "typed/clojure.lsp.start.nrepl"
+            :git/tag "<release-tag>"
+            :git/sha "<release-sha>"}}
+    :tasks {typedclojure-lsp {:requires ([typed.clojure.lsp.start.nrepl])
+                              :task (typed.clojure.lsp.start.nrepl/-main)}}}
+   ```
+
+2. Create `.typedclojure-lsp/start` at the project root and make it executable:
+
+   ```sh
+   #!/usr/bin/env bash
+   root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+   cd "$root" && exec bb typedclojure-lsp "$@"
+   ```
+
+3. Start an nREPL that has `typed.clojure.lsp` on its classpath. For example, add this
+   library to your `deps.edn` and run `clojure -M:nREPL`. The nREPL writes `.nrepl-port`
+   in the project.
+
+4. Point your editor at `.typedclojure-lsp/start`. For Neovim, see
+   [docs/neovim-testing.md](docs/neovim-testing.md).
+
+The task finds `.nrepl-port` in the project directory or one of its parents. If it finds none,
+the server reports the directory it looked in.
+
+See [docs/neovim-testing.md](docs/neovim-testing.md) for the architecture and a test checklist.
 
 ## Releases and Dependency Information
 

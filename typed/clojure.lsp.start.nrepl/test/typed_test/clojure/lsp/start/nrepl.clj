@@ -10,6 +10,7 @@
   (:require [clojure.test :refer [deftest is testing]]
             [babashka.fs :as fs]
             [cheshire.core :as json]
+            [nrepl.server :as server]
             [typed.clojure.lsp.start.nrepl :as nrepl]))
 
 (defn- bytes-in [^String s]
@@ -71,3 +72,16 @@
                (nrepl/find-nrepl-port (str project)))))
       (finally
         (fs/delete-tree root)))))
+
+(deftest eval-form!-test
+  (let [srv (server/start-server :port 0 :bind "127.0.0.1")
+        port (:port srv)]
+    (try
+      (testing "returns nil and streams output when evaluation succeeds"
+        (let [out (atom [])]
+          (is (nil? (nrepl/eval-form! port "(println \"hello\") (+ 1 2)" #(swap! out conj %))))
+          (is (= "hello\n" (apply str @out)))))
+      (testing "returns the exception message when evaluation fails"
+        (is (string? (nrepl/eval-form! port "(throw (ex-info \"boom\" {}))" (fn [_])))))
+      (finally
+        (server/stop-server srv)))))

@@ -3,7 +3,8 @@
  :deps {org.clojure/clojure {:mvn/version "1.13.0-alpha12"}
         cheshire/cheshire {:mvn/version "6.2.1"}
         babashka/fs {:mvn/version "0.5.34"}
-        babashka/process {:mvn/version "0.6.25"}}
+        babashka/process {:mvn/version "0.6.25"}
+        nrepl/nrepl {:mvn/version "1.8.0"}}
  :aliases {:test
            {:extra-paths ["test"]}
            :nREPL

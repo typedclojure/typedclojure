@@ -1,9 +1,10 @@
 # Example project for typedclojure-lsp
 
 A normal project that runs the typed.clojure language server. `bb.edn` is at the project root,
-and it depends on the nREPL connector through a `:local/root` path.
+and it depends on the connector through a `:local/root` path.
 
 - [bb.edn](bb.edn) defines the `:typedclojure-lsp` task, which starts the server.
+- [.typedclojure-lsp/start](.typedclojure-lsp/start) is the script the editor runs. It runs that task from the project root.
 - [deps.edn](deps.edn) declares the project's Clojure dependencies and a `:nREPL` alias.
 - [src/typed_example/bad_call.clj](src/typed_example/bad_call.clj) has one type error for the server to report.
 
@@ -15,25 +16,16 @@ and it depends on the nREPL connector through a `:local/root` path.
    clojure -M:dev:nREPL
    ```
 
-2. Start the language server from this directory. The editor runs this command, so run it by hand only to test:
-
-   ```sh
-   bb typedclojure-lsp
-   ```
-
-   The task searches for `.nrepl-port` in this directory and its parents. If none is found,
-   it prints the directory it expected and exits with an error.
-
-3. Configure Neovim to start the server for `clojure` buffers, from the project root:
+2. Configure your editor to run `.typedclojure-lsp/start`. For Neovim, add this to `init.lua`:
 
    ```lua
    vim.api.nvim_create_autocmd("FileType", {
      pattern = "clojure",
      callback = function(args)
-       local root = vim.fs.root(args.buf, { "bb.edn", "deps.edn", ".git" }) or vim.fn.getcwd()
+       local root = vim.fs.root(args.buf, { ".typedclojure-lsp", "bb.edn", "deps.edn", ".git" }) or vim.fn.getcwd()
        vim.lsp.start({
          name = "typedclojure-lsp",
-         cmd = { "bb", "typedclojure-lsp" },
+         cmd = { root .. "/.typedclojure-lsp/start" },
          cmd_cwd = root,
          root_dir = root,
        })
@@ -41,7 +33,12 @@ and it depends on the nREPL connector through a `:local/root` path.
    })
    ```
 
-Open `src/typed_example/bad_call.clj`. The error on `add1` should appear as a diagnostic.
+   To run the server by hand, from this directory: `.typedclojure-lsp/start`. It reads LSP
+   messages from stdin, so this is only useful for testing.
+
+3. Open `src/typed_example/bad_call.clj`. The error on `add1` should appear as a diagnostic.
+
+If the start script can't find `.nrepl-port`, it replies with an error that names the directory it expected.
 
 ## Notes
 

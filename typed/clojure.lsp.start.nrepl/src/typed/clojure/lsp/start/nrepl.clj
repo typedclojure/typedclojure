@@ -6,24 +6,24 @@
 ;;   the terms of this license.
 ;;   You must not remove this notice, or any other, from this software.
 
-;; Editor entry point for typed.clojure.lsp, run by bin/typedclojure-lsp and the :typedclojure-lsp task via babashka.
+;; Editor entry point for typed.clojure.lsp, run by the .typedclojure-lsp/start script via the :typedclojure-lsp babashka task.
 ;; The editor speaks LSP on this process's stdin and stdout, so nothing here may print
-;; to stdout except framed LSP messages. Logs and `bb repl` output go to stderr.
+;; to stdout except framed LSP messages. Logs and evaluation output go to stderr.
 ;;
 ;; 1. Search for .nrepl-port in the working directory and its parents (as Conjure does).
-;; 2. Found: ask that nREPL to run typed.clojure.lsp/start! with two named pipes, and
+;; 2. Found: evaluate typed.clojure.lsp/start! in that nREPL with two named pipes, and
 ;;    relay this process's stdin into the input pipe and the output pipe to stdout.
 ;; 3. Not found: answer the editor's first request with an error that names the directory
 ;;    where .nrepl-port was expected.
 ;;
-;; Why pipes: `bb repl --connect` buffers responses until its stdin closes, so the editor
-;; never got an `initialize` reply. Named pipes let the JVM read and write as data arrives.
+;; The nREPL client is a library dependency, so no `bb repl` subprocess is needed.
+;; Named pipes let the JVM read and write as data arrives.
 (ns typed.clojure.lsp.start.nrepl
   (:require [babashka.fs :as fs]
             [babashka.process :as p]
             [cheshire.core :as json]
-            [clojure.java.io :as io]
-            [clojure.string :as str]))
+            [clojure.string :as str]
+            [nrepl.core :as nrepl]))
 
 (defn find-nrepl-port
   "Path of the nearest .nrepl-port in dir or one of its parents, or nil."
@@ -84,6 +84,25 @@
                                    :error {:code -32603 :message text}})))
     (System/exit 1)))
 
+(defn eval-form!
+  "Evaluates code in a new session of the nREPL listening on port. Calls (on-output text)
+  for each chunk of :out and :err text. Returns the exception message if evaluation failed, or nil."
+  [port code on-output]
+  (let [transport (nrepl/connect :port port)]
+    (try
+      (let [client    (nrepl/client transport Long/MAX_VALUE)
+            session   (nrepl/new-session client)
+            ;; Ends at the "done" status, so this returns once the evaluation finishes.
+            responses (nrepl/message client {:op "eval" :code code :session session})]
+        (reduce (fn [ex-msg resp]
+                  (when-let [text (or (:out resp) (:err resp))]
+                    (on-output text))
+                  (or (:ex resp) ex-msg))
+                nil
+                responses))
+      (finally
+        (.close ^java.io.Closeable transport)))))
+
 (defn serve-via-nrepl!
   "Runs typed.clojure.lsp/start! in the nREPL at port-file, with the LSP transport on
   two named pipes, and relays this process's stdio to them until the server exits."
@@ -91,15 +110,13 @@
   (let [dir      (fs/create-temp-dir {:prefix "typedclojure-lsp"})
         in-path  (str (fs/path dir "in"))
         out-path (str (fs/path dir "out"))
-        port     (str/trim (slurp port-file))
-        form     (format "((requiring-resolve 'typed.clojure.lsp/start!) (clojure.java.io/reader %s) (clojure.java.io/writer %s))"
+        port     (parse-long (str/trim (slurp port-file)))
+        code     (format "((requiring-resolve 'typed.clojure.lsp/start!) (clojure.java.io/reader %s) (clojure.java.io/writer %s))"
                          (pr-str in-path) (pr-str out-path))]
     (p/shell "mkfifo" in-path out-path)
-    ;; `bb repl` evaluates the form and waits. Its output goes to stderr, never to stdout.
-    (let [proc (.start (doto (ProcessBuilder. ^java.util.List ["bb" "repl" "--connect" port "-e" form])
-                         (.redirectErrorStream true)))]
-      (future (io/copy (.getInputStream proc) System/err))
-      (.close (.getOutputStream proc))
+    ;; Evaluation output goes to stderr, never to stdout.
+    (let [evaluation (future (eval-form! port code
+                                         (fn [text] (binding [*out* *err*] (print text) (flush)))))]
       ;; Editor stdin -> server input. Closing it ends the server's input.
       (future (with-open [o (java.io.FileOutputStream. in-path)]
                 (let [buf (byte-array 8192)]
@@ -110,8 +127,7 @@
                         (.flush o)
                         (recur)))))))
       ;; Server output -> editor stdout. Returns when the server closes its output.
-      ;; Flush after every chunk: io/copy flushes only at the end, so the editor would
-      ;; wait for the server to finish before seeing any reply.
+      ;; Flush after every chunk so the editor sees each reply as it is written.
       (with-open [o (java.io.FileInputStream. out-path)]
         (let [buf (byte-array 8192)]
           (loop []
@@ -120,7 +136,8 @@
                 (.write System/out buf 0 n)
                 (.flush System/out)
                 (recur))))))
-      (.destroy proc)
+      (when-let [ex-msg (deref evaluation 5000 nil)]
+        (binding [*out* *err*] (println "typed.clojure.lsp: evaluation failed:" ex-msg)))
       (fs/delete-tree dir)
       (System/exit 0))))
 
