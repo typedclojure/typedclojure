@@ -217,9 +217,8 @@
 
 (t/ann virtual-thread-executor [:-> ExecutorService])
 (defn- virtual-thread-executor []
-  (let [ex (Executors/newVirtualThreadPerTaskExecutor)]
-    (assert (instance? ExecutorService ex))
-    ex))
+  {:post [(instance? ExecutorService %)]}
+  (Executors/newVirtualThreadPerTaskExecutor))
 
 (t/ann new-context [[Message :-> t/Any] Overrides :-> Context])
 (defn new-context
@@ -372,7 +371,7 @@
             (swap! files-with-diagnostics disj uri))
           (publish! send! uri all))))))
 
-(t/ann lines-between [t/Any t/Any :-> Lines])
+(t/ann lines-between [t/Int t/Int :-> Lines])
 (defn- lines-between
   "The lines from start to end. Lines 1 when they are not numbers."
   [start end]
@@ -380,13 +379,13 @@
     (if (int? end) [start end] [start start])
     [1 1]))
 
-(t/ann entry-lines [t/Any :-> Lines])
+(t/ann entry-lines [forms/Entry :-> Lines])
 (defn- entry-lines
   "The first and last line of a top-level form entry."
   [entry]
   (lines-between (:start-line entry) (:end-line entry)))
 
-(t/ann schedule-form-check! [Context t/Str t/Any t/Any :-> t/Any])
+(t/ann schedule-form-check! [Context t/Str t/Symbol forms/Entry :-> t/Any])
 (defn- schedule-form-check!
   "Starts a check of one top-level form entry (from forms/read-top-level-forms) of the document
   at uri, in namespace ns. The check of the same form, if it is still running, is cancelled
@@ -512,7 +511,25 @@
     (if (string? text) (edit-lines line text) nil)
     nil))
 
-(t/ann changed-lines [t/Any :-> (t/Nilable Lines)])
+(t/ann change-of [t/Any :-> (t/Nilable forms/Change)])
+(defn- change-of
+  "Narrows one contentChanges element from the client, a JSON map of untyped values, to a
+  forms/Change. Nil when it has no text, or when its range is not all integer positions."
+  [c]
+  (loop [text (:text c)]
+    (if (string? text)
+      (if (nil? (:range c))
+        {:text text}
+        (loop [sl (:line (:start (:range c)))
+               sc (:character (:start (:range c)))
+               el (:line (:end (:range c)))
+               ec (:character (:end (:range c)))]
+          (if (and (int? sl) (int? sc) (int? el) (int? ec))
+            {:text text :range {:start {:line sl :character sc} :end {:line el :character ec}}}
+            nil)))
+      nil)))
+
+(t/ann changed-lines [forms/Change :-> (t/Nilable Lines)])
 (defn- changed-lines
   "The 1-based first and last line a ranged edit covers, in the text after the edit. An edit
   without a range covers no lines."
@@ -520,17 +537,10 @@
   (when-let [rng (:range change)]
     (changed-lines-of (:line (:start rng)) (:text change))))
 
-(t/ann entries-of [t/Any :-> (t/Vec t/Any)])
-(defn- entries-of
-  "The entries a list of forms reports, or none when it is not a list."
-  [x]
-  (if (instance? java.util.List x) (vec x) []))
 
-(t/ann apply-edit [t/Str t/Any :-> t/Str])
+(t/ann apply-edit [t/Str forms/Change :-> t/Str])
 (defn- apply-edit [text change]
-  (let [new-text (forms/apply-change text change)]
-    (assert (string? new-text))
-    new-text))
+  (forms/apply-change text change))
 
 (t/ann did-change! [Context t/Str t/Any :-> t/Any])
 (defn- did-change!
@@ -539,13 +549,16 @@
   [ctx uri changes]
   (let [documents (:documents ctx)]
     (when-let [old (get @documents uri)]
-      (let [edits    (if (instance? java.util.List changes) (vec changes) [])
+      (let [edits    (mapv (fn [c]
+                             (or (change-of c)
+                                 (throw (ex-info "a content change with no text" {:change c}))))
+                           (if (instance? java.util.List changes) (vec changes) []))
             new-text (reduce apply-edit old edits)
             _        (swap! documents assoc uri new-text)
             spans    (vec (keep changed-lines edits))
-            {read-forms :forms} (forms/read-top-level-forms new-text)
+            read-forms (:forms (forms/read-top-level-forms new-text))
             touched  (distinct
-                       (mapcat (fn [[l1 l2]] (entries-of (forms/forms-touching read-forms l1 l2)))
+                       (mapcat (fn [[l1 l2]] (forms/forms-touching read-forms l1 l2))
                                spans))]
         (doseq [entry touched]
           (when-let [ns (:ns entry)]

@@ -10,101 +10,119 @@
   "Document text for the language server: applying LSP content changes, and reading
   the top-level forms of a document so an edit can be mapped to the form it changed.
 
-  Lines are 1-based here, as in Clojure source. LSP positions are 0-based."
+  Lines are 1-based here, as in Clojure source. LSP positions are 0-based.
+
+  Values from the client (content changes) are untyped when they arrive. They are narrowed
+  with assert or a test before they are used."
   (:require [typed.clojure :as t])
   (:import [clojure.lang LineNumberingPushbackReader]
            [java.io StringReader]))
 
-(t/ann line-starts [t/Str :-> t/Any])
-(defn- line-starts
-  "The offset in s where each line starts. Line 0 starts at 0."
-  [^String s]
-  (t/tc-ignore
-    (into [0] (keep-indexed (fn [i c] (when (= \newline c) (inc i)))) s)))
+;; An LSP position: a 0-based line and character.
+(t/defalias Position (t/HMap :mandatory {:line t/Int :character t/Int}))
 
-(t/ann position->offset [t/Str t/Any t/Any t/Any :-> t/Any])
-(defn- position->offset
-  "The offset of an LSP position (0-based line and UTF-16 character) in s. Positions past
-  the end are clamped to the end."
-  [^String s starts line character]
-  (t/tc-ignore
-    (let [l (min (long line) (dec (count starts)))]
-      (min (count s) (+ (long (nth starts l)) (long character))))))
+;; An LSP range. :end is exclusive.
+(t/defalias Range (t/HMap :mandatory {:start Position :end Position}))
 
-(t/ann apply-change [t/Str t/Any :-> t/Any])
+;; A top-level form of a document. :ns is the namespace in effect for the form, or nil before
+;; any (ns ...) form. Lines are the first and last line the form spans (1-based).
+(t/defalias Entry
+  (t/HMap :mandatory {:form       t/Any
+                      :ns         (t/Nilable t/Symbol)
+                      :start-line t/Int
+                      :end-line   t/Int}))
+
+;; The result of reading a document's top-level forms. :error is the exception that stopped
+;; reading, or nil.
+;; A content change from the client: the text that replaces :range, or the whole document
+;; when there is no :range.
+(t/defalias Change
+  (t/HMap :mandatory {:text t/Str}
+          :optional  {:range Range}))
+
+(t/defalias ReadResult
+  (t/HMap :mandatory {:forms (t/Vec Entry)
+                      :error (t/Nilable Throwable)}))
+
+(t/ann apply-change [t/Str Change :-> t/Str])
 (defn apply-change
-  "Applies one TextDocumentContentChangeEvent to text. An event with a :range replaces that
-  range. An event without one replaces the whole text."
+  "Applies one content change to text. A change with a :range replaces that range. A change
+  without one replaces the whole text. Positions past the end of the text are clamped to the end."
   [^String text change]
-  (t/tc-ignore
-    (let [range    (:range change)
-          new-text (:text change)]
-      (if-not range
-        new-text
-        (let [starts (line-starts text)
-              start  (position->offset text starts (get-in range [:start :line]) (get-in range [:start :character]))
-              end    (position->offset text starts (get-in range [:end :line]) (get-in range [:end :character]))]
-          (str (subs text 0 start) new-text (subs text (max start end))))))))
+  (if-let [rng (:range change)]
+    (let [;; the offset in text where each line starts. Line 0 starts at 0.
+          starts (loop [i   0
+                        acc (t/ann-form [0] (t/Vec t/Int))]
+                   (if (< i (.length text))
+                     (recur (inc i) (if (= \newline (.charAt text i)) (conj acc (inc i)) acc))
+                     acc))
+          ;; the offset of an LSP position (0-based line and UTF-16 character) in text
+          offset (fn [pos]
+                   (min (count text)
+                        (+ (nth starts (min (:line pos) (dec (count starts))))
+                           (:character pos))))
+          start  (offset (:start rng))
+          end    (offset (:end rng))]
+      (str (subs text 0 start) (:text change) (subs text (max start end))))
+    (:text change)))
 
-(t/ann ns-form? [t/Any :-> t/Any])
-(defn- ns-form? [form]
-  (t/tc-ignore (and (seq? form) (= 'ns (first form)))))
-
-(t/ann read-top-level-forms [t/Str :-> t/Any])
+(t/ann read-top-level-forms [t/Str :-> ReadResult])
 (defn read-top-level-forms
-  "Reads the top-level forms of text in order. Returns
-    {:forms  [{:form form :ns ns-sym :start-line n :end-line n} ...]
-     :error  the exception that stopped reading, or nil}
-  where :ns is the namespace in effect for the form, or nil before any (ns ...) form.
-  Lines are the first and last line the form spans. A read error stops reading, so
-  forms after it are missing. An incomplete form being typed usually causes one."
-  [^String text]
-  (t/tc-ignore
-    (let [rdr  (LineNumberingPushbackReader. (StringReader. text))
-          opts {:eof ::eof :read-cond :allow :features #{:clj}}]
-      (loop [acc [] ns-sym nil]
-        (let [before (.getLineNumber rdr)
-              res    (try
-                       (binding [*ns* (or (some-> ns-sym find-ns) *ns*)
-                                 *read-eval* false]
-                         {:form (read opts rdr)})
-                       (catch Exception e {:error e}))]
-          (cond
-            (contains? res :error) {:forms acc :error (:error res)}
-            (= ::eof (:form res))  {:forms acc :error nil}
-            :else
-            (let [form (:form res)
-                  end  (.getLineNumber rdr)
-                  entry {:form       form
-                         :ns         ns-sym
-                         :start-line (or (:line (meta form)) before)
-                         :end-line   end}]
-              (recur (conj acc entry)
-                     (if (ns-form? form) (second form) ns-sym)))))))))
+  "Reads the top-level forms of text in order. Returns a ReadResult. A read error stops
+  reading, so forms after it are missing. An incomplete form being typed usually causes one.
 
-(t/ann forms-touching [t/Any t/Int t/Int :-> t/Any])
+  Each form is read with the namespace in effect, so that its symbols resolve as they will be
+  checked. The :ns of a form is the namespace its (ns ...) form declares, or nil before any."
+  [^String text]
+  (let [rdr (LineNumberingPushbackReader. (StringReader. text))]
+    (loop [acc    (t/ann-form [] (t/Vec Entry))
+           ns-sym (t/ann-form nil (t/Nilable t/Symbol))]
+      (let [before (.getLineNumber rdr)
+            ;; read is invoked through IFn, because the checker's annotation of read has no
+            ;; options-map arity.
+            form   (try
+                     (binding [*ns*        (or (some-> ns-sym find-ns) *ns*)
+                               *read-eval* false]
+                       (let [^clojure.lang.IFn read-fn read]
+                         (.invoke read-fn {:eof ::eof :read-cond :allow :features #{:clj}} rdr)))
+                     (catch Exception e e))]
+        (cond
+          (instance? Throwable form) {:forms acc :error form}
+          (= ::eof form)             {:forms acc :error nil}
+          :else
+          (let [l       (:line (meta form))
+                entry   {:form       form
+                         :ns         ns-sym
+                         :start-line (if (int? l) l before)
+                         :end-line   (.getLineNumber rdr)}
+                ;; the namespace the next form is read in: an (ns ...) form names it
+                next-ns (if (and (seq? form) (= 'ns (first form)))
+                          (let [n (second form)]
+                            (if (symbol? n) n nil))
+                          ns-sym)]
+            (recur (conj acc entry) next-ns)))))))
+
+(t/ann forms-touching [(t/Vec Entry) t/Int t/Int :-> (t/Vec Entry)])
 (defn forms-touching
   "The entries of forms (from read-top-level-forms) that span any line from first-line to
   last-line, inclusive. ns forms are left out: they are not checked on their own."
   [forms first-line last-line]
-  (t/tc-ignore
-    (filterv (fn [{:keys [form start-line end-line]}]
-               (and (not (ns-form? form))
-                    (<= start-line last-line)
-                    (<= first-line end-line)))
-             forms)))
+  (filterv (fn [e]
+             (and (not (and (seq? (:form e)) (= 'ns (first (:form e)))))
+                  (<= (:start-line e) last-line)
+                  (<= first-line (:end-line e))))
+           forms))
 
-(t/ann form-key [t/Any :-> t/Any])
+(t/ann form-key [Entry :-> (t/Vec t/Any)])
 (defn form-key
   "Identifies a top-level form across edits, so a new check of the same form can cancel
   the old one. A def-like form is identified by its head and name. Other forms are identified
   by their start line."
-  [{:keys [form start-line]}]
-  (t/tc-ignore
+  [entry]
+  (let [form (:form entry)]
     (if (and (seq? form)
-             (symbol? (first form))
              (symbol? (second form))
              (contains? '#{def defn defn- defmacro defonce defmulti defprotocol defrecord deftype}
                         (first form)))
       [(first form) (second form)]
-      [:line start-line])))
+      [:line (:start-line entry)])))
