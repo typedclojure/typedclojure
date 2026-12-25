@@ -1,0 +1,1 @@
+- add typing rule for `clojure.test/deftest`
