@@ -71,6 +71,35 @@
                      ;; for when we *do* want to see the cause
                      visible-cause)))))
 
+(defn- form-label
+  "A short label for a top-level form, such as (defn foo ...)."
+  [form]
+  (binding [*print-level* 2 *print-length* 2]
+    (pr-str form)))
+
+(defn form-internal-error
+  "Converts a Throwable e that escaped while checking the top-level form into an internal
+  error that names the form. Without this, an unexpected exception such as an assertion
+  stops the whole check, and the error has no position. The result is an ExceptionInfo
+  with type-error int-error-kw, so it is reported like any other internal error at the
+  form's line and column, and checking continues with the next form. Type errors are
+  returned unchanged. opts:
+    :file  the file the form is in, if known
+    :ns    the namespace symbol the form is in, if known"
+  [^Throwable e form {:keys [file ns]}]
+  (if (-> e ex-data :type-error)
+    e
+    (let [{:keys [line column]} (meta form)
+          origin (some-> (or file ns) str)
+          where (str (when origin (str origin ":"))
+                     (or line "<NO LINE>")
+                     (when column (str ":" column)))]
+      (ex-info (str "Internal Error (" where ") while checking top-level form "
+                    (form-label form) ": " (or (ex-message e) (.getName (class e))))
+               {:type-error int-error-kw
+                :env {:file file :line line :column column}}
+               e))))
+
 ;errors from check-ns or cf
 (defn top-level-error? [{:keys [type-error] :as exdata}]
   (= :top-level-error type-error))
