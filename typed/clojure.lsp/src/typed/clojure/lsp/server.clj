@@ -77,7 +77,9 @@
   that finishes cannot publish over a newer check or a whole-file check.
   :documents         canonical uri -> the document's text
   :form-diagnostics  canonical uri -> {form-key {:range [start end] :diagnostics [...]}}
-  :pending           [canonical uri, form-key] -> {:token :pool :future}, for each running form check"
+  :pending           [canonical uri, form-key] -> {:token :pool :future}, for each running form check
+  :file-checks       canonical uri -> {:token :future}, for each running whole-file check
+  :file-executor     runs the whole-file checks, one at a time, so they do not block the reader"
   [send!]
   {:send!                  send!
    :lock                   (Object.)
@@ -86,6 +88,8 @@
    :documents              (atom {})
    :form-diagnostics       (atom {})
    :pending                (atom {})
+   :file-checks            (atom {})
+   :file-executor          (Executors/newSingleThreadExecutor)
    :check-file             runner/check-file
    :check-form             runner/check-form})
 
@@ -211,18 +215,14 @@
           (when (identical? token (:token (get @pending k)))
             (swap! pending assoc-in [k :future] fut)))))))
 
-(t/ann type-check-and-notify! [(t/Map t/Keyword t/Any) t/Str :-> t/Any])
-(defn type-check-and-notify!
-  "Type checks the namespace in the file at uri and publishes diagnostics for the
-  checked file and for any other file the check reported errors in. Files reported
-  earlier and not touched by this check keep their diagnostics. Returns the runner's result map.
-  The check replaces the diagnostics of the files it publishes, so form checks of those files
-  are cancelled."
-  [ctx uri]
+(t/ann finish-file-check! [(t/Map t/Keyword t/Any) t/Str t/Any t/Any :-> t/Any])
+(defn- finish-file-check!
+  "Publishes the result of a whole-file check, unless a newer check of that file has started.
+  Publishes diagnostics for the checked file and for any other file the check reported errors
+  in. Files reported earlier and not touched by this check keep their diagnostics."
+  [ctx checked-uri token {:keys [result type-errors exception]}]
   (t/tc-ignore
-    (let [{:keys [send! files-with-diagnostics check-file lock form-diagnostics]} ctx
-          checked-uri (file->uri (uri->path uri))
-          {:keys [result type-errors exception] :as res} (check-file (uri->path uri))]
+    (let [{:keys [send! files-with-diagnostics lock form-diagnostics file-checks]} ctx]
       (when (= result :exception)
         (log! "type checker threw:" (pr-str exception)))
       (let [by-uri  (cond-> (when (= result :type-errors)
@@ -231,16 +231,43 @@
                       (assoc checked-uri [(exception-error exception)]))
             touched (conj (set (keys by-uri)) checked-uri)]
         (locking lock
-          (cancel-form-checks! ctx checked-uri)
-          (doseq [u touched
-                  :let [errors (get by-uri u [])]]
-            (cancel-form-checks! ctx u)
-            (swap! form-diagnostics dissoc u)
-            (publish! send! u (map diagnostic errors))
-            (if (seq errors)
-              (swap! files-with-diagnostics conj u)
-              (swap! files-with-diagnostics disj u)))))
-      res)))
+          (when (identical? token (:token (get @file-checks checked-uri)))
+            (swap! file-checks dissoc checked-uri)
+            (cancel-form-checks! ctx checked-uri)
+            (doseq [u touched
+                    :let [errors (get by-uri u [])]]
+              (cancel-form-checks! ctx u)
+              (swap! form-diagnostics dissoc u)
+              (publish! send! u (map diagnostic errors))
+              (if (seq errors)
+                (swap! files-with-diagnostics conj u)
+                (swap! files-with-diagnostics disj u)))))))))
+
+(t/ann type-check-and-notify! [(t/Map t/Keyword t/Any) t/Str :-> t/Any])
+(defn type-check-and-notify!
+  "Starts a whole-file type check of the namespace in the file at uri, and returns at once.
+  The check runs on the file executor, so the reader keeps serving messages while it runs.
+  Its diagnostics are published when it finishes, unless a newer check of the file has
+  started. Starting the check cancels the form checks of the file, and of the other files the
+  check will report errors in."
+  [ctx uri]
+  (t/tc-ignore
+    (let [{:keys [file-checks file-executor check-file lock]} ctx
+          checked-uri (file->uri (uri->path uri))
+          token       (Object.)]
+      (locking lock
+        (cancel-form-checks! ctx checked-uri)
+        (swap! file-checks assoc checked-uri {:token token}))
+      (let [fut (.submit ^ExecutorService file-executor
+                         ^Callable
+                         (fn []
+                           (let [res (try (check-file (uri->path uri))
+                                          (catch Throwable e
+                                            {:result :exception :exception e}))]
+                             (finish-file-check! ctx checked-uri token res))))]
+        (locking lock
+          (when (identical? token (:token (get @file-checks checked-uri)))
+            (swap! file-checks assoc-in [checked-uri :future] fut)))))))
 
 (t/ann did-open! [(t/Map t/Keyword t/Any) t/Any :-> t/Any])
 (defn- did-open! [ctx params]
@@ -313,14 +340,15 @@
 
 (t/ann await-form-checks! [(t/Map t/Keyword t/Any) :-> t/Any])
 (defn- await-form-checks!
-  "Waits for the form checks that are still running. Each one publishes its result, or is
-  discarded, when it finishes. The snapshot is taken under the lock, because a check removes
-  itself from :pending and then publishes, while holding the lock."
+  "Waits for the form and whole-file checks that are still running. Each one publishes its
+  result, or is discarded, when it finishes. The snapshot is taken under the lock, because a
+  check removes itself from its table and then publishes, while holding the lock."
   [ctx]
   (t/tc-ignore
     (loop []
       (when-let [futs (seq (locking (:lock ctx)
-                             (keep :future (vals @(:pending ctx)))))]
+                             (concat (keep :future (vals @(:pending ctx)))
+                                     (keep :future (vals @(:file-checks ctx))))))]
         (doseq [^Future f futs]
           (try (.get f) (catch Throwable _ nil)))
         (recur)))))
@@ -367,4 +395,5 @@
                 (catch Throwable e
                   (log! "notification failed:" method (.getMessage e))))
               (recur)))))
-      (await-form-checks! ctx)))))
+      (await-form-checks! ctx)
+      (.shutdown ^ExecutorService (:file-executor ctx))))))

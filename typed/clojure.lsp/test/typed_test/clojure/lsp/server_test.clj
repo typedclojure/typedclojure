@@ -94,9 +94,11 @@
                            {:jsonrpc "2.0" :method "exit"}]
                           {:check-file (fn [_] (let [r @results] (swap! results rest) (first r)))})
         published (filter #(= "textDocument/publishDiagnostics" (:method %)) msgs)]
-    (is (= [1 0] (map #(count (get-in % [:params :diagnostics])) published))
-        "first save reports one error, second save clears it")
-    (is (= [uri uri] (map #(get-in % [:params :uri]) published)))))
+    ;; The checks run in the background, so the first save's result may be superseded by the
+    ;; second before it is published. Only the last publish is certain: it clears the error.
+    (is (= 0 (count (get-in (last published) [:params :diagnostics])))
+        "the second save clears the error")
+    (is (= uri (get-in (last published) [:params :uri])))))
 
 (deftest real-checker-smoke
   ;; Runs typed.clojure for real on one file with a type error. The bad-call namespace is
@@ -254,3 +256,16 @@
         (str "published: " (pr-str diags)))
     (is (some #(= 3 (get-in % [:range :start :line])) diags)
         "the diagnostic is on line 4 of the snippet, 0-indexed 3")))
+
+(deftest a-slow-file-check-does-not-block-the-next-request
+  ;; A whole-file check runs in the background, so a request sent after didOpen is answered
+  ;; before the check's diagnostics are published.
+  (let [msgs (run-session [initialize
+                           {:jsonrpc "2.0" :method "textDocument/didOpen"
+                            :params {:textDocument {:uri (str "file://" file-path) :text ""}}}
+                           {:jsonrpc "2.0" :id 2 :method "shutdown"}
+                           {:jsonrpc "2.0" :method "exit"}]
+                          {:check-file (fn [_] (Thread/sleep 500) {:result :ok})})
+        order (vec (map #(or (:method %) (:id %)) msgs))]
+    (is (= [1 2 "textDocument/publishDiagnostics"] order)
+        "the shutdown reply (id 2) comes before the check's diagnostics")))
