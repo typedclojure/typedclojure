@@ -126,11 +126,9 @@
 (defn- path->uri
   "file:///abs/path, with the path percent-encoded."
   [^String p]
-  (let [u (.toURI (File. p))]
-    (assert (instance? URI u) "a file with no URI")
-    (let [raw (.getRawPath u)]
-      (assert (string? raw) "a file with no path")
-      (str "file://" raw))))
+  (let [raw (.getRawPath (.toURI (File. p)))]
+    (assert (string? raw) "a file with no path")
+    (str "file://" raw)))
 
 (t/ann file->uri [t/Str :-> t/Str])
 (defn- file->uri
@@ -209,17 +207,6 @@
   [res]
   (as-throwable (:exception res)))
 
-(t/ann single-thread-executor [:-> ExecutorService])
-(defn- single-thread-executor []
-  (let [ex (Executors/newSingleThreadExecutor)]
-    (assert (instance? ExecutorService ex))
-    ex))
-
-(t/ann virtual-thread-executor [:-> ExecutorService])
-(defn- virtual-thread-executor []
-  {:post [(instance? ExecutorService %)]}
-  (Executors/newVirtualThreadPerTaskExecutor))
-
 (t/ann new-context [[Message :-> t/Any] Overrides :-> Context])
 (defn new-context
   "The state one client session shares. send! writes one LSP message. opts replaces the
@@ -241,7 +228,7 @@
    :form-diagnostics       (atom {})
    :pending                (atom {})
    :file-checks            (atom {})
-   :file-executor          (single-thread-executor)
+   :file-executor          (Executors/newSingleThreadExecutor)
    :check-file            (or (:check-file opts) runner/check-file)
    :check-form            (or (:check-form opts) runner/check-form)})
 
@@ -398,7 +385,7 @@
         rng         (entry-lines entry)
         k           [uri (forms/form-key entry)]
         token       (Object.)
-        ^ExecutorService pool (virtual-thread-executor)
+        ^ExecutorService pool (Executors/newVirtualThreadPerTaskExecutor)
         task        (fn []
                       (let [res (try
                                   (check-form {:ns ns :form form :check-threadpool pool})
