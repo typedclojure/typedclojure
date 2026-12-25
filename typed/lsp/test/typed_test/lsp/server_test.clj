@@ -1,5 +1,6 @@
 (ns typed-test.lsp.server-test
-  (:require [clojure.string :as str]
+  (:require [clojure.java.io :as io]
+            [clojure.string :as str]
             [clojure.test :refer [deftest is testing]]
             [typed.lsp :as lsp]
             [typed.lsp.protocol :as protocol]
@@ -92,26 +93,17 @@
     (is (= [uri uri] (map #(get-in % [:params :uri]) published)))))
 
 (deftest real-checker-smoke
-  ;; Runs typed.clojure for real on a directory with a type error. Needs the typed.clojure
-  ;; namespaces on the classpath. The directory is passed explicitly, because the server
-  ;; only checks classpath directories under the project root.
-  (let [dir    (.toFile (java.nio.file.Files/createTempDirectory
-                         "typed-lsp-smoke" (make-array java.nio.file.attribute.FileAttribute 0)))
-        ;; A fresh namespace per run: a namespace loaded by an earlier run stays loaded.
-        ns-sym (str "lspsmoke_" (str/replace (str (random-uuid)) "-" "_"))
-        f      (java.io.File. dir (str ns-sym ".clj"))]
-    ;; The bad call sits in a function that is never invoked: a top-level bad call would
-    ;; fail at load time, before the checker reports it.
-    (spit f (str "(ns ^:typed.clojure " ns-sym " (:require [typed.clojure :as t]))\n"
-                 "(t/ann add1 [t/Int :-> t/Int])\n"
-                 "(defn add1 [x] (inc x))\n"
-                 "(defn bad [] (add1 :not-an-int))\n"))
-    ;; check-dir-clj finds namespaces through the classpath, so the directory must be on it.
-    (add-classpath (str "file://" (.getCanonicalPath dir) "/"))
-    (let [{:keys [result type-errors]} (runner/check-dirs [(.getCanonicalPath dir)])]
-      (is (= :type-errors result) (str "got " (pr-str (dissoc (runner/check-dirs []) :exception))))
-      (is (seq type-errors))
-      (is (str/ends-with? (get-in (first type-errors) [:env :file] "") (str ns-sym ".clj"))))))
+  ;; Runs typed.clojure for real on a directory with a type error. The bad-call namespace is
+  ;; a static file in test-resources, which is on the test classpath. check-dir-clj finds
+  ;; namespaces through the classpath, so the test-resources root is passed as the dir.
+  (let [rel      "typed_test/lsp/bad_call.clj"
+        path     (.getPath (io/resource rel))
+        ;; Strip the relative path to get the classpath root (test-resources) holding it.
+        root-dir (subs path 0 (- (count path) (count rel)))
+        {:keys [result type-errors] :as res} (runner/check-dirs [root-dir])]
+    (is (= :type-errors result) (str "got " (pr-str (dissoc res :exception))))
+    (is (seq type-errors))
+    (is (str/ends-with? (get-in (first type-errors) [:env :file] "") rel))))
 
 (deftest entry-point-start-serves-given-streams
   (let [out (StringWriter.)]

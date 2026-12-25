@@ -20,6 +20,7 @@
     "typed/lib.core.async/test"
     "typed/lib.spec.alpha/test"
     "typed/lsp/test"
+    "typed/lsp/test-resources"
     "typed/malli/test"],
    :extra-deps
    {babashka/fs {:mvn/version "0.5.34"},
@@ -83,6 +84,7 @@
     "typed/lib.core.async/test"
     "typed/lib.spec.alpha/test"
     "typed/lsp/test"
+    "typed/lsp/test-resources"
     "typed/malli/test"],
    :extra-deps
    {babashka/fs {:mvn/version "0.5.34"},
@@ -135,6 +137,7 @@
     "typed/lib.core.async/test"
     "typed/lib.spec.alpha/test"
     "typed/lsp/test"
+    "typed/lsp/test-resources"
     "typed/malli/test"],
    :jvm-opts
    ["-Dclojure.spec.skip-macros=true"
@@ -175,6 +178,7 @@
      "typed/lib.core.async/test"
      "typed/lib.spec.alpha/test"
      "typed/lsp/test"
+     "typed/lsp/test-resources"
      "typed/malli/test"),
     :refresh-dirs
     ("typed/clj.analyzer/src"
