@@ -41,7 +41,7 @@ Check it from another terminal before you involve Neovim:
 bb repl --connect "$(cat .nrepl-port)" -e "(requiring-resolve 'typed.clojure.lsp/start!)"
 ```
 
-This prints `#function[...]`. If it says `Could not locate typed/clojure.lsp`, the
+This prints `#'typed.clojure.lsp/start!`. If it says `Could not locate typed/clojure.lsp`, the
 classpath is missing `typed/clojure.lsp/src`. Restart the REPL with the command above.
 
 ## 2. Configure Neovim
@@ -61,7 +61,7 @@ vim.api.nvim_create_autocmd("FileType", {
 })
 ```
 
-Watch the log while you test: `:LspLog` (or `:lua vim.cmd.edit(vim.lsp.get_log_path())`).
+Watch the log while you test: `:log lsp`.
 
 ## 3. Test checklist
 
