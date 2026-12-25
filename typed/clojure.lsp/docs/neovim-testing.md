@@ -1,13 +1,24 @@
 # Testing typed.clojure.lsp in Neovim
 
 The language server runs inside a JVM that you already have running. The editor
-starts `bin/typedclojure-lsp`, which connects to that JVM's nREPL with babashka and
-evaluates `(typed.clojure.lsp/start!)`. The nREPL's stdin and stdout then carry LSP.
+starts `bin/typedclojure-lsp`, which finds `.nrepl-port` and asks that nREPL to evaluate
+`typed.clojure.lsp/start!`, passing it two named pipes. The launcher copies the editor's
+stdin into one pipe and the other pipe back to the editor's stdout, so the JVM never touches
+the editor's stdio directly.
 
 ```
-Neovim ──stdio──▶ bin/typedclojure-lsp ──bb repl --connect──▶ nREPL JVM ──▶ typed.clojure.lsp/start!
-                  (finds .nrepl-port)                   (typed checker runs here)
+Neovim ──stdio──▶ bin/typedclojure-lsp ──exec──▶ bb bin/typedclojure_lsp.clj ──┬── bb repl --connect ──▶ nREPL JVM: start! (in-fifo, out-fifo)
+                  (finds .nrepl-port)                                          │                         (typed checker runs here)
+                                                                               └── stdin ⇄ named pipes ⇄ start! reader/writer
 ```
+
+Why the pipes: an earlier version had the JVM read the launcher's stdin through
+`bb repl --connect`. `bb` buffered the responses until stdin closed, so the editor never
+got an `initialize` reply. The named pipes avoid that. Only `bb` runs outside the JVM:
+it sends the eval and copies bytes, so no JVM sits in the editor's stdio path. The copy
+loops flush after each chunk; `io/copy` only flushes at the end, which hides replies. Each message is flushed as it is written
+(`protocol/write-message`). The `bb` process stays alive for the whole session, and the
+session ends when the editor closes stdin or the server closes its output pipe.
 
 ## What's where
 
@@ -18,7 +29,8 @@ Neovim ──stdio──▶ bin/typedclojure-lsp ──bb repl --connect──�
 | Framing | `typed/clojure.lsp/src/typed/clojure.lsp/protocol.clj` | `Content-Length` framing over a Reader and Writer |
 | Checker | `typed/clojure.lsp/src/typed/clojure.lsp/runner.clj` | Runs `typed.clojure/check-dir-clj` and returns data |
 | Classpath | `typed/clojure.lsp/src/typed/clojure.lsp/path.clj` | Which directories to check |
-| Launcher | `typed/clojure.lsp/bin/typedclojure-lsp` | Finds `.nrepl-port`, or answers with an error |
+| Launcher | `typed/clojure.lsp/bin/typedclojure-lsp` | A bash shim that runs `exec bb bin/typedclojure_lsp.clj` |
+| Babashka script | `typed/clojure.lsp/bin/typedclojure_lsp.clj` | Finds `.nrepl-port`, creates named pipes, relays stdio, or answers with an error |
 | Neovim | `typed/clojure.lsp/nvim/typedclojure_lsp.lua` | Starts the server for `clojure` buffers |
 | Unit tests | `typed/clojure.lsp/test/typed_test/clojure/lsp/*.clj` | Smoke tests, run in the REPL |
 
@@ -34,6 +46,14 @@ bb repl --connect "$(cat .nrepl-port)" -e "(requiring-resolve 'typed.clojure.lsp
 
 This prints `#'typed.clojure.lsp/start!`. If it says `Could not locate typed/clojure.lsp`, the
 classpath is missing `typed/clojure.lsp/src`. Restart the REPL with the command above.
+
+To check the launcher without an editor, hold stdin open and send `initialize`. The reply
+should arrive within a second, while stdin is still open:
+
+```sh
+( printf 'Content-Length: 58\r\n\r\n{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'; sleep 5 ) \
+  | typed/clojure.lsp/bin/typedclojure-lsp
+```
 
 ## 2. Configure Neovim
 

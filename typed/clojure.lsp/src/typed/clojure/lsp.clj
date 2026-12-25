@@ -9,9 +9,10 @@
 (ns ^:typed.clojure typed.clojure.lsp
   "Typed Clojure language server, run inside an already-running JVM.
 
-  The editor starts bin/typedclojure-lsp, which connects to the project's nREPL and
-  evaluates (typed.clojure.lsp/start!). The REPL's stdin and stdout then carry the LSP
-  transport. Nothing else may be written to stdout, so logs go to stderr."
+  The editor starts bin/typedclojure-lsp, which asks the project's nREPL to evaluate
+  (typed.clojure.lsp/start! in out), where in and out are named pipes that the launcher
+  relays to and from the editor's stdio. Nothing else may be written to the LSP output,
+  so logs go to stderr."
   (:require [typed.clojure.lsp.server :as server])
   (:import [java.io BufferedReader BufferedWriter]))
 
