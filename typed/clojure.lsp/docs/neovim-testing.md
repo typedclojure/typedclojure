@@ -24,16 +24,7 @@ Neovim ──stdio──▶ bin/typedclojure-lsp ──bb repl --connect──�
 
 ## 1. Start the nREPL
 
-The `typed.clojure.lsp` source is not on the root `:test` alias, so add it with a
-`-Sdeps` alias. Run this from the repo root:
-
-```sh
-clojure -Sdeps '{:aliases {:typedclojure-lsp {:extra-paths ["typed/clojure.lsp/src"]
-                                       :extra-deps {cheshire/cheshire {:mvn/version "5.11.0"}}}}}' \
-        -M:nREPL:test:typedclojure-lsp:spec-skip-macros:nREPL-runner
-```
-
-This writes `.nrepl-port` to the repo root. Leave it running.
+Run `./script/repl` from the repo root. This writes `.nrepl-port` to the repo root. Leave it running.
 
 Check it from another terminal before you involve Neovim:
 
@@ -46,7 +37,7 @@ classpath is missing `typed/clojure.lsp/src`. Restart the REPL with the command 
 
 ## 2. Configure Neovim
 
-Add this to your `init.lua`, or run `:luafile typed/clojure.lsp/nvim/typedclojure_lsp.lua` to try it.
+Run `:luafile typed/clojure.lsp/nvim/typedclojure_lsp.lua` to try it.
 Set `bin` if your checkout is somewhere else.
 
 ```lua
@@ -65,20 +56,9 @@ Watch the log while you test: `:log lsp`.
 
 ## 3. Test checklist
 
-Open a file inside the repo's typed sources. Type checking covers the classpath
-directories under the project root, so the file has to sit in one of them.
-Put a deliberate error in a `^:typed.clojure` namespace, for example:
+Open `typed/clojure.lsp/test-resources/typed_test/clojure/lsp/bad_call.clj` in neovim.
 
-```clojure
-(ns ^:typed.clojure typed.clojure.lsp.scratch
-  (:require [typed.clojure :as t]))
-
-(t/ann add1 [t/Int :-> t/Int])
-(defn add1 [x] (inc x))
-(add1 :not-an-int)
-```
-
-1. **Start.** `:LspInfo` shows `typedclojure-lsp` attached. `:LspLog` has an `initialize` response.
+1. **Start.** `:checkhealth vim.lsp` shows `typedclojure-lsp` attached. `:log lsp` has an `initialize` response.
 2. **Diagnostics on open.** The error appears in the gutter with the message
    "Function add1 could not be applied to arguments". It is an error (red `E`),
    with source `typedclojure`. Diagnostics are pushed by the server.
@@ -86,8 +66,8 @@ Put a deliberate error in a `^:typed.clojure` namespace, for example:
    Put the error back and `:w`. It returns.
 4. **Diagnostic under the cursor.** Move onto the error and `<C-w>d`, or `:lua vim.diagnostic.open_float()`.
 5. **Clear.** Fix the error and save. The file's diagnostics go empty, not stale.
-6. **Stop.** `:LspStop`. The `bb` process exits and the server ends. The nREPL is still up.
-7. **Restart.** `:LspRestart`. Diagnostics come back for the open file.
+6. **Stop.** `:lsp stop typedclojure-lsp`. The `bb` process exits and the server ends. The nREPL is still up.
+7. **Restart.** `:lsp stop typedclojure-lsp`. Diagnostics come back for the open file.
 
 Every notification is logged, and the log is the first place to look when
 something is off.
@@ -117,16 +97,3 @@ message is in the nREPL terminal's stderr. The server keeps running.
 **Nothing on stdout but LSP.** The server logs to stderr. Anything else on
 stdout breaks framing, so Neovim drops the connection. If that happens, look
 for a `println` to `*out*` added in a namespace.
-
-## 5. Unit tests (smoke, in the REPL)
-
-These do not need Neovim. From the running REPL (or the root `:test` alias plus the
-extra path), run:
-
-```clojure
-(require 'typed-test.clojure.lsp.protocol-test 'typed-test.clojure.lsp.server-test)
-(clojure.test/run-tests 'typed-test.clojure.lsp.protocol-test 'typed-test.clojure.lsp.server-test)
-```
-
-From the command line, in `typed/clojure.lsp`, run `script/test` (it uses
-`typed/clojure.lsp/deps.edn`).
