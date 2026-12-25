@@ -10,7 +10,7 @@
 ;;
 ;; Why pipes: `bb repl --connect` buffers responses until its stdin closes, so the editor
 ;; never got an `initialize` reply. Named pipes let the JVM read and write as data arrives.
-(ns typed.clojure.lsp.connect.nrepl
+(ns typed.clojure.lsp.start.nrepl
   (:require [babashka.fs :as fs]
             [babashka.process :as p]
             [cheshire.core :as json]

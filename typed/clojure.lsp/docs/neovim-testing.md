@@ -7,7 +7,7 @@ stdin into one pipe and the other pipe back to the editor's stdout, so the JVM n
 the editor's stdio directly.
 
 ```
-Neovim ──stdio──▶ bin/typedclojure-lsp ──exec──▶ bb bin/typedclojure_lsp.clj ──┬── bb repl --connect ──▶ nREPL JVM: start! (in-fifo, out-fifo)
+Neovim ──stdio──▶ bin/typedclojure-lsp ──exec──▶ bb -m typed.clojure.lsp.start.nrepl ──┬── bb repl --connect ──▶ nREPL JVM: start! (in-fifo, out-fifo)
                   (finds .nrepl-port)                                          │                         (typed checker runs here)
                                                                                └── stdin ⇄ named pipes ⇄ start! reader/writer
 ```
@@ -29,8 +29,8 @@ session ends when the editor closes stdin or the server closes its output pipe.
 | Framing | `typed/clojure.lsp/src/typed/clojure.lsp/protocol.clj` | `Content-Length` framing over a Reader and Writer |
 | Checker | `typed/clojure.lsp/src/typed/clojure.lsp/runner.clj` | Runs `typed.clojure/check-dir-clj` and returns data |
 | Classpath | `typed/clojure.lsp/src/typed/clojure.lsp/path.clj` | Which directories to check |
-| Launcher | `typed/clojure.lsp/bin/typedclojure-lsp` | A bash shim that runs `exec bb bin/typedclojure_lsp.clj` |
-| Babashka script | `typed/clojure.lsp/bin/typedclojure_lsp.clj` | Finds `.nrepl-port`, creates named pipes, relays stdio, or answers with an error |
+| Launcher | `typed/clojure.lsp/bin/typedclojure-lsp` | A bash shim that runs `exec bb -m typed.clojure.lsp.start.nrepl` |
+| Babashka script | `typed/clojure.lsp.start.nrepl/src/typed/clojure/lsp/start/nrepl.clj` | Finds `.nrepl-port`, creates named pipes, relays stdio, or answers with an error |
 | Neovim | `typed/clojure.lsp/nvim/typedclojure_lsp.lua` | Starts the server for `clojure` buffers |
 | Unit tests | `typed/clojure.lsp/test/typed_test/clojure/lsp/*.clj` | Smoke tests, run in the REPL |
 

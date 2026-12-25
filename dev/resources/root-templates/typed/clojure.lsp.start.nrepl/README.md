@@ -1,5 +1,5 @@
 {% do-not-edit-xml-comment %}
-# typed.clojure.lsp.connect.nrepl
+# typed.clojure.lsp.start.nrepl
 
 <a href='{◊typedclojure-homepage◊}'><img src='../../doc/images/part-of-typed-clojure-project.png'></a>
 
@@ -14,20 +14,20 @@ FIXME
 
 Latest stable release is {◊typedclojure-stable-mvn-version◊}.
 
-* [All Released Versions](https://clojars.org/{◊typedclojure-group-id◊}/typed.clojure.lsp.connect.nrepl)
+* [All Released Versions](https://clojars.org/{◊typedclojure-group-id◊}/typed.clojure.lsp.start.nrepl)
 
 [deps.edn](https://clojure.org/reference/deps_and_cli) JAR dependency information:
 
 ```clj
-  {◊typedclojure-group-id◊}/typed.clojure.lsp.connect.nrepl {:mvn/version "{◊typedclojure-stable-mvn-version◊}"}
+  {◊typedclojure-group-id◊}/typed.clojure.lsp.start.nrepl {:mvn/version "{◊typedclojure-stable-mvn-version◊}"}
 ```
 
 [deps.edn](https://clojure.org/reference/deps_and_cli) Git dependency information:
 
 ```clj
-  {◊typedclojure-group-id◊}/typed.clojure.lsp.connect.nrepl
+  {◊typedclojure-group-id◊}/typed.clojure.lsp.start.nrepl
   {:git/url "{◊typedclojure-git-https-url◊}"
-   :deps/root "typed/clojure.lsp.connect.nrepl"
+   :deps/root "typed/clojure.lsp.start.nrepl"
    :git/tag "{◊typedclojure-stable-mvn-version◊}"
    :git/sha "{◊typedclojure-stable-sha◊}"}
 ```
@@ -35,7 +35,7 @@ Latest stable release is {◊typedclojure-stable-mvn-version◊}.
 [Leiningen](https://github.com/technomancy/leiningen) dependency information:
 
 ```clojure
-[{◊typedclojure-group-id◊}/typed.clojure.lsp.connect.nrepl "{◊typedclojure-stable-mvn-version◊}"]
+[{◊typedclojure-group-id◊}/typed.clojure.lsp.start.nrepl "{◊typedclojure-stable-mvn-version◊}"]
 ```
 
 [Maven](https://maven.apache.org/) dependency information:
@@ -43,14 +43,14 @@ Latest stable release is {◊typedclojure-stable-mvn-version◊}.
 ```XML
 <dependency>
   <groupId>{◊typedclojure-group-id◊}</groupId>
-  <artifactId>typed.clojure.lsp.connect.nrepl</artifactId>
+  <artifactId>typed.clojure.lsp.start.nrepl</artifactId>
   <version>{◊typedclojure-stable-mvn-version◊}</version>
 </dependency>
 ```
 
 ## Documentation
 
-[API Reference](https://api.typedclojure.org/latest/typed.clojure.lsp.connect.nrepl/index.html)
+[API Reference](https://api.typedclojure.org/latest/typed.clojure.lsp.start.nrepl/index.html)
 
 ## License
 

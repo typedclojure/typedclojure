@@ -6,11 +6,11 @@
 ;;   the terms of this license.
 ;;   You must not remove this notice, or any other, from this software.
 
-(ns typed-test.clojure.lsp.connect.nrepl
+(ns typed-test.clojure.lsp.start.nrepl
   (:require [clojure.test :refer [deftest is testing]]
             [babashka.fs :as fs]
             [cheshire.core :as json]
-            [typed.clojure.lsp.connect.nrepl :as nrepl]))
+            [typed.clojure.lsp.start.nrepl :as nrepl]))
 
 ;; Private helpers are exercised through their vars.
 (def ^:private read-line* @#'nrepl/read-line*)

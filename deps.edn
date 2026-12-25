@@ -16,7 +16,7 @@
     "typed/clj.checker/test-resources"
     "typed/clj.runtime/test"
     "typed/cljc.analyzer/test"
-    "typed/clojure.lsp.connect.nrepl/test"
+    "typed/clojure.lsp.start.nrepl/test"
     "typed/clojure.lsp/test"
     "typed/clojure.lsp/test-resources"
     "typed/lib.clojure/test"
@@ -48,7 +48,7 @@
     "--dir"
     "typed/cljc.analyzer/test"
     "--dir"
-    "typed/clojure.lsp.connect.nrepl/test"
+    "typed/clojure.lsp.start.nrepl/test"
     "--dir"
     "typed/clojure.lsp/test"
     "--dir"
@@ -64,7 +64,7 @@
    [":patterns"
     "[\".*test.*\"]"
     ":dirs"
-    "[\"typed/clj.analyzer/test\" \"typed/clj.checker/test\" \"typed/clj.runtime/test\" \"typed/cljc.analyzer/test\" \"typed/clojure.lsp.connect.nrepl/test\" \"typed/clojure.lsp/test\" \"typed/lib.clojure/test\" \"typed/lib.core.async/test\" \"typed/lib.spec.alpha/test\" \"typed/malli/test\"]"]},
+    "[\"typed/clj.analyzer/test\" \"typed/clj.checker/test\" \"typed/clj.runtime/test\" \"typed/cljc.analyzer/test\" \"typed/clojure.lsp.start.nrepl/test\" \"typed/clojure.lsp/test\" \"typed/lib.clojure/test\" \"typed/lib.core.async/test\" \"typed/lib.spec.alpha/test\" \"typed/malli/test\"]"]},
   :eastwood
   {:extra-deps
    {jonase/eastwood
@@ -83,7 +83,7 @@
     "typed/clj.checker/test-resources"
     "typed/clj.runtime/test"
     "typed/cljc.analyzer/test"
-    "typed/clojure.lsp.connect.nrepl/test"
+    "typed/clojure.lsp.start.nrepl/test"
     "typed/clojure.lsp/test"
     "typed/clojure.lsp/test-resources"
     "typed/lib.clojure/test"
@@ -137,7 +137,7 @@
     "typed/clj.checker/test-resources"
     "typed/clj.runtime/test"
     "typed/cljc.analyzer/test"
-    "typed/clojure.lsp.connect.nrepl/test"
+    "typed/clojure.lsp.start.nrepl/test"
     "typed/clojure.lsp/test"
     "typed/clojure.lsp/test-resources"
     "typed/lib.clojure/test"
@@ -158,7 +158,7 @@
      "typed/clj.runtime/resources"
      "typed/clj.runtime/src"
      "typed/cljc.analyzer/src"
-     "typed/clojure.lsp.connect.nrepl/src"
+     "typed/clojure.lsp.start.nrepl/src"
      "typed/clojure.lsp/src"
      "typed/lib.clojure/src"
      "typed/lib.core.async/src"
@@ -170,7 +170,7 @@
      "typed/clj.runtime/resources"
      "typed/clj.runtime/src"
      "typed/cljc.analyzer/src"
-     "typed/clojure.lsp.connect.nrepl/src"
+     "typed/clojure.lsp.start.nrepl/src"
      "typed/clojure.lsp/src"
      "typed/lib.clojure/src"
      "typed/lib.core.async/src"
@@ -181,7 +181,7 @@
      "typed/clj.checker/test-resources"
      "typed/clj.runtime/test"
      "typed/cljc.analyzer/test"
-     "typed/clojure.lsp.connect.nrepl/test"
+     "typed/clojure.lsp.start.nrepl/test"
      "typed/clojure.lsp/test"
      "typed/clojure.lsp/test-resources"
      "typed/lib.clojure/test"
@@ -194,7 +194,7 @@
      "typed/clj.runtime/resources"
      "typed/clj.runtime/src"
      "typed/cljc.analyzer/src"
-     "typed/clojure.lsp.connect.nrepl/src"
+     "typed/clojure.lsp.start.nrepl/src"
      "typed/clojure.lsp/src"
      "typed/lib.clojure/src"
      "typed/lib.core.async/src"
@@ -204,7 +204,7 @@
      "typed/clj.checker/test"
      "typed/clj.runtime/test"
      "typed/cljc.analyzer/test"
-     "typed/clojure.lsp.connect.nrepl/test"
+     "typed/clojure.lsp.start.nrepl/test"
      "typed/clojure.lsp/test"
      "typed/lib.clojure/test"
      "typed/lib.core.async/test"
@@ -232,7 +232,7 @@
   {:deps/manifest :deps, :local/root "typed/lib.clojure"},
   org.typedclojure/typed.clj.runtime
   {:deps/manifest :deps, :local/root "typed/clj.runtime"},
-  org.typedclojure/typed.clojure.lsp.connect.nrepl
+  org.typedclojure/typed.clojure.lsp.start.nrepl
   {:deps/manifest :deps,
-   :local/root "typed/clojure.lsp.connect.nrepl"}},
+   :local/root "typed/clojure.lsp.start.nrepl"}},
  :paths ["dev/src"]}
