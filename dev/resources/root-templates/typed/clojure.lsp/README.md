@@ -45,6 +45,20 @@ from your `bb.edn`. That task connects to the nREPL in your project.
 The task finds `.nrepl-port` in the project directory or one of its parents. If it finds none,
 the server reports the directory it looked in.
 
+### Choosing how the server starts
+
+The recommended setup is the babashka task above, using
+[typed.clojure.lsp.start.nrepl](../clojure.lsp.start.nrepl/README.md) connected to a
+long-running nREPL. Babashka starts quickly, and the server runs in the REPL you already have
+loaded, so the editor responds immediately. Startup speed matters because the editor starts the
+server each time you open a project.
+
+Other arrangements are possible. For example, you can have the start script launch a fresh JVM
+for each session instead of connecting to your nREPL. The `typedclojure-lsp` project in this
+repository's sibling directory, `../../typedclojure-lsp`, does this. A fresh JVM takes longer to
+start and loads the typed checker from cold, so it makes the first diagnostics slower. Use it
+when you do not keep an nREPL running.
+
 See [docs/neovim-testing.md](docs/neovim-testing.md) for the architecture and a test checklist.
 
 ## Releases and Dependency Information
