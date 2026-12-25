@@ -28,6 +28,9 @@
                 -inst-ms [cc/Inst :-> t/Int])
 
 #?(:clj (do
+;; the options map of (read opts reader), since Clojure 1.10
+(t/defalias ReadOpts (t/HMap :optional {:eof t/Any :read-cond (t/Value :allow) :features t/Any}))
+
 (t/defalias IOFactoryOpts (t/HMap :optional {:append t/Any, :encoding (t/Nilable t/Str)}))
 (t/ann-protocol clojure.java.io/IOFactory
                 make-reader
@@ -1017,7 +1020,8 @@ cc/load [t/Str :* :-> t/Any]
 cc/read-string [t/Str :-> t/Any]
 cc/read [(t/alt (t/cat (t/? java.io.Reader))
                 (t/cat java.io.Reader t/Bool)
-                (t/cat java.io.Reader t/Bool t/Any (t/? t/Bool)))
+                (t/cat java.io.Reader t/Bool t/Any (t/? t/Bool))
+                (t/cat ReadOpts java.io.Reader))
          :-> t/Any]
 cc/read+string [(t/alt (t/cat (t/? java.io.Reader))
                        (t/cat java.io.Reader t/Bool)

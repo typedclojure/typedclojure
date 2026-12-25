@@ -326,6 +326,17 @@
   (is-tc-e (rand-int 1)    t/Int)
   (is-tc-e (rand-int 1000) t/Int))
 
+(deftest read-test
+  (clj/is-tc-e #(read))
+  (clj/is-tc-e #(read (java.io.StringReader. "1")))
+  (clj/is-tc-e #(read (java.io.StringReader. "1") false nil))
+  (clj/is-tc-e #(read (java.io.StringReader. "1") false nil true))
+  (clj/is-tc-e #(read {:eof ::eof :read-cond :allow :features #{:clj}}
+                      (java.io.StringReader. "1")))
+  (clj/is-tc-e #(read {} (java.io.StringReader. "1")))
+  (clj/is-tc-err #(read 1))
+  (clj/is-tc-err #(read {:read-cond :bogus} (java.io.StringReader. "1"))))
+
 #?(:clj (deftest regex?-test
           (is (true? (regex? #"")))
           (is (false? (regex? nil)))

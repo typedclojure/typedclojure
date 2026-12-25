@@ -78,13 +78,10 @@
     (loop [acc    (t/ann-form [] (t/Vec Entry))
            ns-sym (t/ann-form nil (t/Nilable t/Symbol))]
       (let [before (.getLineNumber rdr)
-            ;; read is invoked through IFn, because the checker's annotation of read has no
-            ;; options-map arity.
             form   (try
                      (binding [*ns*        (or (some-> ns-sym find-ns) *ns*)
                                *read-eval* false]
-                       (let [^clojure.lang.IFn read-fn read]
-                         (.invoke read-fn {:eof ::eof :read-cond :allow :features #{:clj}} rdr)))
+                       (read {:eof ::eof :read-cond :allow :features #{:clj}} rdr))
                      (catch Exception e e))]
         (cond
           (instance? Throwable form) {:forms acc :error form}
