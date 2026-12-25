@@ -1,0 +1,25 @@
+;;   Copyright (c) Ambrose Bonnaire-Sergeant, Rich Hickey & contributors.
+;;   The use and distribution terms for this software are covered by the
+;;   Eclipse Public License 1.0 (https://opensource.org/license/epl-1-0/)
+;;   which can be found in the file epl-v10.html at the root of this distribution.
+;;   By using this software in any fashion, you are agreeing to be bound by
+;;   the terms of this license.
+;;   You must not remove this notice, or any other, from this software.
+
+(ns typed.clojure.lsp
+  "Typed Clojure language server, run inside an already-running JVM.
+
+  The editor starts bin/typedclojure-lsp, which connects to the project's nREPL and
+  evaluates (typed.clojure.lsp/start!). The REPL's stdin and stdout then carry the LSP
+  transport. Nothing else may be written to stdout, so logs go to stderr."
+  (:require [typed.clojure.lsp.server :as server])
+  (:import [java.io BufferedReader BufferedWriter]))
+
+(defn start!
+  "Serves one LSP client until it sends exit or closes its input. Blocks while serving.
+  With no arguments, uses *in* and *out*, which is how the REPL session carries the
+  transport. Returns nil."
+  ([] (start! *in* *out*))
+  ([in out]
+   (server/serve! (BufferedReader. in) (BufferedWriter. out) {})
+   nil))
