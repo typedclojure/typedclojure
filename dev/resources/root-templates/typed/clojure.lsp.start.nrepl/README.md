@@ -16,6 +16,10 @@ See [typed/clojure.lsp](../clojure.lsp/README.md) for setup.
 run `typed.clojure.lsp/start!` with its streams connected to a loopback socket that this process
 opens, and relays this process's stdio over that socket.
 
+This library runs under [babashka](https://babashka.org) or on the JVM with `clojure`. Babashka is
+preferred because it starts much faster, which matters because the editor launches the server on
+every session. The JVM also works, for example if babashka is not installed.
+
 ## Releases and Dependency Information
 
 Latest stable release is {◊typedclojure-stable-mvn-version◊}.
