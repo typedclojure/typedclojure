@@ -13,7 +13,7 @@
                                   :requires [[clojure.test :refer [deftest is]]])]
       (is (seq (:type-errors res)))
       (is (re-find #"could not be applied" (-> res :type-errors first :message)))))
-  (testing "deftest has type Any and defines no annotation for its var"
+  (testing "deftest has type Any"
     (is-tc-e (deftest unannotated-test
                (is true))
              t/Any
@@ -21,4 +21,16 @@
     (is-tc-err (deftest unannotated-test-2
                  (is true))
                t/Str
-               :requires [[clojure.test :refer [deftest is]]])))
+               :requires [[clojure.test :refer [deftest is]]]))
+  ;; annotating the var only after being type checked goes against the general design of the type checker
+  ;; (top-level forms are only dependent on annotations or code being loaded, not global state from previous
+  ;; type checking forms). if we want to pursue something automatic, we might want to use runtime state like
+  ;; the presence of :test metadata on the var.
+  (testing "deftest typing rule defines no annotation for its var"
+    (let [res (is-tc-err (do (deftest unannotated-test
+                               (is true))
+                             unannotated-test)
+                      t/Any
+                      :requires [[clojure.test :refer [deftest is]]])]
+      (is (seq (:type-errors res)))
+      (is (re-find #"Unannotated var" (-> res :type-errors first :message))))))
