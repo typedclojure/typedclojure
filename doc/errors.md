@@ -137,8 +137,8 @@ Example:
 
 ## :clojure.core.typed.errors/internal-error
 
-An internal error is a bug in core.typed (or an unexpected exception from code it runs,
-such as an assertion in a `defuspecial`), not a problem with the checked code. Like type
+An internal error is a bug in Typed Clojure (or an unexpected exception from code it runs,
+such as an error during expansion), not necessarily a problem with the checked code. Like type
 errors, they are returned as data in `:type-errors` by `check-ns-info`, and checking
 continues with the next top-level form.
 
