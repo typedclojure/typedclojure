@@ -2,7 +2,7 @@
 {:paths ["src"]
  :deps {org.clojure/clojure {:mvn/version "{◊clojure-mvn-version◊}"}}
  :aliases {:scratchpad {:extra-paths ["scratchpad"]}
-  :test
+           :test
            {:extra-paths ["test"]}
            :nREPL
            {:extra-deps

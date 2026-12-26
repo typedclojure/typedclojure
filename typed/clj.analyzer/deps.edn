@@ -7,7 +7,7 @@
         org.typedclojure/typed.cljc.analyzer {:local/root "../cljc.analyzer"
                                               :deps/manifest :deps}}
  :aliases {:scratchpad {:extra-paths ["scratchpad"]}
-  :nREPL
+           :nREPL
            {:extra-deps
             {nrepl/nrepl {:mvn/version "1.8.0"}}
             :main-opts ["-m" "nrepl.cmdline"

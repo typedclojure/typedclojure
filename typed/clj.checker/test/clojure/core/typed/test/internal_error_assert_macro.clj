@@ -10,7 +10,7 @@
 (defuspecial defuspecial__disrupt
   "defuspecial implementation for disrupt, fails with an assertion, which is not a type error"
   [expr expected opts]
-  (assert false "disruptive assertion in defuspecial"))
+  (throw (AssertionError. "Assert failed: disruptive assertion in defuspecial")))
 
 (install-defuspecial 'clojure.core.typed.test.internal-error-assert-macro/disrupt
                      'clojure.core.typed.test.internal-error-assert-macro/defuspecial__disrupt)

@@ -2985,18 +2985,22 @@
                (inc (foo 1)))
              t/Num)
   ; old :forall syntax
-  (is (thrown? AssertionError 
-               (tc-e (defn [x]
-                       foo 
-                       ([a :- x] :- x
-                        a)))))
+  (is (instance? AssertionError
+                 (try (eval `(t/defn [x#]
+                               ~'foo
+                               ([a# :- x#] :- x#
+                                a#))) 
+                      nil
+                      (catch clojure.lang.Compiler$CompilerException e (.getCause e)))))
   ; mixing old+new :forall syntax
-  (is (thrown? AssertionError 
-               (tc-e (defn [x]
-                       :forall [x]
-                       foo 
-                       ([a :- x] :- x
-                        a)))))
+  (is (instance? AssertionError
+                 (try (eval `(t/defn [x#]
+                               :forall [x#]
+                               ~'foo
+                               ([a# :- x#] :- x#
+                                a#)))
+                      nil
+                      (catch clojure.lang.Compiler$CompilerException e (.getCause e)))))
   (is-tc-e (fn :forall [x]
              ([a :- x] :- x
               a)))

@@ -2,7 +2,7 @@
         org.typedclojure/typed.clj.runtime {:local/root "../../typed/clj.runtime"}
         org.typedclojure/typed.malli {:local/root "../../typed/malli"}}
  :aliases {:scratchpad {:extra-paths ["scratchpad"]}
-  :dev {:jvm-opts ["-Dtyped.clojure.preserve-check-ns-after-opt-in=true"]
+           :dev {:jvm-opts ["-Dtyped.clojure.preserve-check-ns-after-opt-in=true"]
                  :extra-paths ["test"]
                  :extra-deps {org.typedclojure/typed.clj.checker {:local/root "../../typed/clj.checker"}}}
            :test {:extra-deps {io.github.cognitect-labs/test-runner 

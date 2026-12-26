@@ -70,10 +70,12 @@
       (is (= :clojure.core.typed.errors/internal-error (:type-error internal)))
       (is (= {:line "REMOVED_LINE" :column 1 :file "internal_error_assert.clj"}
              (:env internal)))
+      (is (= '(disrupt :a) (:form internal)))
       (is (str/starts-with? (:message internal)
                             "Internal Error (internal_error_assert.clj:REMOVED_LINE:1) while checking top-level form (disrupt :a): Assert failed: disruptive assertion in defuspecial"))
       (testing "the form after the disruptive one is still checked"
-        (is (not= :clojure.core.typed.errors/internal-error (:type-error type-error)))))))
+        (is (= :typed.clojure/type-mismatch-error (:type-error type-error)))
+        (is (= :a (:form type-error)))))))
 
 (deftest cf-throws-test
   (is (thrown? Throwable (cf (nil))))

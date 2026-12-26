@@ -4,7 +4,7 @@
         org.typedclojure/typed.clj.checker {:local/root "../../typed/clj.checker"}}
  :resource-paths ["resources"]
  :aliases {:scratchpad {:extra-paths ["scratchpad"]}
-  :nREPL
+           :nREPL
            {:extra-deps
             {nrepl/nrepl {:mvn/version "{◊nrepl-mvn-version◊}"}
              cider/cider-nrepl {:mvn/version "{◊cider-nrepl-mvn-version◊}"}},

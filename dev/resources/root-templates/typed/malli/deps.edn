@@ -6,7 +6,7 @@
         {◊typedclojure-group-id◊}/typed.clj.runtime {:local/root "../clj.runtime"
                                               :deps/manifest :deps}}
  :aliases {:scratchpad {:extra-paths ["scratchpad"]}
-  :test
+           :test
            {:jvm-opts ["-Dtyped.clojure.preserve-check-ns-after-opt-in=true"]
             :extra-paths ["test"]
             :extra-deps {{◊typedclojure-group-id◊}/typed.clj.checker {:local/root "../clj.checker" :deps/manifest :deps}}}

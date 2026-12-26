@@ -2,7 +2,7 @@
 {:paths ["src"]
  :deps {org.clojure/clojure {:mvn/version "1.9.0"}}
  :aliases {:scratchpad {:extra-paths ["scratchpad"]}
-  :nREPL
+           :nREPL
            {:extra-deps
             {nrepl/nrepl {:mvn/version "1.8.0"}}
             :main-opts ["-m" "nrepl.cmdline"
