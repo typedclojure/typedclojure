@@ -328,7 +328,7 @@
 (declare cs-gen-right-F cs-gen-left-F cs-gen-datatypes-or-records cs-gen-list
          cs-gen-proposition-set cs-gen-object cs-gen-HSequential cs-gen-TApp
          cs-gen-Function cs-gen-FnIntersection cs-gen-Result cs-gen-RClass
-         cs-gen-Protocol get-c-from-cmap cs-gen)
+         cs-gen-Protocol get-c-from-cmap promote-F cs-gen)
 
 (defn homogeneous-dbound->bound [dbnd opts]
   {:pre [(r/Regex? dbnd)]
@@ -559,6 +559,16 @@
                (pr-str '(cs-gen-same* [S T V X Y opts]
                                       (throw (ex-info (str "TODO ConstraintGenSameProtocol " (class S)) {}))))))))
 
+;; Unchecked is a subtype of everything, so T holds without any constraint. The variables
+;; in T would then be inferred as Nothing, which claims that no value can be there.
+(defn cs-gen-Unchecked-left [V X Y S T opts]
+  {:pre [(r/Unchecked? S)]}
+  (cset-meet* (into [(cr/empty-cset X Y)]
+                    (comp (filter #(contains? X %))
+                          (map #(promote-F V X Y S (r/make-F %) opts)))
+                    (frees/fv T opts))
+              opts))
+
 (t/ann ^:no-check cs-gen 
        [(t/Set t/Sym) 
         (t/Map t/Sym Bounds)
@@ -583,7 +593,9 @@
   (if (or (cs-current-seen cache-key)
           (subtype? S T opts))
     ;already been around this loop, is a subtype
-    (cr/empty-cset X Y)
+    (if (r/Unchecked? S)
+      (cs-gen-Unchecked-left V X Y S T opts)
+      (cr/empty-cset X Y))
     (let [opts (assoc opts ::cs-current-seen (conj cs-current-seen cache-key))
           short-circuit-same (when (identical? (.getClass ^Object S) (.getClass ^Object T))
                                (cs-gen-same* S T V X Y opts))]
