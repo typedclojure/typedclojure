@@ -2,7 +2,8 @@
 {:paths ["src"]
  :deps {org.clojure/clojure {:mvn/version "{◊clojure-mvn-version◊}"}
         io.github.frenchy64/fully-satisfies {:mvn/version "{◊fully-satisfies-mvn-version◊}"}}
- :aliases {:nREPL
+ :aliases {:scratchpad {:extra-paths ["scratchpad"]}
+           :nREPL
            {:extra-paths ["script"]
             :extra-deps
             {nrepl/nrepl {:mvn/version "{◊nrepl-mvn-version◊}"}}

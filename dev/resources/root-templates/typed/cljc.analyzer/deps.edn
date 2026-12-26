@@ -1,7 +1,8 @@
 {% do-not-edit-edn-comment %}
 {:paths ["src"]
  :deps {org.clojure/clojure {:mvn/version "{◊analyzer-clojure-mvn-version◊}"}}
- :aliases {:nREPL
+ :aliases {:scratchpad {:extra-paths ["scratchpad"]}
+           :nREPL
            {:extra-deps
             {nrepl/nrepl {:mvn/version "{◊nrepl-mvn-version◊}"}}
             :main-opts ["-m" "nrepl.cmdline"

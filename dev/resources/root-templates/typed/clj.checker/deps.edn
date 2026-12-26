@@ -14,7 +14,8 @@
   babashka/process {:mvn/version "{◊process-mvn-version◊}"}
   io.github.frenchy64/fully-satisfies {:mvn/version "{◊fully-satisfies-mvn-version◊}"}},
  :aliases
- {:script {:extra-paths ["script"]},
+ {:scratchpad {:extra-paths ["scratchpad"]}
+  :script {:extra-paths ["script"]},
   :nREPL
   {:extra-deps
    {nrepl/nrepl {:mvn/version "{◊nrepl-mvn-version◊}"}
