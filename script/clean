@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Deletes the scratchpad directories: the root one, and one in each directory under typed/.
+# Agents' experiment files go there, so this clears them.
+
+set -e
+
+cd "$(dirname "$0")/.."
+
+rm -rf ./scratchpad
+
+for dir in typed/*/; do
+  rm -rf "${dir}scratchpad"
+done

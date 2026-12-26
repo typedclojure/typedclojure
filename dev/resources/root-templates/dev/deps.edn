@@ -6,7 +6,8 @@
         selmer/selmer {:mvn/version "{◊selmer-mvn-version◊}"}
         hickory/hickory {:mvn/version "0.7.1"}}
  :resource-paths ["resources"]
- :aliases {:nREPL
+ :aliases {:scratchpad {:extra-paths ["scratchpad"]}
+           :nREPL
            {:extra-deps
             {nrepl/nrepl {:mvn/version "{◊nrepl-mvn-version◊}"}
              cider/cider-nrepl {:mvn/version "{◊cider-nrepl-mvn-version◊}"}},

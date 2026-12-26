@@ -1,1 +1,2 @@
+- add agent instructions (`CLAUDE.md`) and a `scratchpad/` directory on the classpath of the REPL for existing projects; `script/clean` deletes the scratchpad directories
 - fix checking of `to-array` when its argument is not a seq of keyword args, such as map destructuring with `:keys` on a map whose type is not a seq
