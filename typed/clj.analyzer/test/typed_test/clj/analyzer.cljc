@@ -1,6 +1,7 @@
 (ns ^:typed.clojure typed-test.clj.analyzer
   (:require [clojure.test :refer :all]
-            [typed.clj.analyzer :as ana]))
+            [typed.clj.analyzer :as ana]
+            [typed.clj.analyzer.passes.emit-form :as emit-form]))
 
 (defmacro ast' [form]
   `(ana/analyze '~form (ana/empty-env (ns-name *ns*)) (ana/default-opts)))
@@ -171,3 +172,17 @@
               ((juxt :op :class :method :param-tags) (ast' ^{:param-tags [int int]} String/.substring))))
        (is (= [:instance-method java.lang.String 'substring [nil nil]]
               ((juxt :op :class :method :param-tags) (ast' ^{:param-tags [_ _]} String/.substring))))])))
+
+(deftest emit-map-in-evaluation-order-test
+  (testing "the entries of a map literal are evaluated in the order of the source"
+    (is (= [:z :y :x :w]
+           (keys (emit-form/emit-form (ast' {:z 1 :y 2 :x (inc 2) :w 4}) (ana/default-opts)))))
+    (let [form '{:z (vswap! seen conj 1) :y (vswap! seen conj 2) :x (vswap! seen conj 3)}
+          ast (ana/analyze (list 'fn* ['seen] form) (ana/empty-env (ns-name *ns*)) (ana/default-opts))
+          evaluated (fn [f] (let [seen (volatile! [])] (f seen) @seen))]
+      (is (= [1 2 3] (evaluated (eval (emit-form/emit-form ast (ana/default-opts))))))))
+  (testing "of any size"
+    (let [form (apply array-map (interleave (range 40) (map #(list 'inc %) (range 40))))
+          ast (ana/analyze form (ana/empty-env (ns-name *ns*)) (ana/default-opts))]
+      (is (= (range 40)
+             (keys (emit-form/emit-form ast (ana/default-opts))))))))

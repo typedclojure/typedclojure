@@ -1,3 +1,4 @@
 - add agent instructions (`CLAUDE.md`) and a `scratchpad/` directory on the classpath of the REPL for existing projects; `script/clean` deletes the scratchpad directories
 - add typing rule for `clojure.test/deftest`
 - Exceptions thrown while checking a top-level form are reported as internal errors at that form, and checking continues with the next form instead of crashing the checker
+- `emit-form` keeps the order of the entries of a map literal, so evaluating the emitted form runs their side effects in the order of the source

@@ -108,8 +108,9 @@
 
 (defmethod -emit-form :map
   [{:keys [keys vals]} opts]
-  (apply hash-map (interleave (mapv #(-emit-form* % opts) keys)
-                              (mapv #(-emit-form* % opts) vals))))
+  ;; an array map of any size, because the entries are evaluated in this order
+  (apply array-map (interleave (mapv #(-emit-form* % opts) keys)
+                               (mapv #(-emit-form* % opts) vals))))
 
 (defmethod -emit-form :with-meta
   [{:keys [expr meta]} opts]
