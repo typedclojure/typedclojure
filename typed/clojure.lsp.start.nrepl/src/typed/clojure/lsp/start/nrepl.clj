@@ -86,15 +86,16 @@
     1))
 
 (defn eval-form!
-  "Evaluates code in a new session of the nREPL listening on port. Calls (on-output text)
-  for each chunk of :out and :err text. Returns the exception message if evaluation failed, or nil."
-  [port code on-output]
+  "Evaluates the Clojure source text code in a new session of the nREPL listening on port.
+  Calls (on-output text) for each chunk of :out and :err text. Returns the exception message
+  if evaluation failed, or nil."
+  [port ^String code on-output]
   (let [transport (nrepl/connect :port port)]
     (try
       (let [client    (nrepl/client transport Long/MAX_VALUE)
             session   (nrepl/new-session client)
             ;; Ends at the "done" status, so this returns once the evaluation finishes.
-            responses (nrepl/message client {:op "eval" :code (pr-str code) :session session})]
+            responses (nrepl/message client {:op "eval" :code code :session session})]
         (reduce (fn [ex-msg resp]
                   (when-let [text (or (:out resp) (:err resp))]
                     (on-output text))
@@ -106,10 +107,10 @@
 
 (defn relay-via-nrepl!
   "Evaluates (make-code lsp-port) in the nREPL at nrepl-port. The evaluated code must connect
-  to 127.0.0.1:lsp-port, which this function accepts on a loopback socket. Copies in to the
-  connection, closing it when in ends, and copies the connection's output to out until the
-  server closes it. Evaluation output goes to stderr. Returns the evaluation's exception
-  message, or nil."
+  to 127.0.0.1:lsp-port, which this function accepts on a loopback socket. make-code returns
+  the source text. Copies in to the connection, closing it when in ends, and copies the
+  connection's output to out until the server closes it. Evaluation output goes to stderr.
+  Returns the evaluation's exception message, or nil."
   [nrepl-port make-code ^InputStream in ^OutputStream out]
   (with-open [^ServerSocket server (ServerSocket. 0 1 (InetAddress/getByName "127.0.0.1"))]
     (.setSoTimeout server 30000)
@@ -149,10 +150,11 @@
                  port
                  (fn [lsp-port]
                    ;; runs on JVM running typed.clojure.lsp
-                   `(clojure.core/with-open [s# (java.net.Socket. "127.0.0.1" ~lsp-port)]
-                      ((clojure.core/requiring-resolve 'typed.clojure.lsp/start!)
-                       ((clojure.core/requiring-resolve 'clojure.java.io/reader) (.getInputStream s#))
-                       ((clojure.core/requiring-resolve 'clojure.java.io/writer) (.getOutputStream s#)))))
+                   (pr-str
+                    `(clojure.core/with-open [s# (java.net.Socket. "127.0.0.1" ~lsp-port)]
+                       ((clojure.core/requiring-resolve 'typed.clojure.lsp/start!)
+                        ((clojure.core/requiring-resolve 'clojure.java.io/reader) (.getInputStream s#))
+                        ((clojure.core/requiring-resolve 'clojure.java.io/writer) (.getOutputStream s#))))))
                  System/in
                  System/out)]
     (when ex-msg
