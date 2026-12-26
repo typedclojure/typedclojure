@@ -19,12 +19,36 @@ jobs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
     steps:
       - uses: actions/checkout@v7
+      # Clojure CLI and babashka are installed into /usr/local, so cache exactly
+      # those files in one tarball and unpack it with sudo on a hit.
+      - name: Restore tooling cache
+        id: cache-tooling
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/clj-tooling/tooling.tar
+          key: ${{ runner.os }}-tooling-clojure-${{ env.CLOJURE_CLI_VERSION }}-bb-${{ env.BABASHKA_VERSION }}
+      - name: Restore Maven cache
+        id: cache-m2
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.gitlibs
+          key: ${{ runner.os }}-setup-deps-${{ hashFiles('**/pom.xml') }}-${{ hashFiles('**/deps.edn') }}-${{ env.CLOJURE_CLI_VERSION }}
+          restore-keys: |
+            ${{ runner.os }}-setup-deps-${{ hashFiles('**/pom.xml') }}-${{ hashFiles('**/deps.edn') }}-
+            ${{ runner.os }}-setup-deps-
+      - name: Unpack cached tooling
+        if: steps.cache-tooling.outputs.cache-hit == 'true'
+        run: sudo tar -C /usr/local -xpf ~/.cache/clj-tooling/tooling.tar
       - name: Install Clojure CLI
+        if: steps.cache-tooling.outputs.cache-hit != 'true'
         run: |
           curl -O https://download.clojure.org/install/linux-install-${{ env.CLOJURE_CLI_VERSION }}.sh
           chmod +x linux-install-${{ env.CLOJURE_CLI_VERSION }}.sh
           sudo ./linux-install-${{ env.CLOJURE_CLI_VERSION }}.sh
       - name: Install babashka
+        if: steps.cache-tooling.outputs.cache-hit != 'true'
         run: |
           curl -s https://raw.githubusercontent.com/babashka/babashka/master/install | sudo bash -s -- --version ${{ env.BABASHKA_VERSION }}
       - run: bb --version
@@ -32,6 +56,26 @@ jobs:
       - name: Print test matrix
         id: set-matrix
         run: ./script/print-actions-matrix.clj
+      - name: Pack tooling cache
+        if: steps.cache-tooling.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.cache/clj-tooling
+          sudo tar -C /usr/local -cpf ~/.cache/clj-tooling/tooling.tar bin/clojure bin/clj bin/bb lib/clojure
+          sudo chown "$(id -u):$(id -g)" ~/.cache/clj-tooling/tooling.tar
+      - name: Save tooling cache
+        if: steps.cache-tooling.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/clj-tooling/tooling.tar
+          key: ${{ runner.os }}-tooling-clojure-${{ env.CLOJURE_CLI_VERSION }}-bb-${{ env.BABASHKA_VERSION }}
+      - name: Save Maven cache
+        if: steps.cache-m2.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.m2/repository
+            ~/.gitlibs
+          key: ${{ runner.os }}-setup-deps-${{ hashFiles('**/pom.xml') }}-${{ hashFiles('**/deps.edn') }}-${{ env.CLOJURE_CLI_VERSION }}
   test:
     needs: setup
     runs-on: ubuntu-24.04
