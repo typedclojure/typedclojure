@@ -79,9 +79,11 @@
                       :pool  ExecutorService}
           :optional  {:future (t/Nilable Future)}))
 
-;; A running whole-file check: its token, and its future once submitted.
+;; A running whole-file check: its token, the generation of each file when it started, and its
+;; future once submitted.
 (t/defalias FileCheck
-  (t/HMap :mandatory {:token t/Any}
+  (t/HMap :mandatory {:token       t/Any
+                      :generations (t/Map t/Str t/Int)}
           :optional  {:future (t/Nilable Future)}))
 
 ;; The diagnostics stored for one form: the lines it spans, and the diagnostics it reported.
@@ -105,6 +107,7 @@
                       :form-diagnostics       (t/Atom1 (t/Map t/Str (t/Map t/Any FormDiagnostics)))
                       :pending                (t/Atom1 (t/Map (t/Vec t/Any) PendingCheck))
                       :file-checks            (t/Atom1 (t/Map t/Str FileCheck))
+                      :generations            (t/Atom1 (t/Map t/Str t/Int))
                       :file-executor          ExecutorService
                       :check-file             [t/Str :-> t/Any]
                       :check-form             [(t/Map t/Keyword t/Any) :-> t/Any]}))
@@ -218,6 +221,8 @@
   :form-diagnostics  canonical uri -> {form-key {:range [start end] :diagnostics [...]}}
   :pending           [canonical uri, form-key] -> {:token :pool :future}, for each running form check
   :file-checks       canonical uri -> {:token :future}, for each running whole-file check
+  :generations       canonical uri -> a number that grows with each edit or check of the file,
+                     so that a whole-file check can tell whether it has been overtaken
   :file-executor     runs the whole-file checks, one at a time, so they do not block the reader"
   [send! opts]
   {:send!                  send!
@@ -228,9 +233,16 @@
    :form-diagnostics       (atom {})
    :pending                (atom {})
    :file-checks            (atom {})
+   :generations            (atom {})
    :file-executor          (Executors/newSingleThreadExecutor)
    :check-file            (or (:check-file opts) runner/check-file)
    :check-form            (or (:check-form opts) runner/check-form)})
+
+(t/ann bump-generation! [Context t/Str :-> t/Any])
+(defn- bump-generation!
+  "Records that the file at uri has changed or been checked. Caller holds the lock."
+  [ctx uri]
+  (swap! (:generations ctx) update uri (fnil inc 0)))
 
 (t/ann publish! [[Message :-> t/Any] t/Str (t/Vec Diagnostic) :-> t/Any])
 (defn- publish!
@@ -402,6 +414,7 @@
                           (finally
                             (.shutdown pool)))))]
     (locking lock
+      (bump-generation! ctx uri)
       (cancel-pending! ctx (fn [key] (= key k)))
       (swap! pending assoc k {:token token :pool pool}))
     (let [fut (.submit pool ^Callable task)]
@@ -428,6 +441,7 @@
         lock                   (:lock ctx)
         form-diagnostics       (:form-diagnostics ctx)
         file-checks            (:file-checks ctx)
+        generations            (:generations ctx)
         result                 (:result res)]
     (when (= result :exception)
       (log! (str "type checker threw: " (pr-str (exception-of res)))))
@@ -437,17 +451,20 @@
                     (assoc checked-uri [(exception-error (exception-of res))]))
           touched (conj (set (keys by-uri)) checked-uri)]
       (locking lock
-        (when (identical? token (:token (get @file-checks checked-uri)))
-          (swap! file-checks dissoc checked-uri)
-          (cancel-form-checks! ctx checked-uri)
-          (doseq [u touched
-                  :let [errors (get by-uri u [])]]
-            (cancel-form-checks! ctx u)
-            (swap! form-diagnostics dissoc u)
-            (publish! send! u (mapv diagnostic errors))
-            (if (seq errors)
-              (swap! files-with-diagnostics conj u)
-              (swap! files-with-diagnostics disj u))))))))
+        (when-let [entry (get @file-checks checked-uri)]
+          (when (identical? token (:token entry))
+            (swap! file-checks dissoc checked-uri)
+            ;; A file edited or checked since this check started has newer results, which
+            ;; this check must not cancel or overwrite.
+            (doseq [u touched
+                    :when (= (get (:generations entry) u 0) (get @generations u 0))
+                    :let [errors (get by-uri u [])]]
+              (cancel-form-checks! ctx u)
+              (swap! form-diagnostics dissoc u)
+              (publish! send! u (mapv diagnostic errors))
+              (if (seq errors)
+                (swap! files-with-diagnostics conj u)
+                (swap! files-with-diagnostics disj u)))))))))
 
 (t/ann type-check-and-notify! [Context t/Str :-> t/Any])
 (defn type-check-and-notify!
@@ -464,8 +481,10 @@
         checked-uri    (file->uri (uri->path uri))
         token          (Object.)]
     (locking lock
+      (bump-generation! ctx checked-uri)
       (cancel-form-checks! ctx checked-uri)
-      (swap! file-checks assoc checked-uri {:token token}))
+      (swap! file-checks assoc checked-uri {:token token
+                                            :generations @(:generations ctx)}))
     (let [fut (.submit ^ExecutorService file-executor
                        ^Callable
                        (fn []
