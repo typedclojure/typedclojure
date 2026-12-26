@@ -9,6 +9,7 @@
 (ns ^:typed.clojure typed.clj.checker.check.special.create-map
   (:require [clojure.core.typed.errors :as err]
             [clojure.core.typed.util-vars :as vs]
+            [typed.cljc.analyzer :as ana2]
             [typed.clj.checker.subtype :as sub]
             [typed.cljc.checker.check :as check]
             [typed.cljc.checker.check-below :as below]
@@ -75,6 +76,58 @@
                                    expected
                                    opts))))))))
 
+;; True if arg is an unanalyzed call (clojure.core/to-array x).
+(defn- to-array-call? [{:keys [op form env]} opts]
+  (and (= :unanalyzed op)
+       (seq? form)
+       (= 2 (count form))
+       (symbol? (first form))
+       (= 'clojure.core/to-array
+          (-> (first form) (ana2/resolve-sym env opts) (ana2/var->sym opts)))))
+
+(defn- hsequential-kw-args->HMap
+  "If t is a fixed-length sequential type whose elements alternate keyword keys and values, as
+  in (list :a 1 :b 2), returns the HMap of those keys and values. As in createAsIfByAssoc, a
+  repeated key takes its last value. Returns nil for any other type, including odd lengths,
+  which createAsIfByAssoc rejects at runtime."
+  [t opts]
+  (when (and (r/HSequential? t)
+             (not (:rest t))
+             (not (:drest t))
+             (not (:repeat t)))
+    (let [pairs (partition 2 (:types t))]
+      (when (and (even? (count (:types t)))
+                 (every? (fn [[k _]] (c/keyword-value? k)) pairs))
+        (c/make-HMap opts {:mandatory (into {} (map vec) pairs)
+                           :complete? true})))))
+
+;; Hardcodes the composition (clojure.lang.PersistentArrayMap/createAsIfByAssoc
+;; (clojure.core/to-array x)), which destructuring expands to as of Clojure 1.13. The result is
+;; inferred from x, the argument to to-array, rather than from the Object array it returns.
+(defn- check-createAsIfByAssoc-of-to-array
+  [expr expected {::check/keys [check-expr] :as opts}]
+  (when (to-array-call? (first (:args expr)) opts)
+    (let [opts (assoc opts ::vs/current-expr expr)
+          ;; check the to-array call as usual, which checks its argument and gives it the
+          ;; KwArgsArray type of a destructured seq of keyword args. The checked call is kept
+          ;; in the AST, so that evaluating the AST still calls to-array.
+          carg (check-expr (first (:args expr)) nil opts)
+          cinner (first (:args carg))
+          targett (-> carg u/expr-type r/ret-t (c/fully-resolve-type opts))
+          inner-t (-> cinner u/expr-type r/ret-t (c/fully-resolve-type opts))
+          kw-hmap (hsequential-kw-args->HMap inner-t opts)
+          res-t (cond
+                  (r/KwArgsArray? targett) (c/KwArgsArray->HMap targett opts)
+                  (some? kw-hmap) kw-hmap
+                  :else (c/Un [(c/RClass-of clojure.lang.PersistentArrayMap opts) r/-nil] opts))]
+      (-> expr
+          (assoc :args [carg])
+          (update :target check-expr nil opts)
+          (assoc u/expr-type (below/maybe-check-below
+                               (r/ret res-t (fo/-true-proposition))
+                               expected
+                               opts))))))
+
 ;; -host-call-special '[:static-call clojure.lang.PersistentArrayMap/createAsIfByAssoc]
 (defn create-host-call-special-pam-createAsIfByAssoc
   [expr expected {::check/keys [check-expr] :as opts}]
@@ -83,7 +136,9 @@
    :post [(or (nil? %)
               (and (-> % u/expr-type r/TCResult?)
                    (-> % :target u/expr-type r/TCResult?)))]}
-  (when (= 1 (count (:args expr)))
+  (or
+    (check-createAsIfByAssoc-of-to-array expr expected opts)
+    (when (= 1 (count (:args expr)))
     (let [opts (assoc opts ::vs/current-expr expr)
           {[target] :args :as expr} (-> expr
                                         (update :args #(mapv (fn [t] (check-expr t nil opts)) %)))
@@ -98,4 +153,4 @@
                                  (r/ret (c/KwArgsArray->HMap targett opts)
                                         (fo/-true-proposition))
                                  expected
-                                 opts)))))))
+                                 opts))))))))

@@ -7,16 +7,16 @@
 
 (deftest to-array-test
   (testing "map destructuring expands to to-array, whatever the type of the map"
-    (is-tc-e (t/fn [m :- (t/Map t/Keyword t/Any)]
+    (is-tc-e (fn [m :- (t/Map t/Keyword t/Any)]
                (let [{:keys [a]} m]
                  a)))
-    (is-tc-e (t/fn [m :- t/Any]
+    (is-tc-e (fn [m :- t/Any]
                (let [{:keys [a]} m]
                  a))))
   (testing "to-array of an argument that is not a seq of keyword args"
-    (is-tc-e (t/fn [x :- t/Any]
+    (is-tc-e (fn [x :- t/Any]
                (to-array x)))
-    (is-tc-e (t/fn [x :- (t/Map t/Keyword t/Any)]
+    (is-tc-e (fn [x :- (t/Map t/Keyword t/Any)]
                (to-array x)))
-    (is-tc-err (t/fn [x :- t/Any]
+    (is-tc-err (fn [x :- t/Any]
                  (t/ann-form (to-array x) t/Int)))))

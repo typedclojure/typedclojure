@@ -19,6 +19,27 @@
                a)
              t/Int))
 
+;; Destructuring a seq of keyword args, which expands to
+;; (PersistentArrayMap/createAsIfByAssoc (to-array x)) when x is a seq of more than one element.
+(deftest let-destructuring-keyword-args-test
+  (testing "runtime semantics"
+    (is (= 1 (let [{:keys [a]} '(:a 1 :b 2)] a)))
+    (is (= 2 (let [{:keys [a]} '(:a 1 :a 2)] a)))
+    (is (= 1 (let [{:keys [a]} (seq [:a 1 :b 2])] a)))
+    (is (nil? (let [{:keys [a]} nil] a)))
+    (is (nil? (let [{:keys [a]} '(:a)] a)))
+    (is (thrown? Exception (let [{:keys [a]} '(:a 1 :b)] a))))
+  (testing "a quoted seq of keyword args has the type of its value"
+    (is-tc-e (let [{:keys [a]} '(:a 1 :b 2)] a) t/Int)
+    (is-tc-err (let [{:keys [a]} '(:a 1 :b 2)] a) t/Str))
+  (testing "a repeated key has the type of its last value"
+    (is-tc-e (let [{:keys [a]} '(:a 1 :a "x")] a) t/Str)
+    (is-tc-err (let [{:keys [a]} '(:a 1 :a "x")] a) t/Int))
+  (testing "a seq built at runtime is still accepted"
+    (is-tc-e (let [{:keys [a]} (seq [:a 1 :b 2])] a) t/Int))
+  (testing "keyword args in a rest argument are accepted"
+    (is-tc-e (fn [& {:keys [a]}] a) t/Any)))
+
 (deftest let-occurrence-typing-test
   ;; unreachable branches
   (is-tc-e #(let [a (ann-form 'a t/Any)
