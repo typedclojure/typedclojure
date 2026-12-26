@@ -87,15 +87,17 @@
                  (def app #(%1 %2))
                  (app #(do (t/ann-form % (t/Val 2)))
                       1)))
-  (is (thrown? clojure.lang.ArityException
-               (tc-e (do (t/ann app (t/All [x y] [[x :-> y] x :-> y]))
-                         (def app #(%1 %2))
-                         (app #(inc %1 %2) 1)))))
-  (is (thrown? clojure.lang.ArityException
-               (tc-e (do (t/ann app (t/All [x y] [[x :-> y] x :-> y]))
-                         (def app #(%1 %2))
-                         (app #(inc %1 %2) 1))
-                     t/Int)))
+  (let [res (is-tc-err (do (t/ann app (t/All [x y] [[x :-> y] x :-> y]))
+                           (def app #(%1 %2))
+                           (fn [] (app #(#'inc %1 %2) 1))))]
+    (is (= :typed.clojure/app-type-error (-> res :type-errors first :type-error)))
+    (is (= '(var inc) (-> res :type-errors first :form first))))
+  (let [res (is-tc-err (do (t/ann app (t/All [x y] [[x :-> y] x :-> y]))
+                           (def app #(%1 %2))
+                           (fn [] (app #(#'inc %1 %2) 1)))
+                       [:-> t/Int])]
+    (is (= :typed.clojure/app-type-error (-> res :type-errors first :type-error)))
+    (is (= '(var inc) (-> res :type-errors first :form first))))
   (is-tc-err (do (t/ann app (t/All [x y] [[x :-> y] x :-> y]))
                  (def app #(%1 %2))
                  (app #(inc %) 1))
@@ -915,7 +917,7 @@
            [{:type-error :typed.clojure/app-type-error,
              :env
              {:line "REMOVED_LINE",
-              :column 30,
+              :column 31,
               :file "symbolic_closures.clj"},
              :form (reduce (fn [a v]) {} 1),
              :data
@@ -925,11 +927,12 @@
                                   [[a c :-> (t/U a (Reduced a))] a (t/Seqable c) :-> a])),
               :args-results [{:type (t/I [t/Nothing t/Nothing :-> nil :filters {:then ff, :else tt}] Fn), :proposition-set {:then tt, :else ff}}
                              {:type (t/HMap :complete? true), :proposition-set {:then tt, :else ff}}
-                             {:type (t/Val 1), :proposition-set {:then tt, :else ff}}]},
+                             {:type (t/Val 1), :proposition-set {:then tt, :else ff}}],
+              :expected-result {:type t/Infer}},
              :message
-             "Polymorphic function reduce could not be applied to arguments:\nPolymorphic Variables:\n\ta\n\tc\n\nDomains:\n\t[a c :-> (t/U a (Reduced a))] a (t/Seqable c)\n\nArguments:\n\t(t/I [t/Nothing t/Nothing :-> nil :filters {:then ff, :else tt}] Fn) (t/HMap :complete? true) (t/Val 1)\n\nRanges:\n\ta\n\n"}],
-           :ex {:message "Don't know how to create ISeq from: java.lang.Long"}}
-         (is-tc-err-messages (reduce (fn [a v]) {} 1))))
+             "Polymorphic function reduce could not be applied to arguments:\nPolymorphic Variables:\n\ta\n\tc\n\nDomains:\n\t[a c :-> (t/U a (Reduced a))] a (t/Seqable c)\n\nArguments:\n\t(t/I [t/Nothing t/Nothing :-> nil :filters {:then ff, :else tt}] Fn) (t/HMap :complete? true) (t/Val 1)\n\nRanges:\n\ta\n\n"}]}
+         (is-tc-err-messages #(reduce (fn [a v]) {} 1))))
+  (is (thrown? IllegalArgumentException (reduce (fn [a v]) {} 1)))
   ;;TODO return TCError if symbolic closure fails to check with most specific args
   ;; expected: t/Num
   ;; actual:   nil

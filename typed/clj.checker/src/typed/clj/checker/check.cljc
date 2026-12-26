@@ -208,7 +208,8 @@
                                                                         :top-level-form-string sform
                                                                         :ns-form-string ns-form-str}
                                                               opts)
-                                             (catch #?(:cljr System.Exception :default Throwable) e (vreset! ex e))))
+                                             (catch #?(:cljr System.Exception :default Throwable) e
+                                               (vreset! ex (err/form-internal-error e form {:file filename :ns ns})))))
                                   out (with-bindings bndings
                                         (if check-threadpool
                                           (with-out-str

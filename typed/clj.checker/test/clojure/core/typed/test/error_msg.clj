@@ -2,6 +2,7 @@
   (:require [typed.clj.checker.test-utils :refer :all]
             [clojure.core.typed.errors :as err]
             [clojure.core.typed.test.internal-error-macro]
+            [clojure.core.typed.test.internal-error-assert]
             [clojure.string :as str]
             [clojure.test :refer [is deftest testing]]
             [clojure.core.typed :as t :refer [cf check-form-info check-ns check-ns-info]]))
@@ -59,6 +60,22 @@
                :message "Internal Error (internal_error_other.clj:REMOVED_LINE:1) boom in clojure.core.typed.test.internal-error-other"}]}
            (check-internal-error-messages ['clojure.core.typed.test.internal-error-multi
                                            'clojure.core.typed.test.internal-error-other])))))
+
+(deftest internal-error-assertion-test
+  (testing "an assertion thrown while checking a form is an internal error at that form, and checking continues"
+    (let [{:keys [type-errors]} (-> (check-ns-info 'clojure.core.typed.test.internal-error-assert)
+                                    extract-error-messages)
+          [internal type-error] type-errors]
+      (is (= 2 (count type-errors)))
+      (is (= :clojure.core.typed.errors/internal-error (:type-error internal)))
+      (is (= {:line "REMOVED_LINE" :column 1 :file "internal_error_assert.clj"}
+             (:env internal)))
+      (is (= '(disrupt :a) (:form internal)))
+      (is (str/starts-with? (:message internal)
+                            "Internal Error (internal_error_assert.clj:REMOVED_LINE:1) while checking top-level form (disrupt :a): Assert failed: disruptive assertion in defuspecial"))
+      (testing "the form after the disruptive one is still checked"
+        (is (= :typed.clojure/type-mismatch-error (:type-error type-error)))
+        (is (= :a (:form type-error)))))))
 
 (deftest cf-throws-test
   (is (thrown? Throwable (cf (nil))))
