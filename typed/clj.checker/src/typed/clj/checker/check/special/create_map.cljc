@@ -164,21 +164,21 @@
    :post [(or (nil? %)
               (and (-> % u/expr-type r/TCResult?)
                    (-> % :target u/expr-type r/TCResult?)))]}
-  (or
-    (check-createAsIfByAssoc-of-to-array expr expected opts)
-    (when (= 1 (count (:args expr)))
-    (let [opts (assoc opts ::vs/current-expr expr)
-          {[target] :args :as expr} (-> expr
-                                        (update :args #(mapv (fn [t] (check-expr t nil opts)) %)))
-          targett (-> target u/expr-type r/ret-t (c/fully-resolve-type opts))]
-      (cond
-        ;; handle seq-to-map-for-destructuring expansion, which always passes
-        ;; the result of to-array
-        (r/KwArgsArray? targett)
-        (-> expr
-            (update :target check-expr nil opts)
-            (assoc u/expr-type (below/maybe-check-below
-                                 (r/ret (c/KwArgsArray->HMap targett opts)
-                                        (fo/-true-proposition))
-                                 expected
-                                 opts))))))))
+  (when (= 1 (count (:args expr)))
+    (or
+      (check-createAsIfByAssoc-of-to-array expr expected opts)
+      (let [opts (assoc opts ::vs/current-expr expr)
+            {[target] :args :as expr} (-> expr
+                                          (update :args #(mapv (fn [t] (check-expr t nil opts)) %)))
+            targett (-> target u/expr-type r/ret-t (c/fully-resolve-type opts))]
+        (cond
+          ;; handle seq-to-map-for-destructuring expansion, which always passes
+          ;; the result of to-array
+          (r/KwArgsArray? targett)
+          (-> expr
+              (update :target check-expr nil opts)
+              (assoc u/expr-type (below/maybe-check-below
+                                   (r/ret (c/KwArgsArray->HMap targett opts)
+                                          (fo/-true-proposition))
+                                   expected
+                                   opts))))))))
