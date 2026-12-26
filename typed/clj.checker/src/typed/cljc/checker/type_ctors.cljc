@@ -414,16 +414,21 @@
                                                   b))]
                             ;(prn "res" res)
                             res))]
-                  (let [types (flatten-unions (eduction (map #(fully-resolve-non-rec-type % #{} opts)) types))]
+                  (let [types (flatten-unions (eduction (map #(fully-resolve-non-rec-type % #{} opts)) types))
+                        ;; Unchecked is a subtype and a supertype of everything, so it would either
+                        ;; absorb or be absorbed by the other members. Keep it beside them.
+                        unchecked (first (filter r/Unchecked? types))]
                     (cond
                       (empty? types) r/empty-union
                       (= 1 (count types)) (first types)
                       :else 
-                      (make-Union
-                        (reduce (fn [acc t] (merge-type t acc))
-                                (sorted-set)
-                                types)
-                        opts))))]
+                      (let [members (reduce (fn [acc t] (merge-type t acc))
+                                            (sorted-set)
+                                            (remove r/Unchecked? types))]
+                        (make-Union
+                          (cond-> members
+                            (and unchecked (not (contains? members r/-any))) (conj unchecked))
+                          opts)))))]
         (some-> Un-cache (swap! assoc cache-key res))
         res))))
 

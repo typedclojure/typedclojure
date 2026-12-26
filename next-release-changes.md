@@ -1,3 +1,4 @@
 - add agent instructions (`CLAUDE.md`) and a `scratchpad/` directory on the classpath of the REPL for existing projects; `script/clean` deletes the scratchpad directories
 - add typing rule for `clojure.test/deftest`
 - Exceptions thrown while checking a top-level form are reported as internal errors at that form, and checking continues with the next form instead of crashing the checker
+- An `Unchecked` value (`:unannotated-var :unchecked`) is no longer treated as impossible: both branches of a test on it are checked, `(if c unchecked nil)` keeps the unchecked member, and a type variable inferred from it is `Unchecked` instead of `Nothing`. Code after such expressions is now checked and may report new errors. Fixes #187
