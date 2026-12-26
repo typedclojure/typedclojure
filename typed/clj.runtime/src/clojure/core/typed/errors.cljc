@@ -97,7 +97,8 @@
       (ex-info (str "Internal Error (" where ") while checking top-level form "
                     (form-label form) ": " (or (ex-message e) (.getName (class e))))
                {:type-error int-error-kw
-                :env {:file file :line line :column column}}
+                :env {:file file :line line :column column}
+                :form form}
                e))))
 
 ;errors from check-ns or cf

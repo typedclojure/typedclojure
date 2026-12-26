@@ -134,3 +134,44 @@ Example:
   :opts {}},
  :out-form (fn* ([] (clojure.lang.Numbers/add 1 "oops")))}
 ```
+
+## :clojure.core.typed.errors/internal-error
+
+An internal error is a bug in core.typed (or an unexpected exception from code it runs,
+such as an assertion in a `defuspecial`), not a problem with the checked code. Like type
+errors, they are returned as data in `:type-errors` by `check-ns-info`, and checking
+continues with the next top-level form.
+
+```
+- :type-error             :clojure.core.typed.errors/internal-error
+- :env :line, :column     the location of the top-level form (or of the failing check)
+- :env :file              the file the form is in, if known
+- :form                   (when the error escaped a top-level form) the top-level form that was being checked
+- :message                the message, starting with "Internal Error (file:line:column)"
+```
+
+Example:
+
+```clojure
+(check-ns-info 'my.ns)
+=>
+{:type-errors
+ [{:type-error :clojure.core.typed.errors/internal-error,
+   :env {:line 4, :column 1, :file "my/ns.clj"},
+   :form (disrupt :a),
+   :message
+   "Internal Error (my/ns.clj:4:1) while checking top-level form (disrupt :a): Assert failed: disruptive assertion in defuspecial"}
+  ...]}
+```
+
+Notes:
+
+- `:form` is present when the error escaped the checking of a top-level form, which is
+  the case for unexpected exceptions. Internal errors raised by Typed Clojure's own checks
+  may carry a `:cause` instead of `:form`, and their `:env` is the full analyzer env
+  of the current expression.
+- Checking continues after an internal error. Type errors for the forms that follow are
+  still reported.
+- An internal error is not a type error, so it does not necessarily mean the namespace has an
+  incorrect type annotation. If you see one, please report it, ideally with the minimal project that
+  triggers it.
