@@ -932,8 +932,7 @@
              :message
              "Polymorphic function reduce could not be applied to arguments:\nPolymorphic Variables:\n\ta\n\tc\n\nDomains:\n\t[a c :-> (t/U a (Reduced a))] a (t/Seqable c)\n\nArguments:\n\t(t/I [t/Nothing t/Nothing :-> nil :filters {:then ff, :else tt}] Fn) (t/HMap :complete? true) (t/Val 1)\n\nRanges:\n\ta\n\n"}]}
          (is-tc-err-messages #(reduce (fn [a v]) {} 1))))
-  (is (thrown? IllegalArgumentException
-               (eval '(reduce (fn [a v]) {} 1))))
+  (is (thrown? IllegalArgumentException (reduce (fn [a v]) {} 1)))
   ;;TODO return TCError if symbolic closure fails to check with most specific args
   ;; expected: t/Num
   ;; actual:   nil
