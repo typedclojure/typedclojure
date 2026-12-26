@@ -37,3 +37,6 @@ linux-install.sh
 ./install
 .deps
 .lua
+
+# agent experiment namespaces loaded into the running REPL
+scratchpad/
