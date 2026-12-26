@@ -188,7 +188,10 @@
          (is-tc-err-messages #(clojure.core/nth :a :a))))
   (is (= '{:ex
            {:message
-            "class clojure.lang.Keyword cannot be cast to class java.lang.Number (clojure.lang.Keyword is in unnamed module of loader 'app'; java.lang.Number is in module java.base of loader 'bootstrap')"},
+            "Internal Error (208:12) while checking top-level form (do (alias # ...) ...): class clojure.lang.Keyword cannot be cast to class java.lang.Number (clojure.lang.Keyword is in unnamed module of loader 'app'; java.lang.Number is in module java.base of loader 'bootstrap')",
+            :type-error :clojure.core.typed.errors/internal-error,
+            :env {:file nil, :line "REMOVED_LINE", :column 12},
+            :form (do (alias 'cc 'clojure.core) (cc/nth (and :a :b) :a))},
            :type-errors
            [{:type-error :typed.clojure/app-type-error,
              :env {:line "REMOVED_LINE", :column 16, :file "core.clj"},

@@ -145,12 +145,16 @@
   ;;
   ;; For example, here's a Y-combinator encoding of an infinite loop---which the type
   ;; checker follows indefinitely.
-  (is (instance? StackOverflowError
-                 (:ex (is-tc-err #(let [Y (fn [f]
-                                            ((fn [g] (fn [x] (f (g g) x)))
-                                             (fn [g] (fn [x] (f (g g) x)))))]
-                                    (let [compute (Y (fn [f x] (+ 1 (f x))))]
-                                      (compute 1)))))))
+  ;; The escaped StackOverflowError is reported as an internal error, with the
+  ;; StackOverflowError as its cause.
+  (let [res (is-tc-err #(let [Y (fn [f]
+                                  ((fn [g] (fn [x] (f (g g) x)))
+                                   (fn [g] (fn [x] (f (g g) x)))))]
+                          (let [compute (Y (fn [f x] (+ 1 (f x))))]
+                            (compute 1))))]
+    (is (= [:ex] (keys res)))
+    (is (= :clojure.core.typed.errors/internal-error (-> res :ex ex-data :type-error)))
+    (is (instance? StackOverflowError (-> res :ex ex-cause))))
 
   ;; Note that symbolic closures are not created for thunks, since they can be checked immediately.
   (is-tc-err #(inc nil))
