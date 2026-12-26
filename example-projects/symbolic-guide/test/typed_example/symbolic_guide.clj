@@ -145,21 +145,12 @@
   ;;
   ;; For example, here's a Y-combinator encoding of an infinite loop---which the type
   ;; checker follows indefinitely.
-  (let [res (is-tc-err #(let [Y (fn [f]
-                                  ((fn [g] (fn [x] (f (g g) x)))
-                                   (fn [g] (fn [x] (f (g g) x)))))]
-                          (let [compute (Y (fn [f x] (+ 1 (f x))))]
-                            (compute 1))))
-        ex (:ex res)]
-    ;; DIAGNOSTIC: remove once the CI failure is understood
-    (prn :diagnostic-res-keys (keys res)
-         :diagnostic-class (some-> ex class)
-         :diagnostic-message (some-> ex ex-message)
-         :diagnostic-data (some-> ex ex-data)
-         :diagnostic-cause-class (some-> ex ex-cause class)
-         :diagnostic-cause-data (some-> ex ex-cause ex-data)
-         :diagnostic-chain (vec (map (comp str class) (take-while some? (iterate ex-cause ex)))))
-    (is (instance? StackOverflowError ex)))
+  (is (instance? StackOverflowError
+                 (:ex (is-tc-err #(let [Y (fn [f]
+                                            ((fn [g] (fn [x] (f (g g) x)))
+                                             (fn [g] (fn [x] (f (g g) x)))))]
+                                    (let [compute (Y (fn [f x] (+ 1 (f x))))]
+                                      (compute 1)))))))
 
   ;; Note that symbolic closures are not created for thunks, since they can be checked immediately.
   (is-tc-err #(inc nil))
