@@ -87,9 +87,17 @@
                  (def app #(%1 %2))
                  (app #(do (t/ann-form % (t/Val 2)))
                       1)))
-  (is (thrown? clojure.lang.ArityException
-               (let [app (fn [f x] (f x))]
-                 (app (fn [a b] (inc a)) 1))))
+  (let [res (is-tc-err (do (t/ann app (t/All [x y] [[x :-> y] x :-> y]))
+                           (def app #(%1 %2))
+                           (fn [] (app #(#'inc %1 %2) 1))))]
+    (is (= :typed.clojure/app-type-error (-> res :type-errors first :type-error)))
+    (is (= '(var inc) (-> res :type-errors first :form first))))
+  (let [res (is-tc-err (do (t/ann app (t/All [x y] [[x :-> y] x :-> y]))
+                           (def app #(%1 %2))
+                           (fn [] (app #(#'inc %1 %2) 1)))
+                       [:-> t/Int])]
+    (is (= :typed.clojure/app-type-error (-> res :type-errors first :type-error)))
+    (is (= '(var inc) (-> res :type-errors first :form first))))
   (is-tc-err (do (t/ann app (t/All [x y] [[x :-> y] x :-> y]))
                  (def app #(%1 %2))
                  (app #(inc %) 1))
