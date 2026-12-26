@@ -88,8 +88,8 @@
                  (app #(do (t/ann-form % (t/Val 2)))
                       1)))
   (is (thrown? clojure.lang.ArityException
-               (eval `(let [app# (fn [f# x#] (f# x#))]
-                        (app# (fn [a# b#] (inc a#)) 1)))))
+               (let [app (fn [f x] (f x))]
+                 (app (fn [a b] (inc a)) 1))))
   (is-tc-err (do (t/ann app (t/All [x y] [[x :-> y] x :-> y]))
                  (def app #(%1 %2))
                  (app #(inc %) 1))
