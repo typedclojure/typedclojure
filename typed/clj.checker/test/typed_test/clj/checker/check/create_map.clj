@@ -6,7 +6,7 @@
 ;; Hardcoded support for the composition (clojure.lang.PersistentArrayMap/createAsIfByAssoc
 ;; (clojure.core/to-array x)), see typed.clj.checker.check.special.create-map. The support is
 ;; for this composition of operations, not for destructuring, so these tests exercise the
-;; composition directly. It appears in destructuring expansions as of Clojure 1.13, but these
+;; composition directly. It appears in destructuring expansions as of Clojure 1.11 (CLJ-2603), but these
 ;; tests should not change if that expansion changes.
 
 ;; Runtime semantics of the composition.
@@ -93,3 +93,40 @@
     (is-tc-e (fn []
                (t/ann-form (clojure.lang.PersistentArrayMap/createAsIfByAssoc (to-array '(:a 1 :a 2)))
                            (t/HMap :mandatory {:a (t/Val 2)} :complete? true))))))
+
+;; Map destructuring expands to the composition, so these tests exercise it through destructuring
+;; of an argument whose type is not a seq of keyword args. These cases, and the ones in
+;; typed-test.clj.ext.clojure.core--let, are what the composition support is for.
+(deftest create-map-destructuring-test
+  (testing "map destructuring of an argument whose type is not a seq of keyword args"
+    (is-tc-e (fn [m :- (t/Map t/Keyword t/Any)]
+               (let [{:keys [a]} m]
+                 a)))
+    (is-tc-e (fn [m :- t/Any]
+               (let [{:keys [a]} m]
+                 a))))
+  (testing "map destructuring of an HMap, a nil and a seq of Any"
+    (is-tc-e (fn [m :- (t/HMap :mandatory {:a t/Int})]
+               (let [{:keys [a]} m]
+                 a)))
+    (is-tc-e (fn []
+               (let [{:keys [a]} nil]
+                 a)))
+    (is-tc-e (fn [m :- (t/Seq t/Any)]
+               (let [{:keys [a]} m]
+                 a))))
+  (testing "other map destructuring forms"
+    (is-tc-e (fn [m :- t/Any]
+               (let [{:keys [a] :or {a 1}} m]
+                 a)))
+    (is-tc-e (fn [m :- t/Any]
+               (let [{:strs [a]} m]
+                 a)))
+    (is-tc-e (fn [m :- t/Any]
+               (let [{:keys [a] :as all} m]
+                 all)))
+    (is-tc-e (fn [m :- t/Any]
+               (let [{a :a} m]
+                 a)))
+    (is-tc-e (fn [& {:keys [a]}]
+               a))))

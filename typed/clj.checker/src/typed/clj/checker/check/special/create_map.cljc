@@ -101,27 +101,55 @@
         (c/make-HMap opts {:mandatory (into {} (map vec) pairs)
                            :complete? true})))))
 
+;; The type of (clojure.core/to-array x) when x has type t, as a KwArgsArray, if t is a seq of
+;; keyword args (as destructuring produces). A union member that is a KwArgsSeq becomes a
+;; KwArgsArray. Returns nil if t is not a seq of keyword args.
+(defn- kw-args-seq->KwArgsArray-type
+  [t opts]
+  (when (sub/subtype? t r/-any-kw-args-seq opts)
+    (let [res (reduce (fn [acc union-t]
+                        (if-some [intersection-ts
+                                  (seq (keep #(do (assert ((some-fn r/KwArgsSeq? r/CountRange?)
+                                                           %)
+                                                          (print-str "TODO" (class %)))
+                                                  (when (r/KwArgsSeq? %)
+                                                    (c/KwArgsSeq->KwArgsArray %)))
+                                             (c/flatten-intersections [union-t])))]
+                          (c/Un [acc (c/In intersection-ts opts)] opts)
+                          acc))
+                      (r/Bottom)
+                      (c/flatten-unions [t]))]
+      (when-not (sub/subtype? res (r/Bottom) opts)
+        res))))
+
 ;; Hardcodes the composition (clojure.lang.PersistentArrayMap/createAsIfByAssoc
-;; (clojure.core/to-array x)), which destructuring expands to as of Clojure 1.13. The result is
+;; (clojure.core/to-array x)), which destructuring expands to as of Clojure 1.11 (CLJ-2603). The result is
 ;; inferred from x, the argument to to-array, rather than from the Object array it returns.
 (defn- check-createAsIfByAssoc-of-to-array
   [expr expected {::check/keys [check-expr] :as opts}]
   (when (to-array-call? (first (:args expr)) opts)
     (let [opts (assoc opts ::vs/current-expr expr)
-          ;; check the to-array call as usual, which checks its argument and gives it the
-          ;; KwArgsArray type of a destructured seq of keyword args. The checked call is kept
-          ;; in the AST, so that evaluating the AST still calls to-array.
-          carg (check-expr (first (:args expr)) nil opts)
-          cinner (first (:args carg))
-          targett (-> carg u/expr-type r/ret-t (c/fully-resolve-type opts))
-          inner-t (-> cinner u/expr-type r/ret-t (c/fully-resolve-type opts))
+          to-array-node (first (:args expr))
+          ;; Analyze the to-array call without checking it, so that its argument is checked in
+          ;; its place. The call is kept in the AST, so that evaluating the AST still calls
+          ;; to-array.
+          {[arg] :args :as call} (ana2/analyze-form (:form to-array-node) (:env to-array-node) opts)
+          carg (check-expr arg nil opts)
+          inner-t (-> carg u/expr-type r/ret-t (c/fully-resolve-type opts))
+          arr-t (kw-args-seq->KwArgsArray-type inner-t opts)
           kw-hmap (hsequential-kw-args->HMap inner-t opts)
           res-t (cond
-                  (r/KwArgsArray? targett) (c/KwArgsArray->HMap targett opts)
+                  (r/KwArgsArray? arr-t) (c/KwArgsArray->HMap arr-t opts)
                   (some? kw-hmap) kw-hmap
-                  :else (c/Un [(c/RClass-of clojure.lang.PersistentArrayMap opts) r/-nil] opts))]
+                  :else (c/Un [(c/RClass-of clojure.lang.PersistentArrayMap opts) r/-nil] opts))
+          call (-> call
+                   (assoc :args [carg])
+                   (assoc u/expr-type (r/ret (or arr-t
+                                                 (r/PrimitiveArray-maker Object
+                                                                         (c/RClass-of Object opts)
+                                                                         (c/RClass-of Object opts))))))]
       (-> expr
-          (assoc :args [carg])
+          (assoc :args [call])
           (update :target check-expr nil opts)
           (assoc u/expr-type (below/maybe-check-below
                                (r/ret res-t (fo/-true-proposition))

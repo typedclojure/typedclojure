@@ -1,4 +1,4 @@
 - add agent instructions (`CLAUDE.md`) and a `scratchpad/` directory on the classpath of the REPL for existing projects; `script/clean` deletes the scratchpad directories
 - add typing rule for `clojure.test/deftest`
 - Exceptions thrown while checking a top-level form are reported as internal errors at that form, and checking continues with the next form instead of crashing the checker
-- fix checking of `to-array` when its argument is not a seq of keyword args, such as map destructuring with `:keys` on a map whose type is not a seq
+- fix checking of map destructuring (`:keys`, `:strs`, `:syms`, `:or`, `:as`) when the map's type is not a seq of keyword args, such as a `Map` or `Any` (Clojure 1.11 and later expand map destructuring using `to-array`)
