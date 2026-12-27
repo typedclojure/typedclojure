@@ -175,7 +175,11 @@
        (is (= [:instance-method java.lang.String 'substring [nil nil]]
               ((juxt :op :class :method :param-tags) (ast' ^{:param-tags [_ _]} String/.substring))))])))
 
-(def pam-maximum 8) ;; for list keys
+;; for list keys. Largest entry count an `apply array-map` keeps as a PersistentArrayMap
+;; before assoc of a new key promotes it to a PersistentHashMap.
+;; Clojure 1.9 keeps 9 entries; later versions (checked: 1.13) keep 8.
+(def pam-maximum
+  (if (= [1 9] ((juxt :major :minor) *clojure-version*)) 9 8))
 
 (deftest preserve-map-literal-evaluation-order
   (testing "hash maps promote after pam-maximum entries with list keys"
