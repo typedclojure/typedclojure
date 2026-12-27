@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+echo "Running tests under Clojure"
+./script/test-clj "$@"
+echo "Running tests under Babashka"
+./script/test-bb
