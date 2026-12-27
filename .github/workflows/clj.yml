@@ -1,6 +1,7 @@
 name: Test
 
-# typedclojure/typedclojure: push builds (all branches) and scheduled runs, no PR builds.
+# typedclojure/typedclojure: push builds (all branches) and scheduled runs, plus PR builds
+#   for PRs opened from a fork. Same-repo PRs are not built here, since the push build covers them.
 # Every other repo: PR builds only, no push or scheduled builds.
 # workflow_dispatch runs anywhere.
 on:
@@ -22,6 +23,9 @@ jobs:
         github.event_name == 'workflow_dispatch'
         || (github.repository == 'typedclojure/typedclojure'
             && (github.event_name == 'push' || github.event_name == 'schedule'))
+        || (github.repository == 'typedclojure/typedclojure'
+            && github.event_name == 'pull_request'
+            && github.event.pull_request.head.repo.full_name != github.repository)
         || (github.repository != 'typedclojure/typedclojure'
             && github.event_name == 'pull_request')
       }}
