@@ -3,11 +3,13 @@
             [typed.clj.analyzer :as ana]
             [typed.clj.analyzer.passes.emit-form :as emit-form]))
 
+(def this-ns (ns-name *ns*))
+
 (defmacro ast' [form]
-  `(ana/analyze '~form (ana/empty-env (ns-name *ns*)) (ana/default-opts)))
+  `(ana/analyze '~form (ana/empty-env this-ns) (ana/default-opts)))
 
 (defmacro ast [form]
-  `(ana/analyze+eval '~form (ana/empty-env (ns-name *ns*)) (ana/default-opts)))
+  `(ana/analyze+eval '~form (ana/empty-env this-ns) (ana/default-opts)))
 
 (deftest analyzer-test
   (is (= 1
@@ -36,10 +38,10 @@
                    (:require [typed.clojure :as t]))
                  (t/ann-form 'foo 'a)))
         :ret))
-  #?(:cljr 
+  #?(:cljr
      (is (= [:const Int64]
             ((juxt :op :val) (ast Int64))))
-     :default 	 
+     :default
      (is (= [:const Number]
             ((juxt :op :val) (ast Number)))))
   (is (= [:const clojure.lang.Compiler]
@@ -49,7 +51,7 @@
      :cljr
      (is (= [:static-field 'specials]
             ((juxt :op :field) (ast clojure.lang.Compiler/specials))))
-     :default   
+     :default
      (is (= [:static-field 'LOADER]
             ((juxt :op :field) (ast clojure.lang.Compiler/LOADER)))))
 
@@ -134,11 +136,11 @@
   (deftest array-class-literal-test
     #?(:cljr (is (= [:const System.Byte]
                     ;; CLR uses different syntax for arrays, test a simple type
-                    ((juxt :op :val) (ana/analyze+eval 'System.Byte (ana/empty-env (ns-name *ns*)) (ana/default-opts)))))
+                    ((juxt :op :val) (ana/analyze+eval 'System.Byte (ana/empty-env this-ns) (ana/default-opts)))))
        :default (is (= [:const (clojure.lang.RT/classForName "[[B")]
                        ;; Using `read-string` here because 'byte/2 is not even a valid
                        ;; symbol for pre-1.12 reader.
-                       ((juxt :op :result) (ana/analyze+eval (read-string "byte/2") (ana/empty-env (ns-name *ns*)) (ana/default-opts)))))))
+                       ((juxt :op :result) (ana/analyze+eval (read-string "byte/2") (ana/empty-env this-ns) (ana/default-opts)))))))
 
   (deftest method-reference-test
   #?@(:cljr 
@@ -173,16 +175,25 @@
        (is (= [:instance-method java.lang.String 'substring [nil nil]]
               ((juxt :op :class :method :param-tags) (ast' ^{:param-tags [_ _]} String/.substring))))])))
 
-(deftest emit-map-in-evaluation-order-test
-  (testing "the entries of a map literal are evaluated in the order of the source"
-    (is (= [:z :y :x :w]
-           (keys (emit-form/emit-form (ast' {:z 1 :y 2 :x (inc 2) :w 4}) (ana/default-opts)))))
-    (let [form '{:z (vswap! seen conj 1) :y (vswap! seen conj 2) :x (vswap! seen conj 3)}
-          ast (ana/analyze (list 'fn* ['seen] form) (ana/empty-env (ns-name *ns*)) (ana/default-opts))
-          evaluated (fn [f] (let [seen (volatile! [])] (f seen) @seen))]
-      (is (= [1 2 3] (evaluated (eval (emit-form/emit-form ast (ana/default-opts))))))))
-  (testing "of any size"
-    (let [form (apply array-map (interleave (range 40) (map #(list 'inc %) (range 40))))
-          ast (ana/analyze form (ana/empty-env (ns-name *ns*)) (ana/default-opts))]
-      (is (= (range 40)
-             (keys (emit-form/emit-form ast (ana/default-opts))))))))
+(def pam-maximum 8) ;; for list keys
+
+(deftest preserve-map-literal-evaluation-order
+  (testing "hash maps promote after pam-maximum entries with list keys"
+    (let [pam (apply array-map (mapcat (juxt list list) (range pam-maximum)))]
+      (is (instance? clojure.lang.PersistentArrayMap pam))
+      (is (instance? clojure.lang.PersistentHashMap (assoc pam () ())))))
+  (testing "evaluation order "
+    (let [f! (:result (ana/analyze+eval (let [gseen (gensym 'seen)]
+                                          (list `fn [gseen]
+                                                (apply array-map
+                                                       (mapcat #(do [`(vswap! ~gseen conj [:key ~%])
+                                                                     `(vswap! ~gseen conj [:val ~%])])
+                                                               (range (inc pam-maximum))))))
+                                        (ana/empty-env this-ns)
+                                        (ana/default-opts)))
+          seen (volatile! [])
+          out (f! seen)]
+      ;; final value is PHM since PersistentArrayMap/.canBePAM fails via Compiler$MapExpr/.eval => RT/map
+      (is (instance? clojure.lang.PersistentHashMap out))
+      ;; but evaluation order was preserved
+      (is (= @seen (mapcat #(do [[:key %] [:val %]]) (range (inc pam-maximum))))))))
