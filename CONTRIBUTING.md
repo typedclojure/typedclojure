@@ -13,7 +13,7 @@ All pull requests are squashed when merged, so the commit history doesn't matter
 It's not ok to force-push to branches on forks that send pull requests to this repo.
 
 To prevent this problem, please enforce append-only branches for _all_ branches on your fork, with the following:
-1. To to "Settings"
+1. Go to "Settings" on your fork (`https://github.com/<user>/typedclojure`)
 2. "New ruleset” => “New branch ruleset”
 3. "Name" => "Append-only branches"
 4. “Enforcement status" => "Enabled”
