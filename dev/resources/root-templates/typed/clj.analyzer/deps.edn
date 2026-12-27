@@ -22,6 +22,9 @@
             :extra-deps
             {org.clojure/tools.analyzer.jvm {:mvn/version "{◊tools-analyzer-jvm-mvn-version◊}"}
              criterium/criterium {:mvn/version "0.4.5"}}}
+           ;; runs the tests under the latest supported Clojure (see script/test-clj-latest)
+           :clojure-latest
+           {:override-deps {org.clojure/clojure {:mvn/version "{◊clojure-mvn-version◊}"}}}
            :codox
            {:extra-deps {codox/codox {:mvn/version "{◊codox-mvn-version◊}"}}
             :extra-paths ["script"]

@@ -104,17 +104,17 @@
 
 (defmethod -emit-form :set
   [{:keys [items]} opts]
-  (set (mapv #(-emit-form* % opts) items)))
+  (into #{} (map #(-emit-form* % opts)) items))
 
 (defmethod -emit-form :map
   [{:keys [keys vals]} opts]
-  (apply hash-map (interleave (mapv #(-emit-form* % opts) keys)
-                              (mapv #(-emit-form* % opts) vals))))
+  (apply array-map (interleave (mapv #(-emit-form* % opts) keys)
+                               (mapv #(-emit-form* % opts) vals))))
 
 (defmethod -emit-form :with-meta
   [{:keys [expr meta]} opts]
   (with-meta (-emit-form* expr opts)
-    (-emit-form* meta opts)))
+             (-emit-form* meta opts)))
 
 (defmethod -emit-form :do
   [{:keys [ret statements body?]} opts]
