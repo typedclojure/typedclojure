@@ -1,12 +1,15 @@
 (ns ^:typed.clojure typed-test.clj.analyzer
   (:require [clojure.test :refer :all]
-            [typed.clj.analyzer :as ana]))
+            [typed.clj.analyzer :as ana]
+            [typed.clj.analyzer.passes.emit-form :as emit-form]))
+
+(def this-ns (ns-name *ns*))
 
 (defmacro ast' [form]
-  `(ana/analyze '~form (ana/empty-env (ns-name *ns*)) (ana/default-opts)))
+  `(ana/analyze '~form (ana/empty-env this-ns) (ana/default-opts)))
 
 (defmacro ast [form]
-  `(ana/analyze+eval '~form (ana/empty-env (ns-name *ns*)) (ana/default-opts)))
+  `(ana/analyze+eval '~form (ana/empty-env this-ns) (ana/default-opts)))
 
 (deftest analyzer-test
   (is (= 1
@@ -35,10 +38,10 @@
                    (:require [typed.clojure :as t]))
                  (t/ann-form 'foo 'a)))
         :ret))
-  #?(:cljr 
+  #?(:cljr
      (is (= [:const Int64]
             ((juxt :op :val) (ast Int64))))
-     :default 	 
+     :default
      (is (= [:const Number]
             ((juxt :op :val) (ast Number)))))
   (is (= [:const clojure.lang.Compiler]
@@ -48,7 +51,7 @@
      :cljr
      (is (= [:static-field 'specials]
             ((juxt :op :field) (ast clojure.lang.Compiler/specials))))
-     :default   
+     :default
      (is (= [:static-field 'LOADER]
             ((juxt :op :field) (ast clojure.lang.Compiler/LOADER)))))
 
@@ -133,11 +136,11 @@
   (deftest array-class-literal-test
     #?(:cljr (is (= [:const System.Byte]
                     ;; CLR uses different syntax for arrays, test a simple type
-                    ((juxt :op :val) (ana/analyze+eval 'System.Byte (ana/empty-env (ns-name *ns*)) (ana/default-opts)))))
+                    ((juxt :op :val) (ana/analyze+eval 'System.Byte (ana/empty-env this-ns) (ana/default-opts)))))
        :default (is (= [:const (clojure.lang.RT/classForName "[[B")]
                        ;; Using `read-string` here because 'byte/2 is not even a valid
                        ;; symbol for pre-1.12 reader.
-                       ((juxt :op :result) (ana/analyze+eval (read-string "byte/2") (ana/empty-env (ns-name *ns*)) (ana/default-opts)))))))
+                       ((juxt :op :result) (ana/analyze+eval (read-string "byte/2") (ana/empty-env this-ns) (ana/default-opts)))))))
 
   (deftest method-reference-test
   #?@(:cljr 
@@ -171,3 +174,30 @@
               ((juxt :op :class :method :param-tags) (ast' ^{:param-tags [int int]} String/.substring))))
        (is (= [:instance-method java.lang.String 'substring [nil nil]]
               ((juxt :op :class :method :param-tags) (ast' ^{:param-tags [_ _]} String/.substring))))])))
+
+;; for list keys. Largest entry count an `apply array-map` keeps as a PersistentArrayMap
+;; before assoc of a new key promotes it to a PersistentHashMap.
+;; Clojure 1.9 keeps 9 entries; later versions (checked: 1.13) keep 8.
+(def pam-maximum
+  (if (= [1 9] ((juxt :major :minor) *clojure-version*)) 9 8))
+
+(deftest preserve-map-literal-evaluation-order
+  (testing "hash maps promote after pam-maximum entries with list keys"
+    (let [pam (apply array-map (mapcat (juxt list list) (range pam-maximum)))]
+      (is (instance? clojure.lang.PersistentArrayMap pam))
+      (is (instance? clojure.lang.PersistentHashMap (assoc pam () ())))))
+  (testing "evaluation order "
+    (let [f! (:result (ana/analyze+eval (let [gseen (gensym 'seen)]
+                                          (list `fn [gseen]
+                                                (apply array-map
+                                                       (mapcat #(do [`(vswap! ~gseen conj [:key ~%])
+                                                                     `(vswap! ~gseen conj [:val ~%])])
+                                                               (range (inc pam-maximum))))))
+                                        (ana/empty-env this-ns)
+                                        (ana/default-opts)))
+          seen (volatile! [])
+          out (f! seen)]
+      ;; final value is PHM since PersistentArrayMap/.canBePAM fails via Compiler$MapExpr/.eval => RT/map
+      (is (instance? clojure.lang.PersistentHashMap out))
+      ;; but evaluation order was preserved
+      (is (= @seen (mapcat #(do [[:key %] [:val %]]) (range (inc pam-maximum))))))))
