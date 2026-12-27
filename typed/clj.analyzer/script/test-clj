@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+echo "Running analyzer tests under earliest supported Clojure"
+./script/test-clj-earliest "$@"
+echo "Running analyzer tests under latest supported Clojure"
+./script/test-clj-latest "$@"

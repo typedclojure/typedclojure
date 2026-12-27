@@ -1,3 +1,6 @@
-#!/bin/sh
+#!/usr/bin/env bash
 
-clojure "$@" -M:test:runner
+set -euo pipefail
+
+echo "Running analyzer tests under Clojure (JVM)"
+./script/test-clj "$@"
