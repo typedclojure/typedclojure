@@ -102,4 +102,3 @@
           (is (= "hello lsp\n" (.toString out "UTF-8")))))
       (finally
         (server/stop-server srv)))))
-
