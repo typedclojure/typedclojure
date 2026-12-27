@@ -1,12 +1,8 @@
 name: Test
 
-# typedclojure/typedclojure: push builds (all branches) and scheduled runs, no PR builds.
-# Every other repo: PR builds only, no push or scheduled builds.
-# workflow_dispatch runs anywhere.
 on:
   workflow_dispatch:
   push:
-  pull_request:
   schedule:
     # Every Monday and Friday at 1PM UTC (9AM EST)
     - cron: "0 13 * * 1,5"
@@ -17,14 +13,7 @@ env:
 
 jobs:
   setup:
-    if: >-
-      ${{
-        github.event_name == 'workflow_dispatch'
-        || (github.repository == 'typedclojure/typedclojure'
-            && (github.event_name == 'push' || github.event_name == 'schedule'))
-        || (github.repository != 'typedclojure/typedclojure'
-            && github.event_name == 'pull_request')
-      }}
+    if: ${{ github.repository == 'typedclojure/typedclojure' || github.event_name != 'schedule' }}
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
