@@ -17,7 +17,9 @@
 (defn remove* [old rem opts]
   (let [old (c/fully-resolve-type old opts)
         rem (c/fully-resolve-type rem opts)
-        initial (if (sub/subtype? old rem opts)
+        ;; nothing is known of an Unchecked value, so a test cannot rule it out
+        unknown? (or (r/maybe-unchecked? old) (r/Unchecked? rem))
+        initial (if (and (not unknown?) (sub/subtype? old rem opts))
                   (r/Bottom) ;the empty type
                   (cond
                     ;FIXME TR also tests for App? here. ie (or (r/Name? old) (App? old))
@@ -34,4 +36,4 @@
                                              (remove* b rem opts)
                                              opts))
                     :else old))]
-    (if (sub/subtype? old initial opts) old initial)))
+    (if (and (not unknown?) (sub/subtype? old initial opts)) old initial)))

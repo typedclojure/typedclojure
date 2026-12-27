@@ -126,6 +126,15 @@
 (defn sorted-type-set [ts]
   (into (sorted-set) ts))
 
+(t/ann maybe-unchecked? [t/Any :-> t/Bool])
+(defn maybe-unchecked?
+  "True if t is Unchecked or a union with it. Nothing is known of such a value, though
+  subtyping says it is of any type, so subtyping must not be used to rule it out."
+  [t]
+  (boolean
+    (or (Unchecked? t)
+        (and (Union? t) (some Unchecked? (:types t))))))
+
 ;temporary union maker
 (t/ann Un [Type :* -> Union])
 (defn- Un [& types]

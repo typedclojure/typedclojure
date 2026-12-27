@@ -2,3 +2,4 @@
 - add typing rule for `clojure.test/deftest`
 - Exceptions thrown while checking a top-level form are reported as internal errors at that form, and checking continues with the next form instead of crashing the checker
 - `emit-form` keeps the order of the entries of a map literal, so evaluating the emitted form runs their side effects in the order of the source
+- An `Unchecked` value (`:unannotated-var :unchecked`) is no longer treated as impossible: both branches of a test on it are checked, `(if c unchecked nil)` keeps the unchecked member, and a type variable inferred from it is `Unchecked` instead of `Nothing`. Code after such expressions is now checked and may report new errors. Fixes #187

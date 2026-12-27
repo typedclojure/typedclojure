@@ -70,14 +70,16 @@
       (fl/NoProposition? f) f)))
 
 (defn- add-extra-proposition
-  "If provided a type t, then add the proposition (is t k).
+  "If provided a type t, then add the proposition (is t k), unless t is unknown.
   Helper function."
   [fl k t opts]
   {:pre [(fl/Proposition? fl)
          (fl/name-ref? k)
          ((some-fn false? nil? r/Type?) t)]
    :post [(fl/Proposition? %)]}
-  (let [extra-proposition (if t (fl/TypeProposition-maker t nil k) fl/-top)]
+  (let [extra-proposition (if (and t (not (r/maybe-unchecked? t)))
+                            (fl/TypeProposition-maker t nil k)
+                            fl/-top)]
     (letfn [(add-extra-proposition [f]
               {:pre [(fl/Proposition? f)]
                :post [(fl/Proposition? %)]}
