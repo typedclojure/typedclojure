@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+# Babashka does not take Clojure CLI args (e.g. -P -Sdeps from CI), so do not forward them.
+bb test-bb
