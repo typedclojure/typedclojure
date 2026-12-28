@@ -8,14 +8,15 @@
 
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.utils
   (:refer-clojure :exclude [defrecord defprotocol])
-  (:require [typed.clojure :as t]
-            [clojure.core.typed.util-vars :as uvs]
-            [typed.cljc.runtime.env-utils :as env-utils]
-            [clojure.repl :as repl]
+  (:require [typed.clojure #?(:scittle :as-alias :default :as) t]
+            [clojure.core.typed.util-vars #?(:scittle :as-alias :default :as) uvs]
+            #?(:clj [typed.cljc.runtime.env-utils :as env-utils])
+            #?(:clj [clojure.repl :as repl])
             [clojure.set :as set]))
 
-(t/ann cs-gen-exn Exception)
-(def cs-gen-exn (Exception. "Constraint generation failed."))
+#?(:clj (t/ann cs-gen-exn Exception))
+#?(:clj (def cs-gen-exn (Exception. "Constraint generation failed.")))
+#?(:scittle (def cs-gen-exn (js/Error. "Constraint generation failed.")))
 
 (defmacro handle-cs-gen-failure [& body]
   `(try
@@ -51,9 +52,52 @@
                                      [~@(map #(nth % 2) (partition 3 fields)) (t/Option (t/Map t/Any t/Any)) :? :-> ~nme])
             (with-meta (meta &form)))))
 
-(t/def ^:const default-xor :- Long, 1)
+#?(:clj (t/def ^:const default-xor :- Long, 1))
 
-(t/tc-ignore
+(defn update-deftype-maker [maker compute-valAt fields meta-field clsym this cases]
+  {:pre [(symbol? clsym)
+         (every? vector? cases)]}
+  (let [ks (map first cases)
+        fset (into #{} (map keyword) fields)
+        _ (assert (every? simple-keyword? ks))
+        _ (assert (apply distinct? ks))
+        kw->case (zipmap (map first cases)
+                         (map rest cases))
+        gthis (with-meta (gensym 'this) {:tag clsym})
+        lookup-kw (fn [k]
+                    {:pre [(simple-keyword? k)]}
+                    (assert (fset k) (str "Can only update fields " fset ": " k))
+                    (if-some [f (get compute-valAt k)]
+                      ((eval f) gthis)
+                      (list (symbol (str ".-" (name k))) gthis)))
+        gchanged? (gensym 'changed)
+        lcases (into {} (map (fn [k]
+                               (let [c (kw->case k)
+                                     _ (assert (seq c))]
+                                 [k [;; local
+                                     (gensym (symbol (name k)))
+                                     ;; rhs
+                                     `(let [prev# ~(lookup-kw k)
+                                            next# (~(first c) prev# ~@(rest c))]
+                                        (when-not (identical? prev# next#)
+                                          (vreset! ~gchanged? true))
+                                        next#)]])))
+                     ks)]
+    `(let [~gthis ~this
+           ~gchanged? (volatile! false)
+           ~@(mapcat lcases ks)]
+       (if (deref ~gchanged?)
+         (~maker ~@(sequence (comp
+                               (map keyword)
+                               (map (fn [kw]
+                                      (if-let [[_ [lhs]] (find lcases kw)]
+                                        lhs
+                                        (lookup-kw kw)))))
+                             fields)
+                 (. ~gthis ~(symbol (str "-" meta-field))))
+         ~gthis))))
+
+#?(:clj (t/tc-ignore
 
 (defmacro or-non-zero
   ([] 0)
@@ -189,49 +233,6 @@
 
        ~@methods*)))
 
-(defn update-deftype-maker [maker compute-valAt fields meta-field clsym this cases]
-  {:pre [(symbol? clsym)
-         (every? vector? cases)]}
-  (let [ks (map first cases)
-        fset (into #{} (map keyword) fields)
-        _ (assert (every? simple-keyword? ks))
-        _ (assert (apply distinct? ks))
-        kw->case (zipmap (map first cases)
-                         (map rest cases))
-        gthis (with-meta (gensym 'this) {:tag clsym})
-        lookup-kw (fn [k]
-                    {:pre [(simple-keyword? k)]}
-                    (assert (fset k) (str "Can only update fields " fset ": " k))
-                    (if-some [f (get compute-valAt k)]
-                      ((eval f) gthis)
-                      (list (symbol (str ".-" (name k))) gthis)))
-        gchanged? (gensym 'changed)
-        lcases (into {} (map (fn [k]
-                               (let [c (kw->case k)
-                                     _ (assert (seq c))]
-                                 [k [;; local
-                                     (gensym (symbol (name k)))
-                                     ;; rhs
-                                     `(let [prev# ~(lookup-kw k)
-                                            next# (~(first c) prev# ~@(rest c))]
-                                        (when-not (identical? prev# next#)
-                                          (vreset! ~gchanged? true))
-                                        next#)]])))
-                     ks)]
-    `(let [~gthis ~this
-           ~gchanged? (volatile! false)
-           ~@(mapcat lcases ks)]
-       (if (deref ~gchanged?)
-         (~maker ~@(sequence (comp
-                               (map keyword)
-                               (map (fn [kw]
-                                      (if-let [[_ [lhs]] (find lcases kw)]
-                                        lhs
-                                        (lookup-kw kw)))))
-                             fields)
-                 (. ~gthis ~(symbol (str "-" meta-field))))
-         ~gthis))))
-
 (defn emit-deftype [original-ns def-kind name-sym fields invariants {methods* :methods :keys [computed-fields ctor-meta compute-valAt compare-self] :as opt}]
   (assert (symbol? name-sym))
   (let [classname (with-meta (symbol (str (namespace-munge *ns*) "." name-sym)) (meta name-sym))
@@ -319,17 +320,152 @@
 (defspecial object)
 (defspecial path)
 
-)
+))
 
-(t/ann typed-ns-opts [t/Any -> t/Any])
+#?(:scittle (do
+
+(defn- emit-deftype-scittle
+  "Emits a deftype for Scittle. The type implements the ClojureScript protocols
+  IEquiv, IHash, IMeta, IWithMeta, ILookup and IComparable, which are what the JVM
+  version gets from clojure.lang.IHashEq, IObj, ILookup and Comparable. Its
+  constructor is ->name-sym. Fields are read as locals inside its methods."
+  [original-ns def-kind name-sym fields invariants {methods* :methods :keys [computed-fields ctor-meta compute-valAt compare-self] :as opt}]
+  (assert (symbol? name-sym))
+  (let [->ctor (symbol (str "->" name-sym))
+        maker (with-meta (or (:maker-name opt) (symbol (str name-sym "-maker")))
+                         ctor-meta)
+        pred (or (:pred-name opt) (symbol (str name-sym "?")))
+        this (gensym 'this)
+        that (gensym 'that)
+        gs (gensym 'gs)
+        k (gensym 'k)
+        else* (gensym 'else)
+        acc (gensym 'acc)
+        ax (gensym 'x)
+        ay (gensym 'y)
+        meta-field '_meta
+        assertions (map #(do `(assert ~% [~@fields])) invariants)
+        ;; The value of field fld of obj: the local when obj is this, a computed
+        ;; lookup when there is one, and otherwise a field access.
+        field-of (fn [obj fld]
+                   (cond
+                     (contains? compute-valAt (keyword fld)) ((eval (get compute-valAt (keyword fld))) obj)
+                     (= obj this) (symbol (str fld))
+                     :else (list '. obj (symbol (str "-" fld)))))]
+    `(do
+       (declare ~maker)
+       (deftype ~name-sym [~@fields ~meta-field]
+         ~'IEquiv
+         (~'-equiv [~this ~that]
+           (boolean (and (instance? ~name-sym ~that)
+                         ~@(for [f fields]
+                             `(= ~(field-of this f) ~(field-of that f))))))
+         ~'IHash
+         (~'-hash [~this] (hash [~@(map #(field-of this %) fields)]))
+         ~'IMeta
+         (~'-meta [~this] ~meta-field)
+         ~'IWithMeta
+         (~'-with-meta [~this ~gs] (~->ctor ~@(map #(field-of this %) fields) ~gs))
+         ~'ILookup
+         ;; Like the JVM version, a key that is not a field throws, even with a default.
+         (~'-lookup [~this ~k]
+           (case ~k
+             ~@(mapcat (fn [f] [(keyword f) (field-of this f)]) fields)
+             (throw (ex-info (str "lookup on " '~name-sym " " ~k) {}))))
+         (~'-lookup [~this ~k ~else*]
+           (case ~k
+             ~@(mapcat (fn [f] [(keyword f) (field-of this f)]) fields)
+             (throw (ex-info (str "lookup on " '~name-sym " " ~k) {}))))
+         ~'IComparable
+         (~'-compare [~this ~that]
+           (if (= ~this ~that)
+             0
+             (if (instance? ~name-sym ~that)
+               (reduce (fn [~acc [~ax ~ay]] (if (zero? ~acc) (compare ~ax ~ay) ~acc)) 0
+                       [~@(for [f fields
+                                :let [coerce (get compare-self f 'identity)]]
+                            `[(~coerce ~(field-of this f)) (~coerce ~(field-of that f))])])
+               (compare (str (type ~this)) (str (type ~that))))))
+         ~@methods*)
+       (swap! ~(symbol (str original-ns) (str "all-" def-kind "s")) conj '~name-sym)
+       (defn ~pred [a#] (instance? ~name-sym a#))
+       (let [gcompute-valAt# ~compute-valAt]
+         (defmacro ~(symbol (str "update-" (name name-sym)))
+           [this# & cases#]
+           (update-deftype-maker '~maker gcompute-valAt# '~fields '~meta-field '~name-sym this# cases#)))
+       (defn ~maker
+         ([~@fields]
+          (let [~@computed-fields]
+            ~@assertions
+            (~->ctor ~@fields nil)))
+         ([~@fields meta#]
+          (let [~@computed-fields]
+            ~@assertions
+            (~->ctor ~@fields meta#)))))))
+
+(defmacro mk-scittle
+  "The Scittle counterpart of `mk`: defines the type `name-sym` unless it is already defined."
+  [original-ns def-kind name-sym fields invariants & {:keys [methods computed-fields maker-name] :as opts}]
+  (when-not (resolve name-sym)
+    (let [unannotated-fields (loop [out []
+                                    fields (seq fields)]
+                               (if (nil? fields)
+                                 out
+                                 (let [fst (first fields)]
+                                   (if (keyword? fst)
+                                     (recur out (nnext fields))
+                                     (recur (conj out fst) (next fields))))))]
+      (emit-deftype-scittle original-ns def-kind name-sym unannotated-fields invariants opts))))
+
+(defmacro defspecial
+  "Defines the registry of types, propositions, objects or paths `name`, and the
+  macro def-<name> that defines one, as the JVM version does."
+  [name]
+  (let [all-entries (symbol (str "all-" name "s"))]
+    `(do (defn ~(symbol (str name "="))
+           [t1# t2#]
+           (= t1# t2#))
+         (defn ~(symbol (str name "<"))
+           [t1# t2#]
+           (neg? (compare t1# t2#)))
+         (def ~all-entries (atom #{}))
+         (defmacro ~(with-meta (symbol (str "def-" name))
+                               {::t/ignore true})
+           [name# fields# doc# invariants# & opts#]
+           `(mk-scittle ~'~(ns-name *ns*)
+                        ~'~name
+                        ~name#
+                        ~fields#
+                        ~invariants#
+                        ~@opts#)))))
+
+(defspecial type)
+(defspecial proposition)
+(defspecial object)
+(defspecial path)
+
+(defn pad-right
+  "Pad s with v until length cnt."
+  [cnt s v]
+  {:pre [(integer? cnt)
+         (<= (count s) cnt)]
+   :post [(= cnt (count %))]}
+  (concat s
+          (repeat (- cnt (count s)) v)))
+
+))
+
+#?(:clj (t/ann typed-ns-opts [t/Any -> t/Any]))
 (defn typed-ns-opts [ns]
   (-> ns meta :core.typed))
 
-(t/ann demunge-ns [(t/U t/Sym t/Str) -> t/Sym])
-(defn demunge-ns [nsym]
-  (symbol (repl/demunge (str nsym))))
+#?(:clj (t/ann demunge-ns [(t/U t/Sym t/Str) -> t/Sym]))
+#?(:clj (defn demunge-ns [nsym]
+  (symbol (repl/demunge (str nsym)))))
+#?(:scittle (defn demunge-ns [nsym]
+  (symbol (str nsym))))
 
-(t/tc-ignore
+#?(:clj (t/tc-ignore
 ;; multimethods for dispatching on special forms like (do ::special-form ::foobar ...)
 (defn internal-dispatch-val [expr]
   (:form (second (:statements expr))))
@@ -426,4 +562,4 @@
 
 (defn expr->checker [expr]
   (get-in expr ))
-)
+))

@@ -25,6 +25,9 @@
   collections, (quote x), (do ...), (if ...), (let* ...), (loop* ...),
   (recur ...), (fn* ...), (var x), (throw x) and invocations.
 
+  The common macros are desugared to these forms, without destructuring:
+  let, loop, fn, when, when-not, if-let, when-let, cond, and, or, -> and ->>.
+
   Entry points: `analyze` (a form to a fully analyzed AST, in the current
   namespace) and `default-opts`."
   (:require [typed.cljc.analyzer :as ana]
@@ -32,11 +35,132 @@
 
 (def ^:private rejected-heads
   "Special forms and macros that the portable analyzer would otherwise analyze.
-  Those that need host support it does not have are rejected, and so are the
-  macros, which are not macroexpanded here."
+  Those that need host support it does not have are rejected. The macros in
+  `desugarers` are expanded before this check, so they are not listed here."
   '#{def set! new . try catch finally letfn* monitor-enter monitor-exit
-     reify* deftype* case* import* js* let fn defn loop when when-not when-let
-     if-let cond and or -> ->> ns})
+     reify* deftype* case* import* js* defn ns})
+
+(defn- binding-pairs
+  "The [sym init] pairs of the binding vector `bindings` of `form`. Rejects
+  destructuring, which is not supported."
+  [bindings form]
+  (when-not (and (vector? bindings) (even? (count bindings)))
+    (throw (ex-info (str "Bindings must be a vector of symbol/value pairs: " (pr-str form))
+                    {:form form})))
+  (let [pairs (partition 2 bindings)]
+    (doseq [[sym _] pairs]
+      (when-not (symbol? sym)
+        (throw (ex-info (str "Destructuring is not supported: " (pr-str form))
+                        {:form form}))))
+    pairs))
+
+(defn- desugar-let [form]
+  (let [[_ bindings & body] form]
+    (binding-pairs bindings form)
+    `(let* ~bindings (do ~@body))))
+
+(defn- desugar-loop [form]
+  (let [[_ bindings & body] form]
+    (binding-pairs bindings form)
+    `(loop* ~bindings (do ~@body))))
+
+(defn- desugar-fn [form]
+  (let [[_ & args] form
+        [fn-name args] (if (symbol? (first args))
+                         [(first args) (rest args)]
+                         [nil args])
+        arities (if (vector? (first args)) [args] args)]
+    (doseq [[params] arities]
+      (when-not (and (vector? params) (every? #(or (symbol? %) (= '& %)) params))
+        (throw (ex-info (str "Destructuring is not supported: " (pr-str form))
+                        {:form form}))))
+    `(fn* ~@(when fn-name [fn-name])
+          ~@(for [[params & body] arities]
+              (list params (cons 'do body))))))
+
+(defn- desugar-when [form]
+  (let [[_ test & body] form]
+    `(if ~test (do ~@body) nil)))
+
+(defn- desugar-when-not [form]
+  (let [[_ test & body] form]
+    `(if ~test nil (do ~@body))))
+
+(defn- desugar-if-let [form]
+  (let [[_ bindings then else] form
+        [[sym init] :as pairs] (binding-pairs bindings form)
+        tmp (gensym "if-let-tmp")]
+    (when-not (= 1 (count pairs))
+      (throw (ex-info (str "if-let takes one binding: " (pr-str form)) {:form form})))
+    `(let* [~tmp ~init]
+       (if ~tmp (let* [~sym ~tmp] ~then) ~else))))
+
+(defn- desugar-when-let [form]
+  (let [[_ bindings & body] form
+        [[sym init] :as pairs] (binding-pairs bindings form)
+        tmp (gensym "when-let-tmp")]
+    (when-not (= 1 (count pairs))
+      (throw (ex-info (str "when-let takes one binding: " (pr-str form)) {:form form})))
+    `(let* [~tmp ~init]
+       (if ~tmp (let* [~sym ~tmp] (do ~@body)) nil))))
+
+(defn- desugar-cond [form]
+  (let [clauses (rest form)]
+    (when (odd? (count clauses))
+      (throw (ex-info (str "cond requires an even number of forms: " (pr-str form))
+                      {:form form})))
+    (reduce (fn [acc [test expr]] `(if ~test ~expr ~acc))
+            nil
+            (reverse (partition 2 clauses)))))
+
+(defn- desugar-and [form]
+  (let [[_ & xs] form]
+    (cond
+      (empty? xs) true
+      (empty? (rest xs)) (first xs)
+      :else (let [tmp (gensym "and-tmp")]
+              `(let* [~tmp ~(first xs)]
+                 (if ~tmp ~(list* 'and (rest xs)) ~tmp))))))
+
+(defn- desugar-or [form]
+  (let [[_ & xs] form]
+    (cond
+      (empty? xs) nil
+      (empty? (rest xs)) (first xs)
+      :else (let [tmp (gensym "or-tmp")]
+              `(let* [~tmp ~(first xs)]
+                 (if ~tmp ~tmp ~(list* 'or (rest xs))))))))
+
+(defn- thread-step
+  "Threads `acc` into `step` as the first argument (when `first?`) or the last."
+  [first? acc step]
+  (cond
+    (seq? step) (if first?
+                  (list* (first step) acc (rest step))
+                  (apply list (concat step [acc])))
+    :else (list step acc)))
+
+(defn- desugar-thread [first?]
+  (fn [form]
+    (let [[_ x & steps] form]
+      (reduce (fn [acc step] (thread-step first? acc step)) x steps))))
+
+(def ^:private desugarers
+  "Macros expanded by the Scittle analyzer, from the macro name to a function of
+  the form. Each expansion uses only special forms, these macros, and the
+  functions they call. Destructuring is rejected."
+  {'let desugar-let
+   'loop desugar-loop
+   'fn desugar-fn
+   'when desugar-when
+   'when-not desugar-when-not
+   'if-let desugar-if-let
+   'when-let desugar-when-let
+   'cond desugar-cond
+   'and desugar-and
+   'or desugar-or
+   '-> (desugar-thread true)
+   '->> (desugar-thread false)})
 
 (defn- qualify
   "Qualifies `sym` in the namespace of `env`, unless it is already qualified."
@@ -71,6 +195,18 @@
                       {:form form})))
     (ana/-parse form env opts)))
 
+(defn- macroexpand-1
+  "Expands the desugared macros in `desugarers`, unless the head is a local.
+  Any other form is returned unchanged."
+  [form env _opts]
+  (let [head (when (seq? form) (first form))]
+    (if (and (symbol? head)
+             (not (qualified-symbol? head))
+             (not (contains? (:locals env) head))
+             (contains? desugarers head))
+      ((get desugarers head) form)
+      form)))
+
 (defn default-opts
   "The opts for typed.cljc.analyzer under Scittle. Each hook is a function of
   the arguments the portable analyzer passes it."
@@ -78,7 +214,7 @@
   {::ana/unanalyzed unanalyzed
    ::ana/analyze-outer analyze-outer
    ::ana/parse parse
-   ::ana/macroexpand-1 (fn [form _env _opts] form)
+   ::ana/macroexpand-1 macroexpand-1
    ::ana/resolve-sym (fn [sym env _opts] (qualify env sym))
    ::ana/var? (fn [x _opts] (symbol? x))
    ::ana/var->sym (fn [v _opts] (when (symbol? v) v))

@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+# Runs the portable typed.clj.checker tests under Scittle, in Node (needs Node).
+# Runs from the repo root. Each ported source file is evaluated in dependency
+# order, before the tests in test-scittle/. Add a file to the list below when
+# it has been ported to load under Scittle.
+cd "$(dirname "$0")/../../.."
+script/test-scittle \
+  typed/clj.checker/src/typed/cljc/checker/utils.cljc \
+  -- typed/clj.checker/test/typed_test/cljc/checker/utils.cljc typed/clj.checker/test-scittle

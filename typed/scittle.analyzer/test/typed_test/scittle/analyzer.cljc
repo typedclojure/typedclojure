@@ -186,13 +186,31 @@
     (is (= :ctx/expr (:context (:env (first (:items (an/analyze [1])))))))
     (is (= :ctx/statement (:context (:env (first (:statements (an/analyze '(do 1 2))))))))))
 
+(deftest analyze-desugared-macros-test
+  (testing "let, loop and fn are analyzed as let*, loop* and fn*"
+    (is (= :let (:op (an/analyze '(let [a 1] a)))))
+    (is (= :loop (:op (an/analyze '(loop [a 1] (recur a))))))
+    (is (= :fn (:op (an/analyze '(fn [a] a))))))
+  (testing "when, cond and the threading macros are analyzed as their expansions"
+    (is (= :if (:op (an/analyze '(when true 1)))))
+    (is (= :if (:op (an/analyze '(cond true 1 :else 2)))))
+    (is (= :invoke (:op (an/analyze '(-> 1 inc))))))
+  (testing "and and or expand through a let, so they bind a temporary"
+    (is (= :let (:op (an/analyze '(and 1 2))))))
+  (testing "a cond with an odd number of forms is rejected"
+    (is (throws? #(an/analyze '(cond true))))))
+
 (deftest analyze-unsupported-test
   (testing "special forms and macros that are not supported are rejected"
     (doseq [form '[(def x 1) (set! x 1) (new Object) (. x foo) (try 1 (catch x e e))
-                   (letfn* [f (fn* [] 1)] 1) (let [a 1] a) (fn [x] x) (when true 1)
-                   (defn f [] 1) (ns foo) (-> 1 inc)]]
+                   (letfn* [f (fn* [] 1)] 1) (defn f [] 1) (ns foo)]]
       (is (throws? #(an/analyze form)) (str "expected " form " to be rejected"))))
-  (testing "a macro in a nested position is rejected too"
-    (is (throws? #(an/analyze '[1 (when true 2)]))))
+  (testing "a rejected macro is rejected, also in a nested position"
+    (is (throws? #(an/analyze '[1 (defn f [] 2)]))))
+  (testing "destructuring is rejected by the desugared macros"
+    (is (throws? #(an/analyze '(let [[a b] [1 2]] a))))
+    (is (throws? #(an/analyze '(fn [{:keys [a]}] a)))))
+  (testing "a symbol bound as a local is not a macro"
+    (is (= :let (:op (an/analyze '(let [when 1] when))))))
   (testing "() is a constant, as in typed.cljc.analyzer"
     (is (= :const (:op (an/analyze '()))))))
