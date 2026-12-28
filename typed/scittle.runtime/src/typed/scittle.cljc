@@ -21,7 +21,7 @@
   (let [qsym (if (qualified-symbol? varsym)
                varsym
                (symbol (str (ns-name *ns*)) (name varsym)))]
-    `((requiring-resolve 'typed.scittle.runtime/ann) '~qsym '~type)))
+    `((requiring-resolve 'typed.scittle.runtime/register-ann!) '~qsym '~type)))
 
 (defmacro defalias
   "Defines the type alias `name` for `type`, at runtime. An optional docstring may

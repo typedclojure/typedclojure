@@ -65,13 +65,3 @@
   (env/swap-checker! scittle-env/scittle-checker-atom
                      dissoc scittle-env/annotations-kw)
   nil)
-
-(defn ann
-  "Annotates the qualified symbol `qsym` with the type syntax `type-syntax`, at
-  runtime. Both arguments are values, so the caller quotes the type syntax.
-  typed.scittle/ann is the macro that qualifies the var and quotes the syntax, and
-  it is what user code calls.
-
-  eg. (ann 'foo.ns/x 'Long)"
-  [qsym type-syntax]
-  (register-ann! qsym type-syntax))
