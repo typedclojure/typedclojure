@@ -27,6 +27,12 @@ Check the cause before changing state: is the namespace in the REPL (`find-ns`),
 
 **Restart the REPL** only when the steps above don't fix the problem, or when you change a Maven or git dependency. Restarts are slow. To restart, call `./script/restart-repls`, then wait for `.nrepl-port` to reappear, polling for no more than 30 seconds.
 
+## Tracing
+
+The trace macros (`trace-event` and the older `trace`, `trace-when` and `trace-when-let`, in `typed.cljc.checker.utils`) read the system property `typed.cljc.checker.utils.trace` when they are expanded. When it is not `"true"`, they expand to nothing. Check it with `(System/getProperty "typed.cljc.checker.utils.trace")`.
+
+The lookup is dynamic, so you almost never need to restart the REPL for tracing. If the property is not `"true"`, set it in the REPL with `(System/setProperty "typed.cljc.checker.utils.trace" "true")`, then re-evaluate the traced form in its namespace, as in "Picking up changes" above. Re-evaluating the form expands the macro again.
+
 ## Experimenting with files on the classpath
 
 `./scratchpad` is on the classpath of the running REPL (the `:scratchpad` alias in `deps.edn`, which `script/repl` uses). Typed Clojure needs real files on the classpath to check them, so put experiment namespaces there and `require` them from the REPL, instead of evaluating everything with `-e`. For example, `scratchpad/my/experiment.clj` is `my.experiment`.

@@ -2252,12 +2252,6 @@
 
 (f/add-fold-case
   IInstantiateMany instantiate-many*
-  clojure.lang.IPersistentVector
-  (fn [v b->f outer sb replace]
-    (mapv sb v)))
-
-(f/add-fold-case
-  IInstantiateMany instantiate-many*
   B
   (fn [{:keys [idx] :as t} b->f outer sb replace]
     (if-some [image (lookup-b->f' idx b->f outer)]
@@ -2376,9 +2370,12 @@
 )
 
 (defn- instantiate-unwrapped
-  "Replace the de Bruijn indices in t, which is already unwrapped from its scopes, with the
-  free names images. t may be a Type, a Kind, or a vector of them, which is traversed in one pass."
-  [images t opts]
+  "Replace the de Bruijn indices in each of ts, which are already unwrapped from their scopes,
+  with the free names images. All of ts share one substitution and one set of opts.
+  Returns a vector of the results."
+  [images ts opts]
+  {:pre [(vector? ts)]
+   :post [(vector? %)]}
   (letfn [(replace [t b->f outer opts]
             (letfn [(sb
                       ([t] (sb t opts))
@@ -2393,7 +2390,9 @@
                    :b->f b->f
                    :sb sb
                    :replace replace}))))]
-    (replace t (object-array (rseq (vec images))) 0 (r/under-scope opts))))
+    (let [b->f (object-array (rseq (vec images)))
+          opts (r/under-scope opts)]
+      (mapv #(replace % b->f 0 opts) ts))))
 
 (t/ann ^:no-check instantiate-many [(t/Seqable t/Sym) p/IScope t/Any -> r/Type])
 (defn instantiate-many
@@ -2407,7 +2406,9 @@
   (let [n (count images)]
     (if (zero? n)
       sc
-      (instantiate-unwrapped images (r/remove-scopes n sc) opts))))
+      (let [res (first (instantiate-unwrapped images [(r/remove-scopes n sc)] opts))]
+        (u/trace-event {:event ::instantiate-many :names images :results [res]} opts)
+        res))))
 
 (defn instantiate-many-scopes
   "Like instantiate-many, for a vector of scopes that each bind the same names.
