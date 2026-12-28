@@ -590,3 +590,13 @@
                   f :- (t/All [x] [(t/Deref x) :-> (t/Deref x)])]
                :- t/Nothing
                (f a))))
+
+(deftest cs-gen-poly-left-bounded-tvar-test
+  (testing "constraining a bounded polymorphic type on the left uses the bounds of its fresh names, so it fails as a constraint failure, not as an internal error"
+    (let [opts (clj-opts)
+          S (parse-clj `(t/All [[x# :< t/Num]] (t/U x# t/Str)))
+          T (parse-clj `t/Num)
+          e (try (sut/cs-gen #{} {} {} S T opts)
+                 nil
+                 (catch Throwable e e))]
+      (is (= "Constraint generation failed." (ex-message e))))))
