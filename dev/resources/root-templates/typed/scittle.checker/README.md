@@ -10,6 +10,8 @@
 
 A type checker for Scittle forms, built on typed.scittle.analyzer and typed.scittle.runtime. Experimental: it infers the types of constants, vectors and annotated symbols, and checks them against an expected type.
 
+Try it in the browser: [the typed.scittle REPL](https://typedclojure.github.io/typedclojure/typed/scittle.checker/web/index.html).
+
 ## Releases and Dependency Information
 
 Latest stable release is {◊typedclojure-stable-mvn-version◊}.

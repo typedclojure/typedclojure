@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>typed.scittle REPL</title>
+    <style>
+      body { font-family: ui-monospace, Menlo, Consolas, monospace; margin: 0;
+             display: flex; flex-direction: column; height: 100vh; }
+      #log { flex: 1; overflow-y: auto; padding: 1em; }
+      .entry .src { color: #1a5fb4; margin: 0.4em 0 0; }
+      .entry .out { margin: 0 0 0.6em; white-space: pre-wrap; }
+      .entry .type { color: #26a269; margin: 0; white-space: pre-wrap; }
+      .entry .unchecked { color: #888; margin: 0; white-space: pre-wrap; }
+      .entry .value { margin: 0 0 0.6em; white-space: pre-wrap; }
+      .entry .error { color: #c01c28; margin: 0 0 0.6em; white-space: pre-wrap; }
+      #form { border-top: 1px solid #ccc; padding: 0.5em 1em; }
+      #input { width: 100%; box-sizing: border-box; font: inherit; resize: vertical; }
+      pre { margin: 0; font: inherit; }
+    </style>
+    <script src="js/scittle.js"></script>
+    <script src="js/scittle.pprint.js"></script>
+  </head>
+  <body>
+    <div id="log"></div>
+    <div id="form">
+      <textarea id="input" rows="2" spellcheck="false"
+                placeholder="(ann inc1 Long)   Enter runs a finished form; Shift-Enter adds a line"></textarea>
+    </div>
+
+    <!-- The type checker and its runtime, in dependency order. These are the
+         same .cljc files the typed.scittle tests run under Node
+         (see script/test-scittle). Paths are relative to this page, which is
+         served from the repository root by script/web (in typed/scittle.checker). -->
+    <script type="application/x-scittle" src="../../clj.runtime/src/typed/cljc/runtime/env.cljc"></script>
+    <script type="application/x-scittle" src="../../scittle.runtime/src/typed/scittle/runtime/env.cljc"></script>
+    <script type="application/x-scittle" src="../../scittle.runtime/src/typed/scittle/runtime.cljc"></script>
+    <script type="application/x-scittle" src="../../scittle.analyzer/src/typed/scittle/analyzer.cljc"></script>
+    <script type="application/x-scittle" src="../../scittle.checker/src/typed/scittle/checker.cljc"></script>
+
+    <!-- The browser front end. -->
+    <script type="application/x-scittle" src="app/repl.cljs"></script>
+  </body>
+</html>
