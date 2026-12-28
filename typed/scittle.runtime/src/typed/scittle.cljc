@@ -19,18 +19,16 @@
   qualified in the current namespace. `type` is not evaluated. Expands to a call
   of the function typed.scittle.runtime/ann."
   [varsym type]
-  (let [qsym (if (qualified-symbol? varsym)
-               varsym
-               (symbol (str (ns-name *ns*)) (name varsym)))]
+  (let [qsym ((requiring-resolve 'typed.scittle.runtime/qualify-sym) *ns* (ns-aliases *ns*) varsym)]
     `((requiring-resolve 'typed.scittle.runtime/register-ann!) '~qsym '~type)))
 
 (defmacro defalias
   "Defines the type alias `name` for `type`, at runtime. An optional docstring may
-  come before the type. `name` is qualified in the current namespace. Neither
+  come before the type. `name` is qualified as `ann` qualifies its var. Neither
   argument is evaluated. Expands to a call of typed.scittle.runtime/register-alias!."
   [name & args]
   (let [type (last args)
-        qsym (symbol (str (ns-name *ns*)) (str name))]
+        qsym ((requiring-resolve 'typed.scittle.runtime/qualify-sym) *ns* (ns-aliases *ns*) (symbol (str name)))]
     `((requiring-resolve 'typed.scittle.runtime/register-alias!) '~qsym '~type)))
 
 (defmacro ann-many

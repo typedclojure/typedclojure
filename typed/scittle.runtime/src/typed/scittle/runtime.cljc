@@ -25,6 +25,25 @@
   (:require [typed.cljc.runtime.env :as env]
             [typed.scittle.runtime.env :as scittle-env]))
 
+(defn- namespace-sym [ns]
+  (if (symbol? ns) ns (ns-name ns)))
+
+(defn qualify-sym
+  "Qualifies the symbol `sym` as the annotation macros do, for the namespace
+  `current-ns` (a symbol or namespace) whose aliases are `aliases` (a map from
+  alias symbol to namespace symbol or namespace).
+
+  An unqualified `sym` is qualified in `current-ns`. A qualified `sym` whose
+  namespace part is an alias is qualified with the aliased namespace, so
+  `env/X` becomes `full.ns.name/X`. Any other qualified `sym` is returned as it
+  is."
+  [current-ns aliases sym]
+  (if (qualified-symbol? sym)
+    (if-let [target (get aliases (symbol (namespace sym)))]
+      (symbol (str (namespace-sym target)) (name sym))
+      sym)
+    (symbol (str (namespace-sym current-ns)) (name sym))))
+
 (defn register-ann!
   "Records that the qualified symbol `qsym` is annotated with the unevaluated
   type syntax `type-syntax`. Returns `qsym`."

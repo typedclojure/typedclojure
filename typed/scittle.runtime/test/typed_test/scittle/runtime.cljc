@@ -42,3 +42,23 @@
   (testing "typed.scittle/ann registers through the runtime"
     (is (= '(Vector Long)
            (rt/annotation 'typed-test.scittle.runtime/scittle-var)))))
+
+;; An annotation written with a namespace alias is qualified with the aliased namespace.
+(t/ann rt/aliased-var Long)
+
+(deftest qualify-sym-test
+  (testing "an unqualified symbol is qualified in the current namespace"
+    (is (= 'a.b/x (rt/qualify-sym 'a.b {} 'x))))
+  (testing "an unqualified symbol ignores the aliases, even one with its name"
+    (is (= 'a.b/env (rt/qualify-sym 'a.b '{env full.ns} 'env))))
+  (testing "a qualified symbol whose namespace is an alias is qualified with the aliased namespace"
+    (is (= 'full.ns/x (rt/qualify-sym 'a.b '{env full.ns} 'env/x))))
+  (testing "the current namespace and the aliases may be namespace objects"
+    (is (= 'typed.scittle.runtime/x
+           (rt/qualify-sym (find-ns 'typed-test.scittle.runtime)
+                           {'rt (find-ns 'typed.scittle.runtime)}
+                           'rt/x))))
+  (testing "a qualified symbol whose namespace is not an alias is kept as written"
+    (is (= 'other/x (rt/qualify-sym 'a.b '{env full.ns} 'other/x))))
+  (testing "an alias in an annotation is resolved by ann"
+    (is (= 'Long (rt/annotation 'typed.scittle.runtime/aliased-var)))))
