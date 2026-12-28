@@ -7,7 +7,8 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.type-ctors
-  (:refer-clojure :exclude [defrecord replace type #?(:clj requiring-resolve) repeatedly])
+  (:refer-clojure :exclude [defrecord replace type #?(:clj requiring-resolve) repeatedly
+                            #?(:scittle [class? bases])])
   (:require #?(:clj [clojure.core.cache :as cache])
             #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
             [clojure.string :as str]
@@ -102,6 +103,13 @@
                                    (->> (str (name s) hint))))))
      {:original-name s})))
 
+#?(:scittle (do
+(defn- class? [_]
+  (throw (ex-info "class? is not supported under Scittle" {}))))
+(defn- bases [_]
+  (throw (ex-info "bases is not supported under Scittle" {})))
+)
+
 (declare Un make-Union make-Intersection fully-resolve-type fully-resolve-non-rec-type flatten-unions)
 
 (t/ann bottom r/Type)
@@ -154,7 +162,7 @@
     (r/Value? t) (when (hmap-utils/valid-hmap-key-value? (:val t)) t)
   ))
 (defn upcast-PrimitiveArray [^PrimitiveArray t opts]
-  (RClass-of clojure.lang.Seqable [(-name 'typed.clojure/NilableNonEmptySeq (.output-type t))] opts))
+  (RClass-of 'clojure.lang.Seqable [(-name 'typed.clojure/NilableNonEmptySeq (.output-type t))] opts))
 
 ; Partial HMaps do not record absence of fields, only subtype to (APersistentMap t/Any t/Any)
 (t/ann ^:no-check upcast-hmap* 
@@ -328,11 +336,11 @@
        (cond->
          [(impl/impl-case opts
             :clojure (case kind
-                       :vector (RClass-of clojure.lang.APersistentVector [tp] opts)
+                       :vector (RClass-of 'clojure.lang.APersistentVector [tp] opts)
                        :seq (-name 'typed.clojure/ASeq tp)
-                       :list (RClass-of clojure.lang.PersistentList [tp] opts)
-                       :sequential (In [(RClass-of clojure.lang.IPersistentCollection [tp] opts)
-                                        (RClass-of clojure.lang.Sequential opts)]
+                       :list (RClass-of 'clojure.lang.PersistentList [tp] opts)
+                       :sequential (In [(RClass-of 'clojure.lang.IPersistentCollection [tp] opts)
+                                        (RClass-of 'clojure.lang.Sequential opts)]
                                        opts))
             :cljs (case kind
                     :vector (-name 'typed.clojure/Vec tp)
@@ -369,7 +377,7 @@
       (assert (<= min-count max-count)))
     (In [(r/make-CountRange min-count max-count)
          (impl/impl-case opts
-           :clojure (RClass-of ASeq [ss] opts)
+           :clojure (RClass-of 'clojure.lang.ASeq [ss] opts)
            :cljs (Protocol-of 'cljs.core/ISeq [ss] opts))]
         opts)))
 
@@ -798,7 +806,8 @@
 
 (t/ann Protocol-normal-extenders [(t/U Satisfies Protocol) t/Any -> (t/Set (t/U nil Class))])
 (defn Protocol-normal-extenders [p opts]
-  (set (extenders @(resolve-Protocol p opts))))
+  #?(:clj (set (extenders @(resolve-Protocol p opts)))
+     :scittle (throw (ex-info "Protocol-normal-extenders is not supported under Scittle" {}))))
 
 (t/ann ^:no-check Protocol-of [t/Sym (t/Seqable r/Type) :? t/Any -> r/Type])
 (defn Protocol-of
@@ -860,6 +869,7 @@
 
 (t/ann ^:no-check isa-DataType? [(t/U t/Sym Class) -> t/Any])
 (defn isa-DataType? [sym-or-cls]
+  #?(:clj (do
   #_{:pre [((some-fn symbol? class?) sym-or-cls)]}
   (let [cls (if (symbol? sym-or-cls)
               (coerce/symbol->Class sym-or-cls)
@@ -867,10 +877,13 @@
                   sym-or-cls))]
     (if (identical? cls clojure.lang.IType)
       false
-      (#?(:cljr .IsAssignableFrom :default .isAssignableFrom) clojure.lang.IType cls))))
+      (#?(:cljr .IsAssignableFrom :default .isAssignableFrom) clojure.lang.IType cls)))
+)
+     :scittle (throw (ex-info "isa-DataType? is not supported under Scittle" {}))))
 
 (t/ann ^:no-check isa-Record? [(t/U t/Sym Class) -> t/Any])
 (defn isa-Record? [sym-or-cls]
+  #?(:clj (do
   #_{:pre [((some-fn symbol? class?) sym-or-cls)]}
   (let [cls (if (symbol? sym-or-cls)
               (coerce/symbol->Class sym-or-cls)
@@ -879,7 +892,9 @@
     (if (identical? cls clojure.lang.IRecord)
       false
       #?(:cljr (.IsAssignableFrom clojure.lang.IRecord cls)
-         :default (.isAssignableFrom clojure.lang.IRecord cls)))))
+         :default (.isAssignableFrom clojure.lang.IRecord cls))))
+)
+     :scittle (throw (ex-info "isa-Record? is not supported under Scittle" {}))))
 
 (t/ann ^:no-check Record->HMap [DataType t/Any -> r/Type])
 (defn Record->HMap [r opts]
@@ -1180,8 +1195,8 @@
         cache-key rcls]
     (or (when supers-cache (@supers-cache cache-key))
         (let [cls (-> the-class coerce/symbol->Class)]
-          (if (identical? Object cls)
-            (sorted-set (RClass-of Object opts))
+          (if (identical? #?(:clj Object :scittle nil) cls)
+            (sorted-set (RClass-of #?(:clj Object :scittle 'java.lang.Object) opts))
             (let [replacements (if rclass?
                                  (RClass-replacements* rcls opts)
                                  {})
@@ -1204,7 +1219,7 @@
                                        (let [t (fully-resolve-type t opts)]
                                          (-> res (conj t) (into (RClass-supers* t opts))))))
                                    res replacements)
-                        (conj res (RClass-of Object opts))
+                        (conj res (RClass-of #?(:clj Object :scittle 'java.lang.Object) opts))
                         (into res (when rclass? (RClass-unchecked-ancestors* rcls opts))))
                   ;;FIXME just need to do this once generically at RClass declaration
                   _ (when-some [rclass-ancestor-groups (not-empty
@@ -1836,7 +1851,7 @@
            record-and-iseq? (fn [r s]
                               (and (r/Record? r)
                                    (ind/subtype? s (impl/impl-case opts
-                                                     :clojure (RClass-of clojure.lang.ISeq [r/-any] opts)
+                                                     :clojure (RClass-of 'clojure.lang.ISeq [r/-any] opts)
                                                      :cljs (Protocol-of 'cljs.core/ISeq [r/-any] opts))
                                                  opts)))]
        (cond 

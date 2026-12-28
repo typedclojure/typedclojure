@@ -55,3 +55,9 @@
       `(do (ann ~name ~type)
            (def ~name ~val)))
     `(def ~name ~(first args))))
+
+(defmacro tc-ignore
+  "Evaluates `body` without checking it. The checker does not check the body, so
+  at runtime this is just `do`."
+  [& body]
+  `(do ~@body))

@@ -55,6 +55,12 @@
      :post [(symbol? %)]}
   (symbol (#?(:cljr .FullName :default .getName) cls))))
 
+;; Scittle has no Class objects, so these throw when the checker needs one.
+#?(:scittle (defn symbol->Class [_]
+  (throw (ex-info "symbol->Class is not supported under Scittle" {}))))
+#?(:scittle (defn Class->symbol [_]
+  (throw (ex-info "Class->symbol is not supported under Scittle" {}))))
+
 (t/ann var->symbol [t/AnyVar -> t/Sym])
 (defn var->symbol [^Var var]
   {:pre [(var? var)]
