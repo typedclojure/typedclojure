@@ -145,9 +145,9 @@
 (def -nothing (Bottom))
 
 (t/ann Bottom? [t/Any -> t/Bool])
-(defn Bottom? [^Union a]
+(defn Bottom? [a]
   (if (Union? a)
-    (zero? (count (.types a)))
+    (zero? (count (:types a)))
     false))
 
 (u/def-type TCError []
@@ -293,13 +293,13 @@
 (t/ann scope-depth? [Scope Number [t/Any :-> t/Bool] :-> t/Bool])
 (defn scope-depth?
   "True if scope is has depth number of scopes nested"
-  [^Scope scope depth pred]
+  [scope depth pred]
   {:pre [(OR (Scope? scope)
              (Type? scope))
          (nat-int? depth)]}
   (if (Scope? scope)
-    (AND (= depth (.scopes scope))
-         (pred (.body scope)))
+    (AND (= depth (:scopes scope))
+         (pred (:body scope)))
     (AND (zero? depth)
          (pred scope))))
 
@@ -580,8 +580,8 @@
    :post [(OR (Type? %) (Kind? %))]}
   (if (zero? n)
     sc
-    (do (assert (= n (.scopes sc)) (str "Did not remove enough scopes " sc))
-        (.body sc))))
+    (do (assert (= n (:scopes sc)) (str "Did not remove enough scopes " sc))
+        (:body sc))))
 
 (defn under-scope [opts]
   (assoc opts ::vs/under-scope true))
