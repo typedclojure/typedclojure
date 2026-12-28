@@ -6,3 +6,4 @@
 - Fix internal errors `No bounds for x...` when reporting type errors for polymorphic applications
 - Add experimental Scittle type checker modules `typed.scittle.runtime` (`ann` records annotations at runtime), `typed.scittle.analyzer` and `typed.scittle.checker`, which check constants, vectors and annotated symbols
 - Add `clojure.lang.PersistentQueue` annotation with an element type parameter and alias `t/Queue`; `peek` and `pop` keep the element type of a queue
+- Fix internal error `No bounds for x...` when removing a type from a polymorphic type whose bounded type variables are used in its body
