@@ -1,5 +1,5 @@
-#!/bin/sh
+#!/usr/bin/env bash
 
-set -xe
+set -euo pipefail
 
 clojure "$@" -M:test:runner
