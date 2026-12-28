@@ -37,7 +37,22 @@
 ;; :cljs = ::clojurescript
 ;; :cljr = ::cljr
 ;; :unknown = ::unknown
+#?(:scittle
+(defmacro impl-case
+  "Scittle has one impl, ClojureScript, so this expands to the :cljs case."
+  [opts & {cljs-case :cljs unknown :unknown :as opt}]
+  (let [gopts (gensym 'opts)
+        gimpl (gensym 'impl)]
+    `(let [~gopts ~opts
+           ~gimpl (current-impl ~gopts)]
+       (case ~gimpl
+         ~clojurescript ~cljs-case
+         ~(if (contains? opt :unknown)
+            unknown
+            `(throw (ex-info (str "No case matched for impl-case: " ~gimpl) {}))))))))
+
 #?(:cljs :ignore
+:scittle :ignore
 :default
 (defmacro impl-case [opts & {clj-case :clojure cljs-case :cljs cljr-case :cljr unknown :unknown :as opt}]
   (let [bad (set/difference (set (keys opt)) #{:clojure :cljs :cljr :unknown})
@@ -306,6 +321,7 @@
 
 (defn cljs-checker []
   {:post [#?(:clj (instance? clojure.lang.IAtom %)
+             :scittle true
              :cljs (instance? Atom %))]}
   cljs-checker-atom)
 
@@ -367,7 +383,7 @@
           (str (.sym var)))))
 
 #?(:cljs :ignore :default
-(defn Class->symbol [^#?(:cljr Type :clj Class) cls]
+(defn Class->symbol [^#?(:cljr Type :default Class) cls]
   {:pre [(class? cls)]
    :post [(simple-symbol? %)]}
   (symbol (#?(:cljr .FullName :clj .getName) cls))))

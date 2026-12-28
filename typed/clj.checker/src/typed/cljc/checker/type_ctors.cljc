@@ -8,8 +8,8 @@
 
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.type-ctors
   (:refer-clojure :exclude [defrecord replace type #?(:clj requiring-resolve) repeatedly])
-  (:require [clojure.core.cache :as cache]
-            [typed.clojure :as t]
+  (:require #?(:clj [clojure.core.cache :as cache])
+            #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
             [clojure.string :as str]
             [typed.cljc.runtime.env-utils :as env-utils]
             [typed.cljc.runtime.env :as env]
@@ -20,8 +20,8 @@
             [clojure.core.typed.current-impl :as impl]
             [clojure.core.typed.errors :as err]
             [clojure.core.typed.util-vars :as vs]
-            [clojure.reflect :as reflect]
-            [clojure.repl :as repl]
+            #?(:clj [clojure.reflect :as reflect])
+            #?(:clj [clojure.repl :as repl])
             [clojure.set :as set]
             [typed.cljc.runtime.perf-utils :as perf :refer [vrepeatedly]]
             [typed.clj.checker.rclass-env :as rcls]
@@ -40,7 +40,7 @@
             [typed.cljc.checker.utils :as u :refer [OR AND]]
             [typed.clj.runtime.hmap-utils :as hmap-utils]
             typed.cljc.checker.coerce-ann)
-  (:import (clojure.lang ASeq)
+  #?(:clj (:import (clojure.lang ASeq)
            #?(:clj java.lang.reflect.Modifier)
            (typed.cljc.checker.type_rep HeterogeneousMap Poly TypeFn TApp Value
                                         Union Intersection F Function Mu B KwArgs KwArgsSeq KwArgsArray
@@ -60,9 +60,9 @@
            (typed.cljc.checker.proposition_rep NoProposition TopProposition BotProposition TypeProposition NotTypeProposition
                                                ImpProposition AndProposition OrProposition PropositionSet)
            (typed.cljc.checker.object_rep NoObject EmptyObject Path)
-           (typed.cljc.checker.path_rep KeyPE KeysPE ValsPE ClassPE NthPE CountPE KeywordPE SeqPE)))
+           (typed.cljc.checker.path_rep KeyPE KeysPE ValsPE ClassPE NthPE CountPE KeywordPE SeqPE))))
 
-(set! *warn-on-reflection* true)
+#?(:clj (set! *warn-on-reflection* true))
 
 (t/ann ^:no-check with-original-names [r/Type (t/U t/Sym (t/Seqable t/Sym)) -> r/Type])
 (defn- with-original-names [t names]
@@ -79,12 +79,13 @@
               (string? s))]
     :post [(simple-symbol? %)]}
    (with-meta
-     (clojure.lang.Symbol/intern
-       nil
-       #?(:cljr (str (name s) (.ToString (clojure.lang.RT/nextID)))
-          :default (-> (clojure.lang.RT/nextID)
-                       (Integer/toString)
-                       (->> (str (name s))))))
+     #?(:scittle (symbol (str (name s) (str (gensym ""))))
+        :default (clojure.lang.Symbol/intern
+                   nil
+                   #?(:cljr (str (name s) (.ToString (clojure.lang.RT/nextID)))
+                      :default (-> (clojure.lang.RT/nextID)
+                                   (Integer/toString)
+                                   (->> (str (name s)))))))
      {:original-name s}))
   ([s hint]
    {:pre [(or (simple-symbol? s)
@@ -92,12 +93,13 @@
           (string? hint)]
     :post [(simple-symbol? %)]}
    (with-meta
-     (clojure.lang.Symbol/intern
-       nil
-       #?(:cljr (str (name s) hint (.ToString (clojure.lang.RT/nextID)))
-          :default (-> (clojure.lang.RT/nextID)
-                       (Integer/toString)
-                       (->> (str (name s) hint)))))
+     #?(:scittle (symbol (str (name s) hint (str (gensym ""))))
+        :default (clojure.lang.Symbol/intern
+                   nil
+                   #?(:cljr (str (name s) hint (.ToString (clojure.lang.RT/nextID)))
+                      :default (-> (clojure.lang.RT/nextID)
+                                   (Integer/toString)
+                                   (->> (str (name s) hint))))))
      {:original-name s})))
 
 (declare Un make-Union make-Intersection fully-resolve-type fully-resolve-non-rec-type flatten-unions)
@@ -377,7 +379,10 @@
   (t/Map (t/Set r/Type) r/Type))
 
 (t/ann ^:no-check initial-Un-cache TypeCache)
-(def initial-Un-cache (cache/lu-cache-factory {} :threshold 256))
+(def initial-Un-cache
+  ;; Scittle has no clojure.core.cache, so its cache is an unbounded atom.
+  #?(:clj (cache/lu-cache-factory {} :threshold 256)
+     :scittle (atom {})))
 
 (declare flatten-intersections)
 
@@ -774,7 +779,7 @@
   {:pre [(symbol? sym)]
    :post [((some-fn symbol? nil?) %)]}
   (impl/assert-clojure opts)
-  (let [clstr (repl/demunge (str sym))
+  (let [clstr #?(:clj (repl/demunge (str sym)) :scittle (str sym))
         ;; replace final dot with /
         varstr (str/replace clstr #"\.([^.]+)$" "/$1")
         var-sym (symbol varstr)]

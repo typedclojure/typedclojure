@@ -6,9 +6,9 @@
 ;;   the terms of this license.
 ;;   You must not remove this notice, or any other, from this software.
 
-(ns ^:typed.clojure ^:no-doc typed.cljc.checker.coerce-ann
-  (:require [typed.clojure :as t]
-            clojure.core.typed.coerce-utils))
+(ns ^:typed.clojure typed.cljc.checker.errors-ann
+  (:require #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])))
 
-(t/ann ^:no-check clojure.core.typed.coerce-utils/Class->symbol [Class -> t/Sym])
-(t/ann ^:no-check clojure.core.typed.coerce-utils/symbol->Class [t/Sym -> Class])
+(t/ann ^:no-check clojure.core.typed.errors/deprecated-warn [t/Str t/Any -> nil])
+(t/ann ^:no-check clojure.core.typed.errors/int-error [t/Str -> t/Nothing])
+
