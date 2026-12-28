@@ -184,16 +184,18 @@
 (defn polyapp-type-error [fexpr args fexpr-type arg-ret-types expected opts]
   {:pre [((some-fn r/Poly? r/PolyDots?) fexpr-type)]
    :post [(r/TCResult? %)]}
-  ;; The body's free variables escape Poly-body*, so their bounds must stay in
-  ;; scope for the error reporting below (e.g. trim-arities subtype checks).
+  ;; The body's free variables escape Poly-body*/PolyDots-body*, so their bounds must
+  ;; stay in scope for the error reporting below (e.g. trim-arities subtype checks).
   ;; Otherwise checking a TApp like (Coll x) fails with "No bounds for x".
   (let [[fin opts] (if (r/Poly? fexpr-type)
                      (let [names (c/Poly-fresh-symbols* fexpr-type)
                            bbnds (c/Poly-bbnds* names fexpr-type opts)
                            opts (free-ops/with-bounded-frees opts names bbnds)]
                        [(c/Poly-body* names fexpr-type opts) opts])
-                     [(c/PolyDots-body* (c/PolyDots-fresh-symbols* fexpr-type) fexpr-type opts)
-                      opts])]
+                     (let [names (c/PolyDots-fresh-symbols* fexpr-type)
+                           bbnds (c/PolyDots-bbnds* names fexpr-type opts)
+                           opts (free-ops/with-bounded-frees opts names bbnds)]
+                       [(c/PolyDots-body* names fexpr-type opts) opts]))]
     (app-type-error {:fexpr fexpr :args args :fin fin :arg-ret-types arg-ret-types
                      :expected expected :poly? fexpr-type :opts opts})))
 

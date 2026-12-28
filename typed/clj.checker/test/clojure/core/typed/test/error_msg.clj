@@ -26,6 +26,14 @@
                    (compare start end)))
                (update :type-errors #(mapv (fn [e] (select-keys e [:type-error])) %)))))))
 
+(deftest polydots-app-on-any-args-is-type-error-test
+  (testing "polymorphic dotted application with Any args is reported as a type error, not an internal error"
+    (is (= [:typed.clojure/app-type-error]
+           (-> (check-ns-info 'clojure.core.typed.test.polydots-any-error)
+               extract-error-messages
+               :type-errors
+               (->> (mapv :type-error)))))))
+
 (defn- check-internal-error-messages [nsyms]
   (-> (check-ns-info nsyms)
       extract-error-messages
