@@ -8,6 +8,8 @@ cd "$(dirname "$0")/../../.."
 script/test-scittle \
   typed/clj.runtime/src/typed/cljc/runtime/env.cljc \
   typed/scittle.runtime/src/typed/scittle/runtime/env.cljc \
+  typed/clj.runtime/src/clojure/core/typed/internal.cljc \
+  typed/scittle.runtime/src/typed/scittle.cljc \
   typed/scittle.runtime/src/typed/scittle/runtime.cljc \
   typed/cljc.analyzer/src/typed/cljc/analyzer/utils.cljc \
   typed/cljc.analyzer/src/typed/cljc/analyzer/ast.cljc \

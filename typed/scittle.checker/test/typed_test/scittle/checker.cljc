@@ -9,12 +9,12 @@
 (ns typed-test.scittle.checker
   (:require #?(:clj [clojure.test :refer [deftest is testing]]
                :cljs [scittle.testing :refer [deftest is testing]])
-            [typed.scittle.checker :as c]
-            [typed.scittle.runtime :as rt]))
+            [typed.scittle :as t]
+            [typed.scittle.checker :as c]))
 
 ;; Annotations are registered when this namespace loads.
-(rt/ann 'typed-test.scittle.checker/an-int 'Long)
-(rt/ann 'typed-test.scittle.checker/an-vec '(Vector Long))
+(t/ann typed-test.scittle.checker/an-int Long)
+(t/ann typed-test.scittle.checker/an-vec (Vector Long))
 
 (deftest check-constant-test
   (testing "the type of a constant is its value"
