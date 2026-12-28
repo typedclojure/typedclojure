@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Runs the given Scittle test files under Node, after the given source files.
+# Usage: script/test-scittle <src.cljc>... -- <test.cljc>...
+# Fetches Scittle into target/scittle/ on first run (see script/scittle.version).
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+version=$(cat script/scittle.version)
+dest=target/scittle
+if [ ! -f "$dest/scittle.js" ] || [ ! -f "$dest/scittle.pprint.js" ]; then
+  mkdir -p "$dest"
+  base="https://cdn.jsdelivr.net/npm/scittle@${version}/dist"
+  for f in scittle.js scittle.pprint.js; do
+    curl -sfL -o "$dest/$f" "$base/$f"
+  done
+fi
+
+exec node script/scittle-test.js "$@"

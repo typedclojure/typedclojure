@@ -4,3 +4,4 @@
 - `emit-form` keeps the order of the entries of a map literal, so evaluating the emitted form runs their side effects in the order of the source
 - Fix internal error on unannotated `letfn` with no body statements (`Assert failed: (:op ast)`); it now reports the delayed `letfn requires annotation` error
 - Fix internal errors `No bounds for x...` when reporting type errors for polymorphic applications
+- Add experimental Scittle type checker modules `typed.scittle.runtime` (`ann` records annotations at runtime), `typed.scittle.analyzer` and `typed.scittle.checker`, which check constants, vectors and annotated symbols

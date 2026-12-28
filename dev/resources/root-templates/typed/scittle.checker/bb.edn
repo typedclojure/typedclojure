@@ -1,0 +1,8 @@
+{% do-not-edit-edn-comment %}
+{:paths ["src"]
+ :deps {org.typedclojure/typed.scittle.analyzer {:local/root "../scittle.analyzer"}
+        org.typedclojure/typed.scittle.runtime {:local/root "../scittle.runtime"}}
+ :tasks
+ {test-bb {:doc "Run Babashka tests"
+           :extra-paths ["test"]
+           :task bb-test-runner/run-tests}}}
