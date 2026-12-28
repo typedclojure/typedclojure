@@ -4,6 +4,6 @@
             [typed.clj.checker.test-utils :refer :all]))
 
 (deftest persistent-queue-empty-test
-  (is (instance?  clojure.lang.PersistentQueue clojure.lang.PersistentQueue/EMPTY))
+  (is (instance? clojure.lang.PersistentQueue clojure.lang.PersistentQueue/EMPTY))
   (is (empty? clojure.lang.PersistentQueue/EMPTY))
   (is-tc-e clojure.lang.PersistentQueue/EMPTY (t/Queue t/Nothing)))

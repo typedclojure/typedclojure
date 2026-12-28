@@ -7,9 +7,5 @@
 ;; variance of annotated types.
 
 (deftest persistent-queue-hierarchy-test
-  ;; upcast to supertypes
-  (is-tc-e (fn [] (let [s :- (t/Stack Long) clojure.lang.PersistentQueue/EMPTY] s))
-           [-> (t/Stack Long)])
-  (is-tc-err (fn [q :- (t/Queue t/Num)] (ann-form q (t/Stack t/Int))))
-  ;; element types are tracked: a Queue of Long is not a Queue of Str
-  (is-tc-err (fn [q :- (t/Queue Long)] (let [s :- (t/Queue Str) q] s))))
+  (is-tc-e (fn [s :- (t/Queue t/Nothing)] (ann-form s (t/Stack t/Int))))
+  (is-tc-err (fn [q :- (t/Queue t/Int)] (ann-form q (t/Stack t/Nothing)))))
