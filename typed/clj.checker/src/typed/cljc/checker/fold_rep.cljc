@@ -45,7 +45,7 @@
 
 ;visit a type nested inside ty
 (defmacro ^:private def-fold-default-protocol []
-  `(defprotocol IFoldDefault
+  `(defprotocol ~'IFoldDefault
      (~'fold-default* [~'ty ~'opts ~@default-params])))
 
 (def-fold-default-protocol)
@@ -79,7 +79,7 @@
          (swap! all-extra-params assoc '~qpname '~extra-params)
          ~call-mname-defmacro
          (extend-protocol ~qpname
-           Object ;; TODO replace with AnyType
+           #?(:scittle ~'default :default Object) ;; TODO replace with AnyType
            (~qmname [ty# opts# ~@default-gs ~@extra-gs]
              (let [~default-f (fn rec#
                                 ([ty#] (rec# ty# opts#))

@@ -352,6 +352,18 @@
            (case ~k
              ~@(mapcat (fn [f] [(keyword f) (field-of this f)]) fields)
              (throw (ex-info (str "lookup on " '~name-sym " " ~k) {}))))
+         ~'IAssociative
+         ;; Like the JVM version, a field key rebuilds the value, and not reconstructed when unchanged.
+         (~'-assoc [~this ~k ~gs]
+           (case ~k
+             ~@(mapcat (fn [f]
+                         [(keyword f)
+                          `(if (identical? ~gs ~(field-of this f))
+                             ~this
+                             (~maker ~@(map (fn [f'] (if (= f f') gs (field-of this f'))) fields)
+                                     ~(field-of this meta-field)))])
+                       fields)
+             (throw (ex-info (str "assoc on " '~name-sym " " ~k) {}))))
          ~'IComparable
          (~'-compare [~this ~that]
            (if (= ~this ~that)
