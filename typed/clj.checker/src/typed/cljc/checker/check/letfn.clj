@@ -29,8 +29,12 @@
         inits-expected
         ;try and find annotations, and throw a delayed error if not found
         ;(this expression returns nil)
-        (let [;throw away pass result so we can check body later
-              body (update-in body [:statements 0] ana2/run-passes opts)]
+        (let [;throw away pass result so we can check body later.
+              ;; the body may have no statements (eg., `(letfn [...] t)`), in which case
+              ;; there is no annotation to run passes over.
+              body (cond-> body
+                     (seq (:statements body))
+                     (update-in [:statements 0] ana2/run-passes opts))]
           (when (and (= :quote (-> body :statements first :op))
                      (= :const (-> body :statements first :expr :op))
                      (vector? (-> body :statements first :expr :val)))
