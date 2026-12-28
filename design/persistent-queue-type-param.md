@@ -34,7 +34,6 @@ queue is not registered with a type argument.
    cc/peek  (t/All [x] (t/IFn [(t/I t/NonEmptyCount (t/PersistentQueue x)) :-> x]
                               [(t/PersistentQueue x) :-> (t/Nilable x)]))
    cc/pop   (t/All [x] [(t/PersistentQueue x) :-> (t/PersistentQueue x)])
-   cc/conj  -- via existing IPersistentCollection, element type joins with the queue's type
    ```
 
    `peek` and `pop` on a plain `t/Stack` keep their existing overloads, so vectors and lists are
@@ -51,8 +50,8 @@ and `poll-ms` check with element type `Tok`, and `ann-form` casts are not needed
 
 ## Tests to add
 
-- `(peek (PersistentQueue/EMPTY-as (t/PersistentQueue Long)))` has type `Long` (nilable on the
-  unguarded overload).
+- Checking `(peek q)` with `q : (t/PersistentQueue Long)` gives `Long`, and `(t/Nilable Long)` for the
+  unguarded overload.
 - `pop` keeps the element type.
 - `(t/Stack ...)` behaviour for vectors and lists is unchanged (existing tests).
 
