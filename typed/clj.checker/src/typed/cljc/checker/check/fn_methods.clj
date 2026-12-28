@@ -122,7 +122,7 @@
    :post [((method-return? opts) %)]}
   (let [; unwrap polymorphic expected types
         ; unwrap polymorphic expected types, scoping their type variables in opts
-        {fin :body inst-frees :frees bnds :bnds poly? :kind opts :opts} (cu/unwrap-poly expected opts)
+        {fin :body inst-frees :frees poly? :kind :keys [bnds opts]} (cu/unwrap-poly expected opts)
         ; this should never fail due to function-type? check
         _ (assert (r/FnIntersection? fin))
         _ (when validate-expected-fn

@@ -1456,7 +1456,6 @@
   (mapv #(instantiate-many names % opts)
         (:bbnds poly)))
 
-
 (t/ann ^:no-check PolyDots-free-names* [Poly -> (t/Seqable t/Sym)])
 (defn ^:private PolyDots-free-names* [poly]
   {:pre [(r/PolyDots? poly)]
