@@ -4,8 +4,7 @@ set -euo pipefail
 
 # Runs the tests under Scittle, in Node (needs Node). Runs from the repo root.
 cd "$(dirname "$0")/../../.."
-exec script/test-scittle \
+script/test-scittle \
   typed/scittle.runtime/src/typed/scittle/runtime.cljc \
   typed/scittle.runtime/src/typed/skittle.cljc \
-  -- typed/scittle.runtime/test/typed_test/scittle/runtime.cljc \
-     typed/scittle.runtime/test/typed_test/scittle/skittle.cljc
+  -- typed/scittle.runtime/test

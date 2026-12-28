@@ -5,8 +5,8 @@ set -euo pipefail
 # Runs the tests under Scittle, in Node (needs Node). Runs from the repo root.
 # The dependencies are evaluated first, in dependency order.
 cd "$(dirname "$0")/../../.."
-exec script/test-scittle \
+script/test-scittle \
   typed/scittle.runtime/src/typed/scittle/runtime.cljc \
   typed/scittle.analyzer/src/typed/scittle/analyzer.cljc \
   typed/scittle.checker/src/typed/scittle/checker.cljc \
-  -- typed/scittle.checker/test/typed_test/scittle/checker.cljc
+  -- typed/scittle.checker/test
