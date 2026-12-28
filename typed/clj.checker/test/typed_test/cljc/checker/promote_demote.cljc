@@ -7,10 +7,14 @@
             [clojure.test :refer [deftest is testing]]
             [typed.clojure :as t]))
 
-(deftest demote-poly-bounded-tvar-test
-  (testing "demoting a Poly whose body mixes a bounded tvar with an outer variable does not fail with No bounds"
+(deftest promote-demote-bounded-tvar-test
+  (testing "promoting and demoting a Poly or PolyDots whose body mixes a bounded tvar with an outer variable does not fail with No bounds"
     (let [o0 (clj-opts)
           y (r/make-F 'y)
-          o (free-ops/with-bounded-frees o0 {y (r/-bounds r/-nothing (prs/parse-type `t/Num o0))})
-          T (prs/parse-type `(t/All [[x# :< t/Num]] (t/U x# ~'y)) o)]
-      (is (r/Poly? (prmt/demote-var T #{'y} o))))))
+          o (free-ops/with-bounded-frees o0 {y (r/-bounds r/-nothing (prs/parse-type `t/Num o0))})]
+      (doseq [form [`(t/All [[x# :< t/Num]] (t/U x# ~'y))
+                    `(t/All [[x# :< t/Num] b# :..] [x# b# :.. b# :-> (t/U x# ~'y t/Str)])]
+              :let [T (prs/parse-type form o)]]
+        (testing (pr-str form)
+          (is (prmt/demote-var T #{'y} o))
+          (is (prmt/promote-var T #{'y} o)))))))

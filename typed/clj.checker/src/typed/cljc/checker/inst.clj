@@ -138,7 +138,6 @@
                   (str "Must instantiate dotted variable with flat (t/cat ...): "
                        (prs/unparse-type dotted-cat opts))
                   opts))
-            opts (free-ops/with-bounded-frees opts names bbnds)
             _ (doseq [[i nme ty bnds] (map vector (range) names argtys bbnds)]
                 (let [bnds (subst/substitute-many bnds (take i argtys) (take i names) opts)]
                   (when-not (sub/has-kind? ty bnds opts)
