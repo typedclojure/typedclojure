@@ -315,12 +315,24 @@
   (is-tc-e (number? [1 2]) t/Bool))
 
 (deftest peek-test
-  (is-tc-e (peek [{:foo "bar" :baz "zot"} {:foo "bar"}]) (t/Map t/Kw t/Str)))
+  (is-tc-e (peek [{:foo "bar" :baz "zot"} {:foo "bar"}]) (t/Map t/Kw t/Str))
+  (without-cljs
+    (is-tc-e (fn [q :- (t/Queue Long)] (peek q)) [(t/Queue Long) :-> (t/Nilable Long)])
+    (is-tc-e (fn [q :- (t/I t/NonEmptyCount (t/Queue Long))] (peek q)) [(t/I t/NonEmptyCount (t/Queue Long)) :-> Long]))
+  #?(:clj
+     (do (is (nil? (peek clojure.lang.PersistentQueue/EMPTY)))
+         (is (int? (peek (conj clojure.lang.PersistentQueue/EMPTY 1 2 3)))))))
 
 (deftest pop-test
   ;;FIXME
   (without-cljs
-    (is-tc-e (pop [1 2 3]) (t/Vec t/Num))))
+    (is-tc-e (pop [1 2 3]) (t/Vec t/Num))
+    (is-tc-e (fn [q :- (t/Queue Long)] (pop q)) [(t/Queue Long) :-> (t/Queue Long)]))
+  #?(:clj
+     (doseq [q [(pop clojure.lang.PersistentQueue/EMPTY)
+                (pop (conj clojure.lang.PersistentQueue/EMPTY 1 2 3))]]
+       (is (instance? clojure.lang.PersistentQueue q))
+       (is (every? int? q)))))
 
 (deftest rand-int-test
   (is-tc-e (rand-int 1)    t/Int)
