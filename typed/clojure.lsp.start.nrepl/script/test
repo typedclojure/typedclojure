@@ -1,3 +1,8 @@
-#!/bin/sh
+#!/usr/bin/env bash
 
-clojure "$@" -M:test:runner
+set -euo pipefail
+
+echo "Running tests under Clojure"
+./script/test-clj "$@"
+echo "Running tests under Babashka"
+./script/test-bb

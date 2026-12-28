@@ -1274,6 +1274,14 @@
              (a 1))
            Number))
 
+(deftest unannotated-letfn-test
+  ; used to crash with "Internal Error ... Assert failed: (:op ast)"
+  ; when the letfn body had no statements
+  (is (str/includes? (pr-str (is-tc-err-messages (letfn [(a [b] (a b))] 1)))
+                     "letfn requires annotation"))
+  (is (str/includes? (pr-str (is-tc-err-messages (letfn [(a [b] (a b))] (a 1) 1)))
+                     "letfn requires annotation")))
+
 ;FIXME convert datatypes+records to RClasses
 (deftest protocol-untyped-ancestor-test
   (is (check-ns 'clojure.core.typed.test.protocol-untyped-extend)))

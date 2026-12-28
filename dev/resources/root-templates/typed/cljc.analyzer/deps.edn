@@ -10,6 +10,9 @@
            :test
            {:jvm-opts ["-Dtyped.clojure.preserve-check-ns-after-opt-in=true"]
             :extra-paths ["test"]}
+           ;; runs the tests under the latest supported Clojure (see script/test-clj-latest)
+           :clojure-latest
+           {:override-deps {org.clojure/clojure {:mvn/version "{◊clojure-mvn-version◊}"}}}
            :codox
            {:extra-deps {codox/codox {:mvn/version "{◊codox-mvn-version◊}"}}
             :extra-paths ["script"]

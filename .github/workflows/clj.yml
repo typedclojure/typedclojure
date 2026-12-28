@@ -3,6 +3,8 @@ name: Test
 on:
   workflow_dispatch:
   push:
+    branches: [main]
+  pull_request:
   schedule:
     # Every Monday and Friday at 1PM UTC (9AM EST)
     - cron: "0 13 * * 1,5"
@@ -13,7 +15,6 @@ env:
 
 jobs:
   setup:
-    if: ${{ github.repository == 'typedclojure/typedclojure' || github.event_name != 'schedule' }}
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
@@ -134,6 +135,17 @@ jobs:
       - run: ./script/check_docs.clj
   all-pr-checks:
     needs: test
+    # Runs on every event, even when `test` is skipped, so a skipped `test` fails this check
+    # instead of letting branch protection treat the skip as a pass.
+    if: ${{ always() }}
     runs-on: ubuntu-24.04
     steps:
-      - run: echo "All tests pass!"
+      - name: Require test success
+        env:
+          TEST_RESULT: ${{ needs.test.result }}
+        run: |
+          if [ "$TEST_RESULT" != "success" ]; then
+            echo "test job result: $TEST_RESULT (expected success)"
+            exit 1
+          fi
+          echo "All tests pass!"
