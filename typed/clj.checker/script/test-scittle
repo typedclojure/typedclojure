@@ -97,6 +97,7 @@ script/test-scittle \
   typed/clj.checker/src/typed/cljc/checker/datatype_ancestor_env.cljc \
   typed/clj.checker/src/typed/cljc/checker/cs_gen.cljc \
   typed/clj.checker/src/typed/cljc/checker/check/unanalyzed.cljc \
+  typed/clj.runtime/src/clojure/core/typed/ast_ops.cljc \
   -- typed/clj.checker/test/typed_test/cljc/checker/utils.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/impl_protocols.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/contract_utils.cljc \
@@ -121,6 +122,7 @@ script/test-scittle \
   typed/clj.checker/test/typed_test/cljc/checker/subtype.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/remove.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/check/unanalyzed.cljc \
+  typed/clj.checker/test/typed_test/cljc/runtime/ast_ops.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/check/binding.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/check/with_meta.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/check/set_bang.cljc \
