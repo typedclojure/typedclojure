@@ -81,6 +81,7 @@ script/test-scittle \
   typed/cljc.analyzer/src/typed/cljc/analyzer/env.cljc \
   typed/cljc.analyzer/src/typed/cljc/analyzer/passes/uniquify.cljc \
   typed/cljc.analyzer/src/typed/cljc/analyzer.cljc \
+  typed/cljc.analyzer/src/typed/cljc/analyzer/passes.cljc \
   typed/clj.checker/src/typed/cljc/checker/check.cljc \
   typed/clj.checker/src/typed/cljc/checker/check/binding.cljc \
   typed/clj.checker/src/typed/cljc/checker/check/with_meta.cljc \
@@ -127,6 +128,7 @@ script/test-scittle \
   typed/clj.checker/test/typed_test/cljc/checker/check/unanalyzed.cljc \
   typed/clj.checker/test/typed_test/cljc/runtime/ast_ops.cljc \
   typed/clj.checker/test/typed_test/cljc/runtime/parse_ast.cljc \
+  typed/cljc.analyzer/test/typed_test/cljc/analyzer/passes.cljc \
   typed/clj.checker/test/typed_test/cljc/runtime/env_utils_annotations.cljc \
   typed/scittle.runtime/test/typed_test/scittle/runtime.cljc \
   typed/scittle.runtime/test/typed_test/scittle/resolve.cljc \
