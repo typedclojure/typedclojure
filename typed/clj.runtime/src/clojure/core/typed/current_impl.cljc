@@ -37,23 +37,6 @@
 ;; :cljs = ::clojurescript
 ;; :cljr = ::cljr
 ;; :unknown = ::unknown
-#?(:scittle
-(defmacro impl-case
-  "Scittle has one impl, ClojureScript, so this expands to the :cljs case."
-  [opts & {cljs-case :cljs unknown :unknown :as opt}]
-  (let [gopts (gensym 'opts)
-        gimpl (gensym 'impl)]
-    `(let [~gopts ~opts
-           ~gimpl (current-impl ~gopts)]
-       (case ~gimpl
-         ~clojurescript ~cljs-case
-         ~(if (contains? opt :unknown)
-            unknown
-            `(throw (ex-info (str "No case matched for impl-case: " ~gimpl) {}))))))))
-
-#?(:cljs :ignore
-:scittle :ignore
-:default
 (defmacro impl-case [opts & {clj-case :clojure cljs-case :cljs cljr-case :cljr unknown :unknown :as opt}]
   (let [bad (set/difference (set (keys opt)) #{:clojure :cljs :cljr :unknown})
         _ (assert (empty? bad) (str "Incorrect cases to impl-case: " (pr-str bad)))
@@ -71,7 +54,6 @@
             `(throw (ex-info (str "No case matched for impl-case: " ~gimpl
                                   " " ^:typed.clojure/ignore (-> ~gopts keys vec))
                              {})))))))
-)
 
 
 ;; copied to typed.clj{s}.runtime.env
@@ -320,9 +302,9 @@
 (def cljs-checker-atom cljs-env/cljs-checker-atom)
 
 (defn cljs-checker []
-  {:post [#?(:clj (instance? clojure.lang.IAtom %)
-             :scittle true
-             :cljs (instance? Atom %))]}
+  {:post #?(:clj [(instance? clojure.lang.IAtom %)]
+            :scittle [(satisfies? IAtom %)]
+            :cljs [(instance? Atom %)])}
   cljs-checker-atom)
 
 (defn implementation-specified? [opts]

@@ -18,8 +18,7 @@
 (defn random-uuid []
   #?(:clj (java.util.UUID/randomUUID) ;;clojure 1.10 support
      :cljr (System.Guid/NewGuid)
-     ;; only used to tell cache entries apart, so a unique string is enough
-     :scittle (gensym "uuid")
+     :scittle (clojure.core/random-uuid)
      :default (throw (ex-info "TODO random-uuid" {}))))
 
 (defonce ^{:doc "Internal use only"} ^:no-doc parsed-types-invalidation-id (atom (str (random-uuid))))

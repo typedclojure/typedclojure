@@ -167,12 +167,12 @@
 (defn new-op-class [expr]
   {:pre [(#{:new} (:op expr))
          (#{:const} (:op (:class expr)))]
-   :post [#?(:scittle true :default (class? %))]}
+   :post #?(:scittle [] :default [(class? %)])}
   (-> expr :class :val))
 
 (defn catch-op-class [expr]
   {:pre [(#{:catch} (:op expr))]
-   :post [#?(:scittle true :default (class? %))]}
+   :post #?(:scittle [] :default [(class? %)])}
   ; future tools.analyzer
   (-> expr :class :val))
 
