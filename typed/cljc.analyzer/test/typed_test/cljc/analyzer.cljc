@@ -1,12 +1,8 @@
-;; Tests for the portable analyzer. These use a small host, defined here, that
-;; supplies the hooks typed.cljc.analyzer expects in its opts. The host has no
-;; macros, and resolves only the symbols in `known-vars`. It runs on the JVM and
-;; under Scittle.
 (ns ^:typed.clojure typed-test.cljc.analyzer
-  (:require #?(:clj [clojure.test :refer [deftest is testing]]
-               :bb [clojure.test :refer [deftest is testing]]
-               :cljr [clojure.test :refer [deftest is testing]]
-               :default [scittle.testing :refer [deftest is testing]])
+  (:require #?(:scittle [scittle.testing :refer [deftest is testing]]
+               :cljs [cljs.test :refer [deftest is testing]]
+               :clj [clojure.test :refer [deftest is testing]]
+               :cljr [clojure.test :refer [deftest is testing]])
             [typed.cljc.analyzer :as ana]
             [typed.cljc.analyzer.ast :as ast]))
 
