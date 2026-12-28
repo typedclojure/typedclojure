@@ -10,6 +10,10 @@ bb repl --connect "localhost:$(cat .nrepl-port)" -e '(...)'
 
 For longer code, put it in a file in the scratchpad and pass `-e "$(cat file.clj)"`.
 
+## Restarting the user REPLs after dep or module changes
+
+Adding deps or creating a new module needs a REPL restart. Call `./script/restart-repls` to restart any running repls in the project. Wait for `.nrepl-port` to reappear to reconnect, polling for no more than 30 seconds.
+
 ## Experimenting with files on the classpath
 
 `./scratchpad` is on the classpath of the running REPL (the `:scratchpad` alias in `deps.edn`, which `script/repl` uses). Typed Clojure needs real files on the classpath to check them, so put experiment namespaces there and `require` them from the REPL, instead of evaluating everything with `-e`. For example, `scratchpad/my/experiment.clj` is `my.experiment`.

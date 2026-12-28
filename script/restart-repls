@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Asks each running nREPL (the root one and those in typed/* modules) to exit
+# with the code in script/restart-exit-code. Each script/repl then reruns its
+# whole startup, including regeneration, and starts a fresh REPL.
+# Usage: script/restart-repls
+# Dirs without a .nrepl-port are skipped. A stale .nrepl-port fails to connect.
+# The "connection lost" error printed for each REPL is expected: it exited.
+
+cd "$(dirname "$0")/.." || exit 1
+
+code=$(cat script/restart-exit-code) || exit 1
+
+for dir in . typed/*/; do
+  port_file="$dir/.nrepl-port"
+  [ -f "$port_file" ] || continue
+  port=$(cat "$port_file")
+  echo "Restarting REPL in $dir (port $port)"
+  bb repl --connect "localhost:$port" -e "(System/exit $code)" || true
+done
