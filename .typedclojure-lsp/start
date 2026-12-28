@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Starts typedclojure-lsp for this repo by running the :typedclojure-lsp task in dev/.
+# Runs from dev/ so bb picks up dev/bb.edn. stdio is inherited, so the editor talks to the server.
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$root/dev" && exec bb typedclojure-lsp "$@"

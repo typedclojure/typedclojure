@@ -1,4 +1,4 @@
-(ns typed.dev.check-ca
+(ns ^:typed.clojure typed.dev.check-ca
   (:require [hickory.core :as h]
             [hickory.select :as s]))
 

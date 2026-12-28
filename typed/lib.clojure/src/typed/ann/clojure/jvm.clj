@@ -9,7 +9,7 @@
 (ns ^:typed.clojure ^:no-doc typed.ann.clojure.jvm
   "JVM-specific type annotations for the base Clojure distribution."
   (:require [typed.clojure :as t]
-            [typed.clojure.jvm :refer [override-classes]]
+            [typed.clojure.jvm :refer [override-classes non-nil-return]]
             clojure.core.typed)
   (:import (clojure.lang Named IMapEntry AMapEntry Seqable
                          LazySeq PersistentHashSet PersistentTreeSet PersistentTreeMap PersistentList APersistentVector
@@ -736,3 +736,10 @@ java.util.RandomAccess [[[a :variance :covariant]]
   {:args #{1}
    :pred (fn [this a?] 
            `(~a? (deref ~this)))})
+
+;; ==========================================
+;; Method return types that are never nil, which the JVM types as nilable
+
+(non-nil-return java.util.concurrent.Executors/newSingleThreadExecutor :all)
+(non-nil-return java.util.concurrent.Executors/newVirtualThreadPerTaskExecutor :all)
+(non-nil-return java.io.File/toURI :all)

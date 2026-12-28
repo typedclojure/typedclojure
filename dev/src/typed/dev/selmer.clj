@@ -1,4 +1,4 @@
-(ns typed.dev.selmer
+(ns ^:typed.clojure typed.dev.selmer
   (:require [selmer.parser :as sp :refer [render render-file]]
             [selmer.util :as su]
             [typed.dev.helpers :as h]

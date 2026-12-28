@@ -1,0 +1,4 @@
+{:deps {org.typedclojure/typed.clojure.lsp.start.nrepl
+        {:local/root "../../typed/clojure.lsp.start.nrepl"}}
+ :tasks {typedclojure-lsp {:requires ([typed.clojure.lsp.start.nrepl])
+                           :task (typed.clojure.lsp.start.nrepl/-main)}}}

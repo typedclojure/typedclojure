@@ -1,4 +1,4 @@
-(ns typed.dev
+(ns ^:typed.clojure typed.dev
   {:clojure.tools.namespace.repl/unload false}
   (:refer-clojure :exclude [requiring-resolve])
   (:require [clojure.repl :refer :all]

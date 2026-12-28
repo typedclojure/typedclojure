@@ -1,10 +1,9 @@
-(ns typed.dev.repl
+(ns ^:typed.clojure typed.dev.repl
   (:refer-clojure :exclude [requiring-resolve])
   (:require [clojure.main :as m]
             [nrepl.cmdline :as cmdline]
             [nrepl.server :as server]
             [io.github.frenchy64.fully-satisfies.requiring-resolve :refer [requiring-resolve]]
-            [cider.piggieback :as pback]
             cider.nrepl
             [nrepl.middleware :refer [set-descriptor!]]
             [cider.nrepl.middleware :as mw]
@@ -50,7 +49,7 @@
   #_
   (deref (-> ((requiring-resolve 'nrepl.cmdline/-main)
               "--middleware"
-              "[cider.nrepl/cider-middleware,cider.piggieback/wrap-cljs-repl]")
+              "[cider.nrepl/cider-middleware]")
              future)
          2000
          nil)

@@ -1,4 +1,4 @@
-(ns typed-test.clj.checker.named-function-params-test
+(ns ^:typed.clojure typed-test.clj.checker.named-function-params-test
   "Tests for named function parameters support"
   (:require [clojure.test :refer [deftest is testing]]
             [clojure.core.typed.parse-ast :as parse-ast]

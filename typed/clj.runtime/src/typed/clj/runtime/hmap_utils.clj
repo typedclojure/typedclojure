@@ -1,4 +1,4 @@
-(ns typed.clj.runtime.hmap-utils
+(ns ^:typed.clojure typed.clj.runtime.hmap-utils
   "Utilities for HMap validation shared across projects.")
 
 (defn valid-hmap-key-value?

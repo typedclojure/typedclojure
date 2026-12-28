@@ -1,4 +1,4 @@
-(ns bb-test-runner
+(ns ^:typed.clojure bb-test-runner
   (:require
    [clojure.test :as t]
    ;;TODO more

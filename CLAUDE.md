@@ -1,6 +1,6 @@
 # Working with the running Clojure system
 
-A Clojure nREPL is usually already running for this project, on the port in `.nrepl-port` at the repo root. Use it. Sometimes only a submodule's REPL is running, so there is no `.nrepl-port` at the root. To find the running REPLs, search for the file recursively: `find . -name .nrepl-port -not -path '*/node_modules/*'`. Use the one for the code you are working on, which is the nearest one above it or in its own directory. Do not start a new `clojure`/`clj`/`lein` JVM to evaluate code or run tests: starting one is slow.
+A Clojure nREPL is usually already running for this project, on the port in `.nrepl-port` at the repo root. Use it. Sometimes only a submodule's REPL is running (for example one started from `typed/clojure.lsp`), so there is no `.nrepl-port` at the root. To find the running REPLs, search for the file recursively: `find . -name .nrepl-port -not -path '*/node_modules/*'`. Use the one for the code you are working on, which is the nearest one above it or in its own directory. Do not start a new `clojure`/`clj`/`lein` JVM to evaluate code or run tests: starting one is slow.
 
 Evaluate code in the running system with:
 
@@ -24,3 +24,4 @@ Things to know when using it:
 
 - Reload what you changed: `(require 'ns.name :reload)`. Reloading does not remove vars that were deleted from a file, so `ns-unmap` them, or the old tests still run.
 - A namespace that failed to load can be left half-defined. Later loads then fail with misleading errors such as "No namespace: ...". Use `remove-ns` to get a clean state.
+- Tests for the LSP: `(clojure.test/run-tests 'typed-test.clojure.lsp.server-test 'typed-test.clojure.lsp.forms-test 'typed-test.clojure.lsp.protocol-test)` after requiring them.
