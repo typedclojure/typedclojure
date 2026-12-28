@@ -13,8 +13,8 @@
             [typed.scittle.runtime :as rt]))
 
 ;; Annotations are registered when this namespace loads.
-(rt/ann an-int Long)
-(rt/ann an-vec (Vector Long))
+(rt/ann 'typed-test.scittle.checker/an-int 'Long)
+(rt/ann 'typed-test.scittle.checker/an-vec '(Vector Long))
 
 (deftest check-constant-test
   (testing "the type of a constant is its value"

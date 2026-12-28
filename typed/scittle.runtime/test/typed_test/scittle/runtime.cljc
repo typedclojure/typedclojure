@@ -14,9 +14,9 @@
 
 ;; Unqualified names are qualified when the namespace is loaded, so they are
 ;; resolved against this namespace (not against *ns* at test run time).
-(rt/ann a-var Long)
-(rt/ann b-var (Vector Long))
-(rt/ann other-ns/c-var String)
+(t/ann a-var Long)
+(t/ann b-var (Vector Long))
+(t/ann other-ns/c-var String)
 
 (deftest ann-test
   (testing "an unqualified name is qualified in the current namespace"

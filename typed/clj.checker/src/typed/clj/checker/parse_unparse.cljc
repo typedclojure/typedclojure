@@ -1194,8 +1194,11 @@
         :as opts}]
   (resolve-type-clj->sym sym opts))
 
-(def ^:private ns-rewrites-cljs {'cljs.core.typed 'typed.clojure})
-(def ^:private ns-unrewrites-cljs (set/map-invert ns-rewrites-cljs))
+(def ^:private ns-rewrites-cljs {'cljs.core.typed 'typed.clojure
+                                 ;; Scittle's counterpart of typed.clojure
+                                 'typed.scittle 'typed.clojure})
+;; Unparse to the cljs name only: typed.scittle is an alias, not the canonical name.
+(def ^:private ns-unrewrites-cljs (set/map-invert {'cljs.core.typed 'typed.clojure}))
 
 ;; ignores both clj and cljs namespace graph (other than to resolve aliases)
 ;; TODO reconcile clj/cljs type resolution. neither should really be interning vars (breaking change for clj).

@@ -14,7 +14,11 @@
   can later dispatch to this namespace for Scittle with a reader conditional.")
 
 (defmacro ann
-  "Annotates `varsym` with the type `type`, at runtime. See
-  typed.scittle.runtime/ann."
+  "Annotates `varsym` with the type `type`, at runtime. An unqualified `varsym` is
+  qualified in the current namespace. `type` is not evaluated. Expands to a call
+  of the function typed.scittle.runtime/ann."
   [varsym type]
-  `(typed.scittle.runtime/ann ~varsym ~type))
+  (let [qsym (if (qualified-symbol? varsym)
+               varsym
+               (symbol (str (ns-name *ns*)) (name varsym)))]
+    `((requiring-resolve 'typed.scittle.runtime/ann) '~qsym '~type)))

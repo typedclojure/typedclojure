@@ -8,13 +8,13 @@
 
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.utils
   (:refer-clojure :exclude [defrecord defprotocol])
-  (:require [typed.clojure #?(:scittle :as-alias :default :as) t]
+  (:require #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
             [clojure.core.typed.util-vars #?(:scittle :as-alias :default :as) uvs]
             #?(:clj [typed.cljc.runtime.env-utils :as env-utils])
             #?(:clj [clojure.repl :as repl])
             [clojure.set :as set]))
 
-#?(:clj (t/ann cs-gen-exn Exception))
+(t/ann cs-gen-exn Exception)
 #?(:scittle (def cs-gen-exn (js/Error. "Constraint generation failed."))
    :default (def cs-gen-exn (Exception. "Constraint generation failed.")))
 
@@ -420,11 +420,11 @@
 (defspecial object)
 (defspecial path)
 
-#?(:clj (t/ann typed-ns-opts [t/Any -> t/Any]))
+(t/ann typed-ns-opts [t/Any -> t/Any])
 (defn typed-ns-opts [ns]
   (-> ns meta :core.typed))
 
-#?(:clj (t/ann demunge-ns [(t/U t/Sym t/Str) -> t/Sym]))
+(t/ann demunge-ns [(t/U t/Sym t/Str) -> t/Sym])
 #?(:scittle (defn demunge-ns [nsym]
   (symbol (str nsym)))
    :default (defn demunge-ns [nsym]

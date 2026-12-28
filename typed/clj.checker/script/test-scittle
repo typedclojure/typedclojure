@@ -8,5 +8,9 @@ set -euo pipefail
 # it has been ported to load under Scittle.
 cd "$(dirname "$0")/../../.."
 script/test-scittle \
+  typed/clj.runtime/src/typed/cljc/runtime/env.cljc \
+  typed/scittle.runtime/src/typed/scittle/runtime/env.cljc \
+  typed/scittle.runtime/src/typed/scittle/runtime.cljc \
+  typed/scittle.runtime/src/typed/scittle.cljc \
   typed/clj.checker/src/typed/cljc/checker/utils.cljc \
   -- typed/clj.checker/test/typed_test/cljc/checker/utils.cljc typed/clj.checker/test-scittle
