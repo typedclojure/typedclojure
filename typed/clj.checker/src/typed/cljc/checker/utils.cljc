@@ -54,49 +54,6 @@
 
 #?(:clj (t/def ^:const default-xor :- Long, 1))
 
-(defn update-deftype-maker [maker compute-valAt fields meta-field clsym this cases]
-  {:pre [(symbol? clsym)
-         (every? vector? cases)]}
-  (let [ks (map first cases)
-        fset (into #{} (map keyword) fields)
-        _ (assert (every? simple-keyword? ks))
-        _ (assert (apply distinct? ks))
-        kw->case (zipmap (map first cases)
-                         (map rest cases))
-        gthis (with-meta (gensym 'this) {:tag clsym})
-        lookup-kw (fn [k]
-                    {:pre [(simple-keyword? k)]}
-                    (assert (fset k) (str "Can only update fields " fset ": " k))
-                    (if-some [f (get compute-valAt k)]
-                      ((eval f) gthis)
-                      (list (symbol (str ".-" (name k))) gthis)))
-        gchanged? (gensym 'changed)
-        lcases (into {} (map (fn [k]
-                               (let [c (kw->case k)
-                                     _ (assert (seq c))]
-                                 [k [;; local
-                                     (gensym (symbol (name k)))
-                                     ;; rhs
-                                     `(let [prev# ~(lookup-kw k)
-                                            next# (~(first c) prev# ~@(rest c))]
-                                        (when-not (identical? prev# next#)
-                                          (vreset! ~gchanged? true))
-                                        next#)]])))
-                     ks)]
-    `(let [~gthis ~this
-           ~gchanged? (volatile! false)
-           ~@(mapcat lcases ks)]
-       (if (deref ~gchanged?)
-         (~maker ~@(sequence (comp
-                               (map keyword)
-                               (map (fn [kw]
-                                      (if-let [[_ [lhs]] (find lcases kw)]
-                                        lhs
-                                        (lookup-kw kw)))))
-                             fields)
-                 (. ~gthis ~(symbol (str "-" meta-field))))
-         ~gthis))))
-
 #?(:clj (t/tc-ignore
 
 (defmacro or-non-zero
@@ -233,6 +190,65 @@
 
        ~@methods*)))
 
+))
+
+(defn update-deftype-maker [maker compute-valAt fields meta-field clsym this cases]
+  {:pre [(symbol? clsym)
+         (every? vector? cases)]}
+  (let [ks (map first cases)
+        fset (into #{} (map keyword) fields)
+        _ (assert (every? simple-keyword? ks))
+        _ (assert (apply distinct? ks))
+        kw->case (zipmap (map first cases)
+                         (map rest cases))
+        gthis (with-meta (gensym 'this) {:tag clsym})
+        lookup-kw (fn [k]
+                    {:pre [(simple-keyword? k)]}
+                    (assert (fset k) (str "Can only update fields " fset ": " k))
+                    (if-some [f (get compute-valAt k)]
+                      ((eval f) gthis)
+                      (list (symbol (str ".-" (name k))) gthis)))
+        gchanged? (gensym 'changed)
+        lcases (into {} (map (fn [k]
+                               (let [c (kw->case k)
+                                     _ (assert (seq c))]
+                                 [k [;; local
+                                     (gensym (symbol (name k)))
+                                     ;; rhs
+                                     `(let [prev# ~(lookup-kw k)
+                                            next# (~(first c) prev# ~@(rest c))]
+                                        (when-not (identical? prev# next#)
+                                          (vreset! ~gchanged? true))
+                                        next#)]])))
+                     ks)]
+    `(let [~gthis ~this
+           ~gchanged? (volatile! false)
+           ~@(mapcat lcases ks)]
+       (if (deref ~gchanged?)
+         (~maker ~@(sequence (comp
+                               (map keyword)
+                               (map (fn [kw]
+                                      (if-let [[_ [lhs]] (find lcases kw)]
+                                        lhs
+                                        (lookup-kw kw)))))
+                             fields)
+                 (. ~gthis ~(symbol (str "-" meta-field))))
+         ~gthis))))
+
+(defn- unannotated-field-names
+  "The fields in `fields`, without the keyword options that follow some of them, such as :- Type."
+  [fields]
+  (loop [out []
+         fields (seq fields)]
+    (if (nil? fields)
+      out
+      (let [fst (first fields)]
+        (if (keyword? fst)
+          (recur out (nnext fields))
+          (recur (conj out fst) (next fields)))))))
+
+#?(:clj (t/tc-ignore
+
 (defn emit-deftype [original-ns def-kind name-sym fields invariants {methods* :methods :keys [computed-fields ctor-meta compute-valAt compare-self] :as opt}]
   (assert (symbol? name-sym))
   (let [classname (with-meta (symbol (str (namespace-munge *ns*) "." name-sym)) (meta name-sym))
@@ -282,43 +298,12 @@
 
 (defmacro mk [original-ns def-kind name-sym fields invariants & {:keys [methods computed-fields maker-name] :as opts}]
   (when-not (resolve name-sym)
-    (let [unannotated-fields (loop [out []
-                                    fields (seq fields)]
-                               (if (nil? fields)
-                                 out
-                                 (let [fst (first fields)]
-                                   (if (keyword? fst)
-                                     (recur out (nnext fields))
-                                     (recur (conj out fst) (next fields))))))]
+    (let [unannotated-fields (unannotated-field-names fields)]
       `(t/tc-ignore
          (ann-record ~name-sym ~fields
                      ~@(when maker-name [:maker-name maker-name]))
          (env-utils/invalidate-parsed-types!)
          ~(emit-deftype original-ns def-kind name-sym unannotated-fields invariants opts)))))
-
-(defmacro defspecial [name]
-  (let [all-entries (symbol (str "all-" name "s"))]
-    `(do (defn ~(symbol (str name "="))
-           [t1# t2#]
-           (= t1# t2#))
-         (defn ~(symbol (str name "<"))
-           [t1# t2#]
-           (neg? (compare t1# t2#)))
-         (def ~all-entries (atom #{}))
-         (defmacro ~(with-meta (symbol (str "def-" name))
-                               {::t/ignore true})
-           [name# fields# doc# invariants# & opts#]
-           `(mk ~'~(ns-name *ns*)
-                ~'~name
-                ~name# 
-                ~fields# 
-                ~invariants# 
-                ~@opts#)))))
-
-(defspecial type)
-(defspecial proposition)
-(defspecial object)
-(defspecial path)
 
 ))
 
@@ -403,24 +388,16 @@
             ~@assertions
             (~->ctor ~@fields meta#)))))))
 
-(defmacro mk-scittle
+(defmacro mk
   "The Scittle counterpart of `mk`: defines the type `name-sym` unless it is already defined."
   [original-ns def-kind name-sym fields invariants & {:keys [methods computed-fields maker-name] :as opts}]
   (when-not (resolve name-sym)
-    (let [unannotated-fields (loop [out []
-                                    fields (seq fields)]
-                               (if (nil? fields)
-                                 out
-                                 (let [fst (first fields)]
-                                   (if (keyword? fst)
-                                     (recur out (nnext fields))
-                                     (recur (conj out fst) (next fields))))))]
+    (let [unannotated-fields (unannotated-field-names fields)]
       (emit-deftype-scittle original-ns def-kind name-sym unannotated-fields invariants opts))))
 
-(defmacro defspecial
-  "Defines the registry of types, propositions, objects or paths `name`, and the
-  macro def-<name> that defines one, as the JVM version does."
-  [name]
+))
+
+(defmacro defspecial [name]
   (let [all-entries (symbol (str "all-" name "s"))]
     `(do (defn ~(symbol (str name "="))
            [t1# t2#]
@@ -432,28 +409,17 @@
          (defmacro ~(with-meta (symbol (str "def-" name))
                                {::t/ignore true})
            [name# fields# doc# invariants# & opts#]
-           `(mk-scittle ~'~(ns-name *ns*)
-                        ~'~name
-                        ~name#
-                        ~fields#
-                        ~invariants#
-                        ~@opts#)))))
+           `(mk ~'~(ns-name *ns*)
+                ~'~name
+                ~name# 
+                ~fields# 
+                ~invariants# 
+                ~@opts#)))))
 
 (defspecial type)
 (defspecial proposition)
 (defspecial object)
 (defspecial path)
-
-(defn pad-right
-  "Pad s with v until length cnt."
-  [cnt s v]
-  {:pre [(integer? cnt)
-         (<= (count s) cnt)]
-   :post [(= cnt (count %))]}
-  (concat s
-          (repeat (- cnt (count s)) v)))
-
-))
 
 #?(:clj (t/ann typed-ns-opts [t/Any -> t/Any]))
 (defn typed-ns-opts [ns]
@@ -531,6 +497,8 @@
              (get-in opts# [::uvs/current-env :line])
              ~ss))))))
 
+))
+
 (defn pad-right
   "Pad s with v until length cnt."
   [^long cnt s v]
@@ -539,6 +507,8 @@
    :post [(= cnt (count %))]}
   (concat s
           (repeat (- cnt (count s)) v)))
+
+#?(:clj (t/tc-ignore
 
 (defn core-typed-ns-meta 
   "Returns the :core.typed entry in the given namespace's
