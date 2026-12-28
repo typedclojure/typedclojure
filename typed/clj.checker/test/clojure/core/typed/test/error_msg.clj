@@ -19,12 +19,12 @@
 
 (deftest polymorphic-app-on-any-args-is-type-error-test
   (testing "polymorphic application with Any args is reported as a type error, not an internal error"
-    ;; Previously reported "Internal Error ... No bounds for xN" while reporting the
-    ;; arity mismatch, because the polymorphic variable's bounds were not in scope.
-    (let [res (-> (check-ns-info 'clojure.core.typed.test.compare-any-internal-error)
-                  extract-error-messages)]
-      (is (= [:typed.clojure/app-type-error]
-             (mapv :type-error (:type-errors res)))))))
+    (is (= '{:type-errors
+             [{:type-error :typed.clojure/app-type-error}]}
+           (-> (is-tc-err-messages
+                 (fn [start :- t/Any, end :- t/Any]
+                   (compare start end)))
+               (update :type-errors #(mapv (fn [e] (select-keys e [:type-error])) %)))))))
 
 (defn- check-internal-error-messages [nsyms]
   (-> (check-ns-info nsyms)
