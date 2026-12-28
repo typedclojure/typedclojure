@@ -8,5 +8,5 @@ script/test-scittle \
   typed/clj.runtime/src/typed/cljc/runtime/env.cljc \
   typed/scittle.runtime/src/typed/scittle/runtime/env.cljc \
   typed/scittle.runtime/src/typed/scittle/runtime.cljc \
-  typed/scittle.runtime/src/typed/skittle.cljc \
+  typed/scittle.runtime/src/typed/scittle.cljc \
   -- typed/scittle.runtime/test

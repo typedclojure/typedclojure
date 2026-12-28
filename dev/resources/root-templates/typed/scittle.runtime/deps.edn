@@ -1,6 +1,7 @@
 {% do-not-edit-edn-comment %}
 {:paths ["src"]
- :deps {org.clojure/clojure {:mvn/version "{◊clojure-mvn-version◊}"}}
+ :deps {org.clojure/clojure {:mvn/version "{◊clojure-mvn-version◊}"}
+        {◊typedclojure-group-id◊}/typed.clj.runtime {:local/root "../clj.runtime"}}
  :aliases {:scratchpad {:extra-paths ["scratchpad"]}
            :test
            {:extra-paths ["test"]}

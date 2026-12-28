@@ -1,6 +1,7 @@
 ;; DO NOT EDIT! Instead, edit `dev/resources/root-templates/typed/scittle.runtime/deps.edn` and run `./script/regen-selmer.sh`
 {:paths ["src"]
- :deps {org.clojure/clojure {:mvn/version "1.13.0-alpha12"}}
+ :deps {org.clojure/clojure {:mvn/version "1.13.0-alpha12"}
+        org.typedclojure/typed.clj.runtime {:local/root "../clj.runtime"}}
  :aliases {:scratchpad {:extra-paths ["scratchpad"]}
            :test
            {:extra-paths ["test"]}

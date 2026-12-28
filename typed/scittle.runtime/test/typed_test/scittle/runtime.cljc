@@ -9,6 +9,7 @@
 (ns typed-test.scittle.runtime
   (:require #?(:clj [clojure.test :refer [deftest is testing]]
                :cljs [scittle.testing :refer [deftest is testing]])
+            [typed.scittle :as t]
             [typed.scittle.runtime :as rt]))
 
 ;; Unqualified names are qualified when the namespace is loaded, so they are
@@ -34,3 +35,10 @@
   (testing "annotations lists what was registered"
     (is (contains? (rt/annotations) 'typed-test.scittle.runtime/a-var))))
 
+;; typed.scittle/ann is the user-facing macro; it expands to the runtime's ann.
+(t/ann scittle-var (Vector Long))
+
+(deftest scittle-ann-test
+  (testing "typed.scittle/ann registers through the runtime"
+    (is (= '(Vector Long)
+           (rt/annotation 'typed-test.scittle.runtime/scittle-var)))))
