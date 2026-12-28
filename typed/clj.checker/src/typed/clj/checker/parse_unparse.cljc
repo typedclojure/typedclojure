@@ -1220,6 +1220,9 @@
    :post [((some-fn symbol?
                     nil?)
            %)]}
+  #?(:scittle ((requiring-resolve 'typed.scittle.runtime.resolve/resolve-type-scittle-sym) sym opts)
+     :default
+  (do
   (impl/assert-cljs opts)
   (let [nsym (parse-in-ns opts)
         ;; TODO does this handle imports?
@@ -1235,7 +1238,7 @@
                     (name sym)))
                 (symbol (name (ns-rewrites-cljs nsym nsym))
                         (name sym)))]
-    res))
+    res))))
 
 (defn parse-Value [[_Value_ syn :as all] opts]
   (when-not (= 2 (count all))

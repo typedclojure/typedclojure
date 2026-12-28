@@ -39,6 +39,12 @@
 (t/ann ^:no-check clojure.core.typed.errors/int-error 
        [t/Any (t/HMap :optional {:use-current-env t/Any}) :? :-> t/Nothing])
 
+(defn- resolve-type-cljs-sym
+  "The symbol `sym` as the parse dispatches on it, for the ClojureScript impl."
+  [sym opts]
+  #?(:scittle ((requiring-resolve 'typed.scittle.runtime.resolve/resolve-type-scittle-sym) sym opts)
+     :default sym))
+
 (t/ann resolve-type-clj [t/Sym t/Any -> (t/U t/AnyVar Class nil)])
 (defn- resolve-type-clj
   "Returns a var, class or nil"
@@ -722,7 +728,7 @@
     (when (symbol? n)
       (or (impl/impl-case opts
             :clojure (resolve-type-clj->sym n opts)
-            :cljs n)
+            :cljs (resolve-type-cljs-sym n opts))
           n))))
 
 (defmethod parse-seq* 'quote [syn opts] (parse-quote syn opts))
@@ -1201,8 +1207,7 @@
     {:pre [(symbol? n)]}
     (or (impl/impl-case opts
           :clojure (resolve-type-clj->sym n opts)
-          ;TODO
-          :cljs n)
+          :cljs (resolve-type-cljs-sym n opts))
         n)))
 
 (defn parse-Any [s] {:op :Any :form s})
@@ -1269,7 +1274,10 @@
                              (let [qname (symbol (str (namespace-munge (parse-in-ns opts)) "." sym))]
                                (when (contains? (impl/datatype-env checker) qname)
                                  {:op :DataType :name qname :form sym}))))))
-              :cljs (assert nil)
+              :cljs #?(:scittle ((requiring-resolve 'typed.scittle.runtime.resolve/scittle-type-symbol)
+                                 ((requiring-resolve 'typed.scittle.runtime.resolve/resolve-type-scittle-sym) sym opts)
+                                 opts)
+                       :default (assert nil))
                #_(when-let [res (when (symbol? sym)
                                       (resolve-type-cljs sym))]
                        (:name res)))
