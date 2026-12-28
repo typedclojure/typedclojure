@@ -19,10 +19,9 @@ LSP result. Several things look like they work and silently don't.
    running nREPL until the namespace is reloaded. After editing `src/` or
    `test/` files used by the LSP, reload them:
    ```sh
-   python3 typed/clojure.lsp/script/nrepl_eval.py \
-     "(require 'typed.clojure.lsp.runner 'typed.clojure.lsp.protocol 'typed.clojure.lsp.server 'typed.clojure.lsp :reload) :reloaded"
+   bb repl --connect "localhost:$(cat .nrepl-port)" -e "(require 'typed.clojure.lsp.runner 'typed.clojure.lsp.protocol 'typed.clojure.lsp.server 'typed.clojure.lsp :reload) :reloaded"
    ```
-   Run the command from anywhere in the repo. The script finds `.nrepl-port`.
+   Run the command from the nREPL's directory, where `.nrepl-port` is.
 
 2. **`t/ann` forms are registered only when typed analyzes the namespace that
    contains them.** An annotation in namespace `A` is visible to a check of
