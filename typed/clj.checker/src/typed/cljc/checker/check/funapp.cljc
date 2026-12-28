@@ -398,10 +398,7 @@
                 (letfn [(should-infer? [t]
                           (and (r/PolyDots? t)
                                (r/FnIntersection?
-                                 (let [names (c/PolyDots-fresh-symbols* t)
-                                       bbnds (c/PolyDots-bbnds* names t opts)
-                                       opts (free-ops/with-bounded-frees opts names bbnds)]
-                                   (c/PolyDots-body* names t opts)))))
+                                 (:body (c/PolyDots-open* t opts)))))
                         (collect-polydots [t]
                           {:post [((con/hvector-c? r/Type?
                                                    (con/hash-c? symbol? r/Bounds?)

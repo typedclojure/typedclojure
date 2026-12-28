@@ -350,25 +350,13 @@
                opts)))
 
 (promote-demote Poly [T V]
-  (case (:kind T)
-    :Poly (let [names (c/Poly-fresh-symbols* T)
-                ;;TODO promote?
-                bbnds (c/Poly-bbnds* names T opts)
-                opts (free-ops/with-bounded-frees opts names bbnds)
-                pmt-body (promote (c/Poly-body* names T opts) V opts)]
-            (c/Poly* names 
-                     bbnds
-                     pmt-body
-                     opts))
-    :PolyDots (let [names (c/PolyDots-fresh-symbols* T)
-                    ;;TODO promote?
-                    bbnds (c/PolyDots-bbnds* names T opts)
-                    opts (free-ops/with-bounded-frees opts names bbnds)
-                    pmt-body (promote (c/PolyDots-body* names T opts) V opts)]
-                (c/PolyDots* names 
-                             bbnds
-                             pmt-body
-                             opts))))
+  (let [[open close] (case (:kind T)
+                       :Poly [c/Poly-open* c/Poly*]
+                       :PolyDots [c/PolyDots-open* c/PolyDots*])
+        {:keys [names bbnds body opts]} (open T opts)
+        ;;TODO promote?
+        pmt-body (promote body V opts)]
+    (close names bbnds pmt-body opts)))
 
 (promote-demote Mu 
   [T V]

@@ -1,5 +1,5 @@
 (ns ^:typed.clojure typed-test.cljc.checker.check.fn-methods
-  (:require [clojure.test :refer [deftest is]]
+  (:require [clojure.test :refer [deftest is testing]]
             [typed.clj.checker.test-utils :refer :all]))
 
 (deftest not-a-function-type-error-test
@@ -27,3 +27,8 @@
              [t/Int :* :-> t/Int])
   (is-tc-e (fn [& rst] (first rst))
            [t/Int :+ :-> t/Int]))
+
+(deftest poly-expected-scopes-tvars-test
+  (testing "a method checked against a polymorphic expected type can refer to the type variables by name, with their bounds"
+    (is-tc-e (fn [a] (let [b :- x a] (inc b) b))
+             (t/All [[x :< t/Num]] [x :-> x]))))

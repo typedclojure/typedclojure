@@ -119,30 +119,40 @@
   (or expected
       (r/ret (r/TCError-maker))))
 
-;[Type -> '[Type (Seqable t/Sym) (Seqable F) (Seqable (U Bounds Regex)) (Option (U :Poly :PolyDots))]
-; Opts
-; -> Type]
+;[Type Opts -> '{:body Type :frees (Option (Seqable F)) :bnds (Option (Seqable (U Bounds Regex)))
+;                  :kind (Option (U :Poly :PolyDots)) :opts Opts}]
 (defn unwrap-poly
-  "Return a pair vector of the instantiated body of the possibly polymorphic
-  type and the names used"
+  "Instantiate the possibly polymorphic type t with fresh type variables. Returns a map:
+  :body   the instantiated body
+  :frees  the fresh type variables, or nil if t is not polymorphic
+  :bnds   their bounds, or nil if t is not polymorphic
+  :kind   :Poly, :PolyDots, or nil if t is not polymorphic
+  :opts   opts with the type variables in scope under their original (user-facing) names,
+          bound to their bounds. Use :opts for checking :body, not the outer opts."
   [t opts]
   {:pre [(r/Type? t)]
-   :post [((con/hvector-c? r/Type? 
-                           (some-fn nil? (con/every-c? r/F?))
-                           (some-fn nil? (con/every-c? (some-fn r/Bounds? r/Regex?)))
-                           (some-fn nil? #{:Poly :PolyDots})) %)]}
-  (cond
-    (r/Poly? t) (let [new-nmes (c/Poly-fresh-symbols* t)
-                      new-frees (mapv r/make-F new-nmes)
-                      bnds (c/Poly-bbnds* new-nmes t opts)
-                      opts (free-ops/with-bounded-frees opts new-nmes bnds)]
-                  [(c/Poly-body* new-nmes t opts) new-frees bnds :Poly])
-    (r/PolyDots? t) (let [new-nmes (c/PolyDots-fresh-symbols* t)
-                          new-frees (mapv r/make-F new-nmes)
-                          bnds (c/PolyDots-bbnds* new-nmes t opts)
-                          opts (free-ops/with-bounded-frees opts new-nmes bnds)]
-                      [(c/PolyDots-body* new-nmes t opts) new-frees bnds :PolyDots])
-    :else [t nil nil nil]))
+   :post [(map? %)
+          (r/Type? (:body %))
+          ((some-fn nil? (con/every-c? r/F?)) (:frees %))
+          ((some-fn nil? (con/every-c? (some-fn r/Bounds? r/Regex?))) (:bnds %))
+          ((some-fn nil? #{:Poly :PolyDots}) (:kind %))]}
+  (let [poly? (or (r/Poly? t) (r/PolyDots? t))
+        {:keys [names bbnds body]} (cond
+                                     (r/Poly? t) (c/Poly-open* t opts)
+                                     (r/PolyDots? t) (c/PolyDots-open* t opts)
+                                     :else nil)
+        frees (when poly? (mapv r/make-F names))
+        ;; scope the fresh variables under their original names, for users of the body
+        opts (if poly?
+               (free-ops/with-free-mappings opts
+                 (zipmap (map r/F-original-name frees)
+                         (map #(hash-map :F %1 :bnds %2) frees bbnds)))
+               opts)]
+    {:body (if poly? body t)
+     :frees frees
+     :bnds (when poly? bbnds)
+     :kind (cond (r/Poly? t) :Poly (r/PolyDots? t) :PolyDots)
+     :opts opts}))
 
 (def not-special :default)
 
@@ -260,10 +270,7 @@
                    %)))
 
     (r/Poly? expected)
-    (let [names (c/Poly-fresh-symbols* expected)
-          bbnds (c/Poly-bbnds* names expected opts)
-          opts (free-ops/with-bounded-frees opts names bbnds)
-          body (c/Poly-body* names expected opts)
+    (let [{:keys [names bbnds body opts]} (c/Poly-open* expected opts)
           body (extend-method-expected target-type body opts)]
       (c/Poly* names
                bbnds
@@ -272,10 +279,7 @@
                opts))
 
     (r/PolyDots? expected)
-    (let [names (c/PolyDots-fresh-symbols* expected)
-          bbnds (c/PolyDots-bbnds* names expected opts)
-          opts (free-ops/with-bounded-frees opts names bbnds)
-          body (c/PolyDots-body* names expected opts)
+    (let [{:keys [names bbnds body opts]} (c/PolyDots-open* expected opts)
           body (extend-method-expected target-type body opts)]
       (c/PolyDots* names 
                    bbnds
