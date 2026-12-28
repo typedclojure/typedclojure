@@ -22,3 +22,36 @@
                varsym
                (symbol (str (ns-name *ns*)) (name varsym)))]
     `((requiring-resolve 'typed.scittle.runtime/ann) '~qsym '~type)))
+
+(defmacro defalias
+  "Defines the type alias `name` for `type`, at runtime. An optional docstring may
+  come before the type. `name` is qualified in the current namespace. Neither
+  argument is evaluated. Expands to a call of typed.scittle.runtime/register-alias!."
+  [name & args]
+  (let [type (last args)
+        qsym (symbol (str (ns-name *ns*)) (str name))]
+    `((requiring-resolve 'typed.scittle.runtime/register-alias!) '~qsym '~type)))
+
+(defmacro ann-many
+  "Annotates each of the vars `varsyms` with the type `type`, as `ann` does."
+  [type & varsyms]
+  `(do ~@(for [varsym varsyms]
+           `(ann ~varsym ~type))))
+
+(defmacro ann-form
+  "Returns `form`. The type is not checked at runtime: it is for the checker, which
+  reads the form, and is not evaluated."
+  [form _type]
+  form)
+
+(defmacro def
+  "Defines the var `name`, as clojure.core/def does, and annotates it with `type`
+  when the form has `:- type`. Like typed.clojure's t/def, the annotation syntax is
+  (t/def name :- type val) or (t/def name val). `type` is not evaluated. Expands to
+  an ann and a def."
+  [name & args]
+  (if (= :- (first args))
+    (let [[_ type val] args]
+      `(do (ann ~name ~type)
+           (def ~name ~val)))
+    `(def ~name ~(first args))))

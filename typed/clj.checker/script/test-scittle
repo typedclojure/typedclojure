@@ -19,10 +19,15 @@ script/test-scittle \
   typed/clj.checker/src/typed/cljc/checker/def_utils.cljc \
   typed/clj.checker/src/typed/cljc/checker/indirect_ops.cljc \
   typed/clj.checker/src/typed/cljc/checker/impl_protocols.cljc \
+  typed/clj.runtime/src/typed/clj/runtime/hmap_utils.cljc \
+  typed/clj.checker/src/clojure/core/typed/contract_ann.cljc \
   typed/clj.checker/src/typed/cljc/checker/path_rep.cljc \
+  typed/clj.checker/src/typed/cljc/checker/type_rep.cljc \
+  typed/clj.checker/src/typed/cljc/checker/proposition_rep.cljc \
   -- typed/clj.checker/test/typed_test/cljc/checker/utils.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/impl_protocols.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/contract_utils.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/contract_utils_platform_specific.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/path_rep_predicates.cljc \
+  typed/clj.checker/test/typed_test/cljc/checker/proposition_rep.cljc \
   typed/clj.checker/test-scittle

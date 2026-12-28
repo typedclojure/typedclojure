@@ -25,6 +25,9 @@
 ;; parsed types under clojure.core.typed.current-impl keys instead.
 (def annotations-kw ::annotations)
 
+;; Key in the checker state for the type aliases, from defalias.
+(def aliases-kw ::aliases)
+
 (let [-opts {::env/checker scittle-checker-atom
              :clojure.core.typed.current-impl/current-impl :clojure.core.typed.current-impl/clojurescript}]
   (defn scittle-opts [] -opts))

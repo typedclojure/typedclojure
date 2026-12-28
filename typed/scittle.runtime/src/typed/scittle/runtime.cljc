@@ -33,6 +33,20 @@
                      assoc-in [scittle-env/annotations-kw qsym] type-syntax)
   qsym)
 
+(defn register-alias!
+  "Records that the qualified symbol `qsym` is a type alias for the unevaluated
+  type syntax `type-syntax`. Returns `qsym`."
+  [qsym type-syntax]
+  (env/swap-checker! (::env/checker (scittle-env/scittle-opts))
+                     assoc-in [scittle-env/aliases-kw qsym] type-syntax)
+  qsym)
+
+(defn alias
+  "Returns the type syntax of the type alias `qsym`, or nil."
+  [qsym]
+  (get-in (env/deref-checker scittle-env/scittle-checker-atom)
+          [scittle-env/aliases-kw qsym]))
+
 (defn annotation
   "Returns the type syntax annotated for the qualified symbol `qsym`, or nil."
   [qsym]
