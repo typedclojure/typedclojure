@@ -120,15 +120,15 @@
      false)))
 
 (defn tc-error? [exdata]
-  (assert (not (instance? #?(:clj clojure.lang.ExceptionInfo :scittle js/Error) exdata)))
+  (assert (not (instance? #?(:scittle js/Error :default clojure.lang.ExceptionInfo) exdata)))
   (isa? (:type-error exdata) tc-error-parent))
 
 (defn type-error? [exdata]
-  (assert (not (instance? #?(:clj clojure.lang.ExceptionInfo :scittle js/Error) exdata)))
+  (assert (not (instance? #?(:scittle js/Error :default clojure.lang.ExceptionInfo) exdata)))
   (isa? (:type-error exdata) type-error-kw))
 
 (defn any-tc-error? [exdata]
-  (assert (not (instance? #?(:clj clojure.lang.ExceptionInfo :scittle js/Error) exdata)))
+  (assert (not (instance? #?(:scittle js/Error :default clojure.lang.ExceptionInfo) exdata)))
   (keyword? (:type-error exdata)))
 
 (defn msg-fn-opts []
@@ -237,7 +237,7 @@
   [handlers & body]
   `(try
      (do ~@body)
-     (catch #?(:clj clojure.lang.ExceptionInfo :scittle js/Error) e#
+     (catch #?(:scittle js/Error :default clojure.lang.ExceptionInfo) e#
        (let [found?# (atom false)
              result# (reduce (fn [_# [h?# hfn#]]
                                (when (h?# (ex-data e#))
@@ -269,7 +269,7 @@
   "Returns a string to print to stderr if you can't throw it in an exception."
   [errors opts]
   {:pre [(seq errors)
-         (every? (every-pred map? (complement #(instance? #?(:clj clojure.lang.ExceptionInfo :scittle js/Error) %)))
+         (every? (every-pred map? (complement #(instance? #?(:scittle js/Error :default clojure.lang.ExceptionInfo) %)))
                  errors)]
    :post [(string? %)]}
   (binding [*out* *err*]
@@ -324,5 +324,5 @@
   (atom [] :validator #(and (vector? %)
                             (every? (fn [a] 
                                       (and (map? a)
-                                           (not (instance? #?(:clj clojure.lang.ExceptionInfo :scittle js/Error) a))))
+                                           (not (instance? #?(:scittle js/Error :default clojure.lang.ExceptionInfo) a))))
                                     %))))

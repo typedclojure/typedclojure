@@ -11,8 +11,8 @@
   assertions run on the JVM, where the functions iterate with Iterators, and under
   Scittle, where they use clojure.core."
   (:refer-clojure :exclude [some every? reduce repeatedly])
-  (:require #?(:clj [clojure.test :refer [deftest is testing]]
-               :scittle [scittle.testing :refer [deftest is testing]])
+  (:require #?(:scittle [scittle.testing :refer [deftest is testing]]
+               :default [clojure.test :refer [deftest is testing]])
             [typed.cljc.runtime.perf-utils :as perf]))
 
 (deftest some-test

@@ -21,7 +21,7 @@
 (defmacro handle-cs-gen-failure [& body]
   `(try
      (do ~@body)
-     (catch Exception e#
+     (catch #?(:scittle js/Error :default Exception) e#
        (when-not (identical? cs-gen-exn e#)
          (throw e#)))))
 
@@ -310,6 +310,8 @@
   (let [->ctor (symbol (str "->" name-sym))
         maker (with-meta (or (:maker-name opt) (symbol (str name-sym "-maker")))
                          ctor-meta)
+        ;; qualified so update-* macros expand to the maker in the defining namespace
+        qmaker (symbol (-> *ns* ns-name name) (name maker))
         pred (or (:pred-name opt) (symbol (str name-sym "?")))
         this (gensym 'this)
         that (gensym 'that)
@@ -380,7 +382,7 @@
        (let [gcompute-valAt# ~compute-valAt]
          (defmacro ~(symbol (str "update-" (name name-sym)))
            [this# & cases#]
-           (update-deftype-maker '~maker gcompute-valAt# '~fields '~meta-field '~name-sym this# cases#)))
+           (update-deftype-maker '~qmaker gcompute-valAt# '~fields '~meta-field '~name-sym this# cases#)))
        (defn ~maker
          ([~@fields]
           (let [~@computed-fields]

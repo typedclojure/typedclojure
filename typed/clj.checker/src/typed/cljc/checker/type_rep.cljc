@@ -340,6 +340,8 @@
   {:pre [((some-fn RClass? Instance?) rcls)]}
   (coerce/symbol->Class (:the-class rcls)))
 ))
+#?(:scittle (defn RClass->Class [_]
+  (throw (ex-info "RClass->Class is not supported under Scittle" {}))))
 
 (u/def-type JSNominal [variances :- (t/U nil (t/NonEmptySeqable Variance))
                        kind :- (t/U ':interface ':class)
@@ -393,6 +395,8 @@
 (defn ^#?(:cljr Type :default Class) DataType->Class [dt]
   (coerce/symbol->Class (:the-class dt)))
 ))
+#?(:scittle (defn DataType->Class [_]
+  (throw (ex-info "DataType->Class is not supported under Scittle" {}))))
 
 (t/ann Record? [t/Any -> t/Bool])
 (defn Record? [a]

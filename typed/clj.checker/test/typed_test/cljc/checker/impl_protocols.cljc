@@ -11,8 +11,8 @@
   where the predicates test interface membership, and under Scittle, where they
   test protocol satisfaction. A type implements a protocol by listing it in
   :methods."
-  (:require #?(:clj [clojure.test :refer [deftest is testing]]
-               :scittle [scittle.testing :refer [deftest is testing]])
+  (:require #?(:scittle [scittle.testing :refer [deftest is testing]]
+               :default [clojure.test :refer [deftest is testing]])
             [typed.cljc.checker.impl-protocols :as p]
             [typed.cljc.checker.utils :as u]))
 

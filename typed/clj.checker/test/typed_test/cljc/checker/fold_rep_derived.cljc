@@ -10,8 +10,8 @@
   "Platform-independent tests for derived folds in typed.cljc.checker.fold-rep. The
   same assertions run on the JVM and under Scittle. The JVM-only tests, which parse
   types, are in typed-test.cljc.checker.fold-rep."
-  (:require #?(:clj [clojure.test :refer [deftest is testing]]
-               :scittle [scittle.testing :refer [deftest is testing]])
+  (:require #?(:scittle [scittle.testing :refer [deftest is testing]]
+               :default [clojure.test :refer [deftest is testing]])
             [typed.cljc.checker.fold-rep :as f]
             [typed.cljc.checker.type-rep :as r])
   #?(:clj (:import (typed.cljc.checker.type_rep F))))
@@ -21,7 +21,7 @@
 
 (f/add-fold-case
   ICountFD count-FD*
-  #?(:clj F :scittle r/F)
+  #?(:scittle r/F :default F)
   (fn [t count-atom]
     (swap! count-atom inc)
     t))

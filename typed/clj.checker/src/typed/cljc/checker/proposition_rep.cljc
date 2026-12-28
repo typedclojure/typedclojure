@@ -36,8 +36,8 @@
                         (every-pred integer? (complement neg?))
                         ;; Check for Lexical without importing (avoid circular dep)
                         (fn [x] (and (p/IRObject? x)
-                                     (= "Lexical" #?(:clj (.getSimpleName (class x))
-                                                     :scittle (.-name (type x))))))))
+                                     (= "Lexical" #?(:scittle (.-name (type x))
+                                                     :default (.getSimpleName (class x))))))))
 
 (t/ann ^:no-check Proposition? (t/Pred Proposition))
 (defn Proposition? [a]

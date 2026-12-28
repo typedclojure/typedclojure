@@ -155,22 +155,26 @@
   "Add destructuring blame forms to the provided clojure.core/fn form."
   ([fn-form] (add-fn-destructure-blame-form fn-form fn-form))
   ([fn-form blame-form]
-   (-> fn-form
-       (visit-fn-destructuring #((requiring-resolve 'clojure.core.typed.internal.add-destructure-blame-form/add-destructure-blame-form) % blame-form)))))
+   #?(:scittle fn-form
+      ;; blame forms are JVM-only; Scittle keeps the plain form
+      :default (-> fn-form
+               (visit-fn-destructuring #((requiring-resolve 'clojure.core.typed.internal.add-destructure-blame-form/add-destructure-blame-form) % blame-form))))))
 
 (defn add-defn-destructure-blame-form
   "Add destructuring blame forms to the provided clojure.core/defn form."
   ([defn-form] (add-defn-destructure-blame-form defn-form defn-form))
   ([defn-form blame-form]
-   (-> defn-form
-       (visit-defn-destructuring #((requiring-resolve 'clojure.core.typed.internal.add-destructure-blame-form/add-destructure-blame-form) % blame-form)))))
+   #?(:scittle defn-form
+      :default (-> defn-form
+               (visit-defn-destructuring #((requiring-resolve 'clojure.core.typed.internal.add-destructure-blame-form/add-destructure-blame-form) % blame-form))))))
 
 (defn add-defmethod-destructure-blame-form
   "Add destructuring blame forms to the provided clojure.core/defmethod form."
   ([defmethod-form] (add-defmethod-destructure-blame-form defmethod-form defmethod-form))
   ([defmethod-form blame-form]
-   (-> defmethod-form
-       (visit-defmethod-destructuring #((requiring-resolve 'clojure.core.typed.internal.add-destructure-blame-form/add-destructure-blame-form) % blame-form)))))
+   #?(:scittle defmethod-form
+      :default (-> defmethod-form
+               (visit-defmethod-destructuring #((requiring-resolve 'clojure.core.typed.internal.add-destructure-blame-form/add-destructure-blame-form) % blame-form))))))
 
 (defn- reassembled-fn-type [{:keys [parsed-methods name poly ann]}]
   (let [reassembled-fn-type `(typed.clojure/IFn

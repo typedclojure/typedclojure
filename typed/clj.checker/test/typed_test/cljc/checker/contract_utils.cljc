@@ -9,8 +9,8 @@
 (ns typed-test.cljc.checker.contract-utils
   "Platform-independent tests for clojure.core.typed.contract-utils and its
   platform-specific companion. The same assertions run on the JVM and under Scittle."
-  (:require #?(:clj [clojure.test :refer [deftest is testing]]
-               :scittle [scittle.testing :refer [deftest is testing]])
+  (:require #?(:scittle [scittle.testing :refer [deftest is testing]]
+               :default [clojure.test :refer [deftest is testing]])
             [clojure.core.typed.contract-utils :as con]
             [clojure.core.typed.coerce-utils :as coerce]))
 

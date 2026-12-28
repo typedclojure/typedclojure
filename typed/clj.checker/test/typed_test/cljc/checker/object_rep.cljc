@@ -9,8 +9,8 @@
 (ns typed-test.cljc.checker.object-rep
   "Platform-independent tests for typed.cljc.checker.object-rep. The same
   assertions run on the JVM and under Scittle."
-  (:require #?(:clj [clojure.test :refer [deftest is testing]]
-               :scittle [scittle.testing :refer [deftest is testing]])
+  (:require #?(:scittle [scittle.testing :refer [deftest is testing]]
+               :default [clojure.test :refer [deftest is testing]])
             [typed.cljc.checker.object-rep :as or]))
 
 (deftest robject-predicate-test

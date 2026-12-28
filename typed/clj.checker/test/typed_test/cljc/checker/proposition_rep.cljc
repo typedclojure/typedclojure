@@ -9,8 +9,8 @@
 (ns typed-test.cljc.checker.proposition-rep
   "Platform-independent tests for typed.cljc.checker.proposition-rep. The same
   assertions run on the JVM and under Scittle."
-  (:require #?(:clj [clojure.test :refer [deftest is testing]]
-               :scittle [scittle.testing :refer [deftest is testing]])
+  (:require #?(:scittle [scittle.testing :refer [deftest is testing]]
+               :default [clojure.test :refer [deftest is testing]])
             [typed.cljc.checker.impl-protocols :as p]
             [typed.cljc.checker.proposition-rep :as fr]
             [typed.cljc.checker.type-rep :as r]))

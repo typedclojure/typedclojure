@@ -302,9 +302,9 @@
 (def cljs-checker-atom cljs-env/cljs-checker-atom)
 
 (defn cljs-checker []
-  {:post #?(:clj [(instance? clojure.lang.IAtom %)]
-            :scittle [(satisfies? IAtom %)]
-            :cljs [(instance? Atom %)])}
+  {:post #?(:scittle [(satisfies? IAtom %)]
+            :cljs [(instance? Atom %)]
+            :default [(instance? clojure.lang.IAtom %)])}
   cljs-checker-atom)
 
 (defn implementation-specified? [opts]

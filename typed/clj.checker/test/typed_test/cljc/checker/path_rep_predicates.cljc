@@ -11,8 +11,8 @@
   types, their constructors and the PathElem? predicate. The same assertions run
   on the JVM and under Scittle. The JVM-only tests of path expressions are in
   typed-test.cljc.checker.path-rep."
-  (:require #?(:clj [clojure.test :refer [deftest is testing]]
-               :scittle [scittle.testing :refer [deftest is testing]])
+  (:require #?(:scittle [scittle.testing :refer [deftest is testing]]
+               :default [clojure.test :refer [deftest is testing]])
             [typed.cljc.checker.path-rep :as pr]))
 
 (deftest path-elem-predicate-test

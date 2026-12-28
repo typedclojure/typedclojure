@@ -11,7 +11,8 @@
   to write type annotations. It re-exports the runtime macros, so that
   `(:require [typed.scittle :as t])` then `(t/ann foo Long)` works under Scittle.
   As parity with typed.clojure grows, more macros go here, and typed.clojure
-  can later dispatch to this namespace for Scittle with a reader conditional.")
+  can later dispatch to this namespace for Scittle with a reader conditional."
+  (:require [clojure.core.typed.internal :as internal]))
 
 (defmacro ann
   "Annotates `varsym` with the type `type`, at runtime. An unqualified `varsym` is
@@ -61,3 +62,9 @@
   at runtime this is just `do`."
   [& body]
   `(do ~@body))
+
+(defmacro fn
+  "Like clojure.core/fn, but with optional annotations. Parses the form with the
+  same parser as clojure.core.typed/fn, and expands to the untyped fn form."
+  [& _]
+  (:fn (internal/parse-fn* &form)))
