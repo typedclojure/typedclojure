@@ -1,11 +1,9 @@
 name: Test
 
-# typedclojure/typedclojure: push builds (all branches) and scheduled runs, no PR builds.
-# Every other repo: PR builds only, no push or scheduled builds.
-# workflow_dispatch runs anywhere.
 on:
   workflow_dispatch:
   push:
+    branches: [main]
   pull_request:
   schedule:
     # Every Monday and Friday at 1PM UTC (9AM EST)
@@ -17,14 +15,6 @@ env:
 
 jobs:
   setup:
-    if: >-
-      ${{
-        github.event_name == 'workflow_dispatch'
-        || (github.repository == 'typedclojure/typedclojure'
-            && (github.event_name == 'push' || github.event_name == 'schedule'))
-        || (github.repository != 'typedclojure/typedclojure'
-            && github.event_name == 'pull_request')
-      }}
     runs-on: ubuntu-24.04
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
@@ -101,6 +91,17 @@ jobs:
       - run: ./script/check_docs.clj
   all-pr-checks:
     needs: test
+    # Runs on every event, even when `test` is skipped, so a skipped `test` fails this check
+    # instead of letting branch protection treat the skip as a pass.
+    if: ${{ always() }}
     runs-on: ubuntu-24.04
     steps:
-      - run: echo "All tests pass!"
+      - name: Require test success
+        env:
+          TEST_RESULT: ${{ needs.test.result }}
+        run: |
+          if [ "$TEST_RESULT" != "success" ]; then
+            echo "test job result: $TEST_RESULT (expected success)"
+            exit 1
+          fi
+          echo "All tests pass!"
