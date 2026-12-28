@@ -24,3 +24,7 @@ Things to know when using it:
 
 - Reload what you changed: `(require 'ns.name :reload)`. Reloading does not remove vars that were deleted from a file, so `ns-unmap` them, or the old tests still run.
 - A namespace that failed to load can be left half-defined. Later loads then fail with misleading errors such as "No namespace: ...". Use `remove-ns` to get a clean state.
+
+# Changelog
+
+When a change is notable to type checker users (a new or changed check, a fixed crash or false error, changed error messages), add a bullet for it to `next-release-changes.md` at the repo root. Write one line per change, in the same style as the existing bullets.
