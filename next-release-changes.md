@@ -6,3 +6,4 @@
 - Fix internal errors `No bounds for x...` when reporting type errors for polymorphic applications
 - Add experimental Scittle type checker modules `typed.scittle.runtime` (`ann` records annotations at runtime), `typed.scittle.analyzer` and `typed.scittle.checker`, which check constants, vectors and annotated symbols
 - Add `clojure.lang.PersistentQueue` annotation with an element type parameter and alias `t/Queue`; `peek` and `pop` keep the element type of a queue
+- Fix internal error `ArityException` when checking free variables of a function type, such as while checking a polymorphic function application

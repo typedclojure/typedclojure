@@ -58,11 +58,32 @@ script/test-scittle \
   typed/clj.checker/src/typed/cljc/checker/constant_type.cljc \
   typed/clj.checker/src/typed/cljc/checker/declared_kind_env.cljc \
   typed/clj.checker/src/typed/cljc/checker/name_env.cljc \
+  typed/clj.checker/src/typed/cljc/checker/free_in.cljc \
+  typed/clj.checker/src/typed/cljc/checker/subst_obj.cljc \
+  typed/clj.checker/src/typed/cljc/checker/open_result.cljc \
+  typed/clj.checker/src/typed/cljc/checker/collect_utils.cljc \
+  typed/clj.checker/src/typed/cljc/checker/nilsafe_utils.cljc \
+  typed/clj.checker/src/typed/cljc/checker/ns_options.cljc \
+  typed/clj.checker/src/typed/clj/checker/ctor_override_env.cljc \
+  typed/clj.checker/src/typed/clj/checker/field_override_env.cljc \
+  typed/clj.checker/src/typed/clj/checker/method_override_env.cljc \
+  typed/clj.checker/src/typed/clj/checker/method_param_nilables.cljc \
+  typed/clj.checker/src/typed/clj/checker/method_return_nilables.cljc \
+  typed/clj.checker/src/typed/clj/checker/mm_env.cljc \
+  typed/clj.checker/src/typed/cljc/checker/abo.cljc \
+  typed/clj.checker/src/typed/cljc/checker/base_env_common.cljc \
+  typed/clj.checker/src/typed/cljc/checker/test_utils.cljc \
+  typed/clj.checker/src/typed/cljc/checker/name_utils.cljc \
+  typed/clj.checker/src/typed/clj/checker/assoc_utils.cljc \
   typed/cljc.analyzer/src/typed/cljc/analyzer/utils.cljc \
   typed/cljc.analyzer/src/typed/cljc/analyzer/ast.cljc \
   typed/cljc.analyzer/src/typed/cljc/analyzer/env.cljc \
   typed/cljc.analyzer/src/typed/cljc/analyzer/passes/uniquify.cljc \
+  typed/cljc.analyzer/src/typed/cljc/analyzer.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check.cljc \
   typed/clj.checker/src/typed/clj/checker/parse_unparse.cljc \
+  typed/clj.checker/src/typed/cljc/checker/frees.cljc \
+  typed/clj.checker/src/typed/clj/checker/subtype.cljc \
   -- typed/clj.checker/test/typed_test/cljc/checker/utils.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/impl_protocols.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/contract_utils.cljc \
@@ -72,4 +93,17 @@ script/test-scittle \
   typed/clj.checker/test/typed_test/cljc/checker/object_rep.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/fold_rep_derived.cljc \
   typed/clj.checker/test/typed_test/cljc/runtime/perf_utils.cljc \
+  typed/clj.checker/test/typed_test/cljc/checker/free_in.cljc \
+  typed/clj.checker/test/typed_test/cljc/checker/subst_obj.cljc \
+  typed/clj.checker/test/typed_test/cljc/checker/open_result.cljc \
+  typed/clj.checker/test/typed_test/cljc/checker/collect_utils.cljc \
+  typed/clj.checker/test/typed_test/cljc/checker/nilsafe_utils.cljc \
+  typed/clj.checker/test/typed_test/cljc/checker/checker_envs.cljc \
+  typed/clj.checker/test/typed_test/cljc/checker/abo.cljc \
+  typed/clj.checker/test/typed_test/cljc/checker/base_env_common.cljc \
+  typed/clj.checker/test/typed_test/cljc/checker/test_utils.cljc \
+  typed/clj.checker/test/typed_test/cljc/checker/name_utils.cljc \
+  typed/clj.checker/test/typed_test/cljc/checker/frees.cljc \
+  typed/clj.checker/test/typed_test/cljc/checker/check.cljc \
+  typed/clj.checker/test/typed_test/cljc/checker/subtype.cljc \
   typed/clj.checker/test-scittle

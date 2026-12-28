@@ -2754,7 +2754,8 @@
   (extend MergeType p/IResolve {:-resolve resolve-Merge})
   (extend TypeOf p/IResolve {:-resolve resolve-TypeOf})
   (extend MatchType p/IResolve {:-resolve resolve-Match})
-  #?(:clj (extend Object p/IResolve {:-resolve (fn [t opts] t)})))
+  #?(:scittle (extend-protocol p/IResolve default (-resolve [t opts] t))
+     :default (extend Object p/IResolve {:-resolve (fn [t opts] t)})))
 
 (t/tc-ignore
   (let [T (fn [_ _] true)
@@ -2767,7 +2768,8 @@
     (extend Mu p/IRequiresResolving {:-requires-resolving? T})
     (extend TypeOf p/IRequiresResolving {:-requires-resolving? T})
     (extend MatchType p/IRequiresResolving {:-requires-resolving? Match-can-resolve?})
-    #?(:clj (extend Object p/IRequiresResolving {:-requires-resolving? F}))))
+    #?(:scittle (extend-protocol p/IRequiresResolving default (-requires-resolving? [t opts] (F t opts)))
+       :default (extend Object p/IRequiresResolving {:-requires-resolving? F}))))
 
 ;; =====================================================
 ;; Fold defaults

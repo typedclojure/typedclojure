@@ -444,6 +444,8 @@
    :default (defn demunge-ns [nsym]
   (symbol (repl/demunge (str nsym)))))
 
+(def expr-type ::expr-type)
+
 #?(:clj (t/tc-ignore
 ;; multimethods for dispatching on special forms like (do ::special-form ::foobar ...)
 (defn internal-dispatch-val [expr]
@@ -461,8 +463,6 @@
 
 (defn ns? [n]
   (instance? clojure.lang.Namespace n))
-
-(def expr-type ::expr-type)
 
 (t/ann tc-warning [t/Any t/Any :-> nil])
 (defn tc-warning [msg opts]

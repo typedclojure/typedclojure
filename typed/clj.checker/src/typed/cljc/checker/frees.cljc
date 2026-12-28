@@ -7,7 +7,7 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.frees
-  (:require [typed.clojure :as t]
+  (:require #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
             [typed.cljc.checker.type-rep :as r]
             [clojure.core.typed.current-impl :as impl]
             [typed.cljc.checker.fold-rep :as f]
@@ -24,28 +24,31 @@
             [typed.cljc.runtime.env :as env])
   (:import (typed.cljc.checker.type_rep NotType Intersection Union FnIntersection Bounds
                                         Function RClass TApp
-                                        PrimitiveArray DataType Protocol TypeFn Poly
+                                        DataType Protocol TypeFn Poly
                                         Mu HeterogeneousMap KwArgs
                                         CountRange Name Value Top Wildcard Unchecked TopFunction B F Result
                                         Scope TCError AssocType GetType MergeType Regex HSequential HSet
                                         JSObj TypeOf MatchType Instance Satisfies)
+           #?(:clj (typed.cljc.checker.type_rep PrimitiveArray))
            (typed.cljc.checker.proposition_rep PropositionSet TypeProposition NotTypeProposition ImpProposition
                                           AndProposition OrProposition TopProposition BotProposition)
            (typed.cljc.checker.object_rep Path EmptyObject NoObject)
            (typed.cljc.checker.path_rep NthPE NextPE ClassPE CountPE KeyPE KeysPE ValsPE KeywordPE SeqPE)))
 
-(set! *warn-on-reflection* true)
+#?(:clj (set! *warn-on-reflection* true))
 
 ;; private to this namespace, for performance
 ; frees : VarianceMap
 ; idxs : VarianceMap
-(deftype FreesResult [frees idxs])
+(defrecord FreesResult [frees idxs])
 
-(def ^:private -empty-frees-result (FreesResult. {} {}))
+(defn- freesresult? [x] (instance? FreesResult x))
 
-(defn ^:private empty-frees-result? [^FreesResult fr]
-  (and (empty? (.frees fr))
-       (empty? (.idxs fr))))
+(def ^:private -empty-frees-result (->FreesResult {} {}))
+
+(defn ^:private empty-frees-result? [fr]
+  (and (empty? (:frees fr))
+       (empty? (:idxs fr))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Collecting frees
@@ -59,7 +62,7 @@
   (t/Map t/Sym r/Variance))
 
 (defprotocol ^:private IFrees
-  (^:private ^FreesResult frees [t opts]))
+  (^:private frees [t opts]))
 
 (t/ann ^:no-check variance-map? (t/Pred VarianceMap))
 (def variance-map? (con/hash-c? symbol? r/variance?))
@@ -81,14 +84,14 @@
   "Map of frees to their variances"
   [t opts]
   {:post [(variance-map? %)]}
-  (.frees (frees t opts)))
+  (:frees (frees t opts)))
 
 (t/ann idx-variances [r/AnyType -> VarianceMap])
 (defn idx-variances 
   "Map of indexes to their variances"
   [t opts]
   {:post [(variance-map? %)]}
-  (.idxs (frees t opts)))
+  (:idxs (frees t opts)))
 
 (t/ann free-variances [r/AnyType t/Any -> '{:frees VarianceMap
                                             :idxs VarianceMap}])
@@ -97,7 +100,7 @@
   [t opts]
   {:post [((con/hmap-c? :frees variance-map? :idxs variance-map?) %)]}
   (let [f (frees t opts)]
-    {:frees (.frees f) :idxs (.idxs f)}))
+    {:frees (:frees f) :idxs (:idxs f)}))
 
 (t/ann fv+idx-variances [r/AnyType t/Any -> (t/Set t/Sym)])
 (defn fv+idx-variances
@@ -105,7 +108,7 @@
   [t opts]
   {:post [(variance-map? %)]}
   (let [f (frees t opts)]
-    (into (.frees f) (.idxs f))))
+    (into (:frees f) (:idxs f))))
 
 (t/ann fv [r/AnyType t/Any -> (t/Set t/Sym)])
 (defn fv
@@ -140,27 +143,27 @@
 ;; Implementation 
 
 (t/ann flip-variances [FreesResult -> FreesResult])
-(defn ^FreesResult ^:private flip-variances [^FreesResult fr]
-  {:pre [(instance? FreesResult fr)]
-   :post [(instance? FreesResult %)]}
-  (FreesResult. (flip-variance-map (.frees fr))
-                (flip-variance-map (.idxs fr))))
+(defn ^:private flip-variances [fr]
+  {:pre [(freesresult? fr)]
+   :post [(freesresult? %)]}
+  (->FreesResult (flip-variance-map (:frees fr))
+                (flip-variance-map (:idxs fr))))
 
-(defn ^FreesResult ^:private invariant-variances [^FreesResult fr]
-  {:pre [(instance? FreesResult fr)]
-   :post [(instance? FreesResult %)]}
+(defn ^:private invariant-variances [fr]
+  {:pre [(freesresult? fr)]
+   :post [(freesresult? %)]}
   (let [inv (fn [vs]
               (zipmap (keys vs) (repeat :invariant)))]
-    (FreesResult. (inv (.frees fr))
-                  (inv (.idxs fr)))))
+    (->FreesResult (inv (:frees fr))
+                  (inv (:idxs fr)))))
 
 (t/ann combine-freesresults [FreesResult :* :-> FreesResult])
-(defn ^FreesResult ^:private combine-freesresults [& frees]
-  {:post [(instance? FreesResult %)]}
+(defn ^:private combine-freesresults [& frees]
+  {:post [(freesresult? %)]}
   (reduce 
-    (fn [^FreesResult r1 ^FreesResult r2]
-      (FreesResult. (combine-frees (.frees r1) (.frees r2))
-                    (combine-frees (.idxs r1) (.idxs r2))))
+    (fn [r1 r2]
+      (->FreesResult (combine-frees (:frees r1) (:frees r2))
+                    (combine-frees (:idxs r1) (:idxs r2))))
     -empty-frees-result
     frees))
 
@@ -237,7 +240,7 @@
   F
   (frees
     [{:keys [name] :as t} opts]
-    (FreesResult. {name :covariant} {}))
+    (->FreesResult {name :covariant} {}))
 
   TCError 
   (frees [t opts] -empty-frees-result)
@@ -292,7 +295,7 @@
                                              ; alter class introduces temporary declared kinds for
                                              ; computing variance when referencing an RClass inside
                                              ; its own definition.
-                                             (and (class? (resolve id))
+                                             (and #?(:scittle false :default (class? (resolve id))) ; no JVM classes under Scittle
                                                   (kinds/has-declared-kind? checker id opts))
                                              (kinds/get-declared-kind checker id opts)
 
@@ -306,7 +309,7 @@
                      (err/int-error (str "First argument to TApp must be TypeFn: "
                                          (prs/unparse-type tapp opts))
                                     opts))]
-             (map (fn [v ^FreesResult fr]
+             (map (fn [v fr]
                     (case v
                       :covariant fr
                       :contravariant (flip-variances fr)
@@ -314,11 +317,11 @@
                   (:variances tfn)
                   (map #(frees % opts) rands)))))
 
-  PrimitiveArray
-  (frees 
+#?@(:clj [PrimitiveArray
+  (frees
     [{:keys [input-type output-type]} opts]
     (combine-freesresults (flip-variances (frees input-type opts))
-                          (frees output-type opts)))
+                          (frees output-type opts)))])
 
   HeterogeneousMap
   (frees 
@@ -350,9 +353,9 @@
                                         (when rest [(frees rest opts)])
                                         (when drest
                                           [(let [fr (-> (:pre-type drest) (frees opts))]
-                                             (FreesResult.
-                                               (-> (.frees fr) (dissoc (:name drest)))
-                                               (.idxs fr)))]))))
+                                             (->FreesResult
+                                               (-> (:frees fr) (dissoc (:name drest)))
+                                               (:idxs fr)))]))))
 
   HSet
   (frees 
@@ -387,9 +390,9 @@
                    (when-let [{:keys [name pre-type]} dentries]
                      (let [fr (frees pre-type opts)]
                        (assert (symbol? name))
-                       [(FreesResult.
-                          (-> (.frees fr) (dissoc name))
-                          (-> (.idxs fr) (assoc name :covariant)))])))))
+                       [(->FreesResult
+                          (-> (:frees fr) (dissoc name))
+                          (-> (:idxs fr) (assoc name :covariant)))])))))
 
 ; are negative types covariant?
   NotType
@@ -429,9 +432,9 @@
                                           #(when-let [{:keys [name pre-type]} %]
                                              (assert (symbol? name))
                                              (let [fr (-> pre-type (frees opts) flip-variances)]
-                                               (FreesResult.
-                                                 (-> (.frees fr) (dissoc name))
-                                                 (-> (.idxs fr) (assoc name :contravariant)))))
+                                               (->FreesResult
+                                                 (-> (:frees fr) (dissoc name))
+                                                 (-> (:idxs fr) (assoc name :contravariant)))))
                                           [drest pdot]))))
 
   RClass
