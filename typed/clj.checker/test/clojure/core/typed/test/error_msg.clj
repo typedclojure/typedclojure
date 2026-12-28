@@ -17,19 +17,22 @@
              :env
              (select-keys [:line :column])))))
 
-(deftest internal-error-type-errors-test
-  (testing "internal error thrown while checking a form is reported as a type error"
-    (let [res (-> (check-ns-info 'clojure.core.typed.test.compare-any-internal-error)
-                  extract-error-messages
-                  ;; internal errors carry the full analyzer env, only keep the location
-                  (update-in [:type-errors 0 :env] select-keys [:line :column :file])
-                  ;; mask gensym'd type variable names, which change between runs
-                  (update-in [:type-errors 0 :message] #(str/replace % #"x\d+" "xN")))]
-      (is (= '{:type-errors
-               [{:type-error :clojure.core.typed.errors/internal-error,
-                 :env {:line "REMOVED_LINE", :column 3, :file "compare_any_internal_error.clj"},
-                 :message "Internal Error (compare_any_internal_error.clj:REMOVED_LINE:3) No bounds for xN {^{:original-name x} xN t/Type, ^{:original-name x} xN t/Type}"}]}
-             res)))))
+(deftest polymorphic-app-on-any-args-is-type-error-test
+  (testing "polymorphic application with Any args is reported as a type error, not an internal error"
+    (is (= '{:type-errors
+             [{:type-error :typed.clojure/app-type-error}]}
+           (-> (is-tc-err-messages
+                 (fn [start :- t/Any, end :- t/Any]
+                   (compare start end)))
+               (update :type-errors #(mapv (fn [e] (select-keys e [:type-error])) %)))))))
+
+(deftest polydots-app-on-any-args-is-type-error-test
+  (testing "polymorphic dotted application with Any args is reported as a type error, not an internal error"
+    (is (= [:typed.clojure/app-type-error]
+           (-> (check-ns-info 'clojure.core.typed.test.polydots-any-error)
+               extract-error-messages
+               :type-errors
+               (->> (mapv :type-error)))))))
 
 (defn- check-internal-error-messages [nsyms]
   (-> (check-ns-info nsyms)

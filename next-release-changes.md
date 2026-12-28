@@ -3,3 +3,4 @@
 - Exceptions thrown while checking a top-level form are reported as internal errors at that form, and checking continues with the next form instead of crashing the checker
 - `emit-form` keeps the order of the entries of a map literal, so evaluating the emitted form runs their side effects in the order of the source
 - Fix internal error on unannotated `letfn` with no body statements (`Assert failed: (:op ast)`); it now reports the delayed `letfn requires annotation` error
+- Fix internal errors `No bounds for x...` when reporting type errors for polymorphic applications

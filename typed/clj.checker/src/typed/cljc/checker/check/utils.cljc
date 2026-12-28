@@ -261,20 +261,24 @@
 
     (r/Poly? expected)
     (let [names (c/Poly-fresh-symbols* expected)
+          bbnds (c/Poly-bbnds* names expected opts)
+          opts (free-ops/with-bounded-frees opts names bbnds)
           body (c/Poly-body* names expected opts)
           body (extend-method-expected target-type body opts)]
-      (c/Poly* names 
-               (c/Poly-bbnds* names expected opts)
+      (c/Poly* names
+               bbnds
                body
                {:named (:named expected)}
                opts))
 
     (r/PolyDots? expected)
     (let [names (c/PolyDots-fresh-symbols* expected)
+          bbnds (c/PolyDots-bbnds* names expected opts)
+          opts (free-ops/with-bounded-frees opts names bbnds)
           body (c/PolyDots-body* names expected opts)
           body (extend-method-expected target-type body opts)]
       (c/PolyDots* names 
-                   (c/PolyDots-bbnds* names expected opts)
+                   bbnds
                    body
                    {:named (:named expected)}
                    opts))
