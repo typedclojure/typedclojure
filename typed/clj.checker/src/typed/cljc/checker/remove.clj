@@ -8,7 +8,6 @@
 
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.remove
   (:require [typed.cljc.checker.type-ctors :as c]
-            [typed.cljc.checker.free-ops :as free-ops]
             [typed.clj.checker.subtype :as sub]
             [typed.cljc.checker.type-rep :as r]))
 
@@ -28,14 +27,10 @@
                     (r/Union? old) (let [l (:types old)]
                                      (c/Un (map (fn [e] (remove* e rem opts)) l) opts))
                     (r/Mu? old) (remove* (c/unfold old opts) rem opts)
-                    (r/Poly? old) (let [vs (c/Poly-fresh-symbols* old)
-                                        bbnds (c/Poly-bbnds* vs old opts)
-                                        ;; bind the fresh tvars so the recursive call can look up their bounds
-                                        opts (free-ops/with-bounded-frees opts vs bbnds)
-                                        b (c/Poly-body* vs old opts)]
-                                    (c/Poly* vs
+                    (r/Poly? old) (let [{:keys [names bbnds body opts]} (c/Poly-open* old opts)]
+                                    (c/Poly* names
                                              bbnds
-                                             (remove* b rem opts)
+                                             (remove* body rem opts)
                                              opts))
                     :else old))]
     (if (sub/subtype? old initial opts) old initial)))

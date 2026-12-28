@@ -1386,6 +1386,43 @@
     (instantiate-many names (:scope poly)
                       (free-ops/with-bounded-frees opts names bbnds))))
 
+;; Opens a Poly with fresh names. Returns a map:
+;;   :names  the fresh names
+;;   :bbnds  the bounds, instantiated with the fresh names
+;;   :body   the body, with the fresh names free
+;;   :opts   opts with the fresh names bound to :bbnds
+;; Destructure :opts to shadow the outer opts, so that any recursive call on :body
+;; can look up the bounds of the fresh names. Using the outer opts on :body is the
+;; mistake that Poly-body* invites.
+(t/ann ^:no-check Poly-open* [Poly t/Any -> (t/HMap :mandatory {:names (t/Vec t/Sym)
+                                                                 :bbnds (t/Vec Bounds)
+                                                                 :body r/Type
+                                                                 :opts t/Any})])
+(defn Poly-open* [poly opts]
+  {:pre [(r/Poly? poly)]}
+  (let [names (Poly-fresh-symbols* poly)
+        bbnds (Poly-bbnds* names poly opts)
+        opts (free-ops/with-bounded-frees opts names bbnds)]
+    {:names names
+     :bbnds bbnds
+     :body (instantiate-many names (:scope poly) opts)
+     :opts opts}))
+
+;; Like Poly-open*, for PolyDots. The bounds are kinds.
+(t/ann ^:no-check PolyDots-open* [Poly t/Any -> (t/HMap :mandatory {:names (t/Vec t/Sym)
+                                                                    :bbnds (t/Vec r/Kind)
+                                                                    :body r/Type
+                                                                    :opts t/Any})])
+(defn PolyDots-open* [poly opts]
+  {:pre [(r/PolyDots? poly)]}
+  (let [names (PolyDots-fresh-symbols* poly)
+        bbnds (PolyDots-bbnds* names poly opts)
+        opts (free-ops/with-bounded-frees opts names bbnds)]
+    {:names names
+     :bbnds bbnds
+     :body (instantiate-many names (:scope poly) opts)
+     :opts opts}))
+
 ;; PolyDots
 
 ;smart constructor
