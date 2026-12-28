@@ -94,6 +94,7 @@ script/test-scittle \
   typed/clj.checker/src/typed/cljc/checker/trans.cljc \
   typed/clj.checker/src/typed/cljc/checker/check/seq_ops.cljc \
   typed/clj.checker/src/typed/cljc/checker/check/recur_utils.cljc \
+  typed/clj.checker/src/typed/cljc/checker/datatype_ancestor_env.cljc \
   -- typed/clj.checker/test/typed_test/cljc/checker/utils.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/impl_protocols.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/contract_utils.cljc \
@@ -126,4 +127,5 @@ script/test-scittle \
   typed/clj.checker/test/typed_test/cljc/checker/subst.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/promote_demote.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/trans.cljc \
+  typed/clj.checker/test/typed_test/cljc/checker/datatype_ancestor_env.cljc \
   typed/clj.checker/test-scittle
