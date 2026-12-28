@@ -51,4 +51,5 @@ script/test-scittle \
   typed/clj.checker/test/typed_test/cljc/checker/proposition_rep.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/object_rep.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/fold_rep_derived.cljc \
+  typed/clj.checker/test/typed_test/cljc/runtime/perf_utils.cljc \
   typed/clj.checker/test-scittle
