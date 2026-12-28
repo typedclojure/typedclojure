@@ -6,6 +6,8 @@ set -euo pipefail
 # The dependencies are evaluated first, in dependency order.
 cd "$(dirname "$0")/../../.."
 script/test-scittle \
+  typed/clj.runtime/src/typed/cljc/runtime/env.cljc \
+  typed/scittle.runtime/src/typed/scittle/runtime/env.cljc \
   typed/scittle.runtime/src/typed/scittle/runtime.cljc \
   typed/scittle.analyzer/src/typed/scittle/analyzer.cljc \
   typed/scittle.checker/src/typed/scittle/checker.cljc \

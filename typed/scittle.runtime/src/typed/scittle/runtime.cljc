@@ -9,34 +9,48 @@
 (ns typed.scittle.runtime
   "Runtime support for Typed Clojure under Scittle.
 
-  Scittle has no compile step, so `ann` cannot expand into a checker call as
-  typed.clojure's macros do. Instead it records the annotation in a registry at
-  runtime, and typed.scittle.checker reads the registry when it checks a form.
-  Type syntax is stored unevaluated, and the checker parses it.")
+  `ann` expands into a call to `register-ann!`, which records the annotation in
+  the checker state when the form is evaluated. It does not call the checker.
+  The checker state is the handoff: typed.scittle.checker reads it later, when
+  it checks a form. The type syntax is stored unevaluated, and the checker
+  parses it.
 
-(defonce ^:private registry (atom {}))
+  typed.clojure's `ann` is similar. It expands into a runtime call to
+  clojure.core.typed.impl/ann*, which parses the type and stores it in the
+  checker environment (see clojure.core.typed.current-impl). The Scittle
+  version stores the raw syntax instead, because parsing needs the checker.
+
+  The checker state is an atom in typed.scittle.runtime.env, as typed.clojure's
+  is in typed.clj.runtime.env and typed.cljs.runtime.env."
+  (:require [typed.cljc.runtime.env :as env]
+            [typed.scittle.runtime.env :as scittle-env]))
 
 (defn register-ann!
   "Records that the qualified symbol `qsym` is annotated with the unevaluated
   type syntax `type-syntax`. Returns `qsym`."
   [qsym type-syntax]
-  (swap! registry assoc qsym type-syntax)
+  (env/swap-checker! (::env/checker (scittle-env/scittle-opts))
+                     assoc-in [scittle-env/annotations-kw qsym] type-syntax)
   qsym)
 
 (defn annotation
   "Returns the type syntax annotated for the qualified symbol `qsym`, or nil."
   [qsym]
-  (get @registry qsym))
+  (get-in (env/deref-checker scittle-env/scittle-checker-atom)
+          [scittle-env/annotations-kw qsym]))
 
 (defn annotations
   "Returns every annotation, as a map from qualified symbol to type syntax."
   []
-  @registry)
+  (get (env/deref-checker scittle-env/scittle-checker-atom)
+       scittle-env/annotations-kw {}))
 
 (defn reset-annotations!
   "Removes every annotation."
   []
-  (reset! registry {}))
+  (env/swap-checker! scittle-env/scittle-checker-atom
+                     dissoc scittle-env/annotations-kw)
+  nil)
 
 (defmacro ann
   "Annotates `varsym` with the type `type`, at runtime. Like typed.clojure/ann,
