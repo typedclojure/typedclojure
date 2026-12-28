@@ -40,3 +40,6 @@ linux-install.sh
 
 # agent experiment namespaces loaded into the running REPL
 scratchpad/
+
+# Scittle REPL page: the Scittle release is copied or fetched by script/web.
+/typed/scittle.checker/web/js/

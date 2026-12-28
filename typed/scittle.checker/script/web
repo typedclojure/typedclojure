@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# Serves the typed.scittle REPL in typed/scittle.checker/web/ over HTTP, using
+# babashka (see the web task in this module's bb.edn). The page loads the
+# sources under typed/, so the repository root is served.
+# Usage: script/web [port]   (default 1342)
+# The page needs the Scittle release in web/js/. It is copied from
+# target/scittle/ (see script/test-scittle) or fetched on first run.
+set -euo pipefail
+
+cd "$(dirname "$0")/../../.."
+
+web=typed/scittle.checker/web
+port="${1:-1342}"
+version=$(cat script/scittle.version)
+if [ ! -f "$web/js/scittle.js" ] || [ ! -f "$web/js/scittle.pprint.js" ]; then
+  mkdir -p "$web/js"
+  for f in scittle.js scittle.pprint.js; do
+    if [ -f "target/scittle/$f" ]; then
+      cp "target/scittle/$f" "$web/js/$f"
+    else
+      curl -sfL -o "$web/js/$f" "https://cdn.jsdelivr.net/npm/scittle@${version}/dist/$f"
+    fi
+  done
+fi
+
+cd typed/scittle.checker
+exec bb web "$port"

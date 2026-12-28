@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-. "$(dirname "$0")/../../../../script/restart-loop.sh"
+. "$(dirname "$0")/../../../script/restart-loop.sh"
 
 start() {
   clj "$@" -M:test:nREPL:scratchpad

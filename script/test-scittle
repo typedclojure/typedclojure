@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Runs the given Scittle test files under Node, after the given source files.
+# Usage: script/test-scittle <src.cljc>... -- <test.cljc|dir>...
+# A directory after -- stands for every .clj, .cljs and .cljc file under it
+# (recursively, sorted by path). bb_test_runner.clj is skipped: it is a JVM/bb
+# clojure.test runner, not a Scittle test.
+# Fetches Scittle into target/scittle/ on first run (see script/scittle.version).
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+version=$(cat script/scittle.version)
+dest=target/scittle
+if [ ! -f "$dest/scittle.js" ] || [ ! -f "$dest/scittle.pprint.js" ]; then
+  mkdir -p "$dest"
+  base="https://cdn.jsdelivr.net/npm/scittle@${version}/dist"
+  for f in scittle.js scittle.pprint.js; do
+    curl -sfL -o "$dest/$f" "$base/$f"
+  done
+fi
+
+args=()
+tests=()
+after_sep=false
+for arg in "$@"; do
+  if [ "$arg" = "--" ]; then
+    after_sep=true
+    args+=("$arg")
+  elif $after_sep && [ -d "$arg" ]; then
+    while IFS= read -r f; do
+      tests+=("$f")
+    done < <(find "$arg" -type f \( -name '*.clj' -o -name '*.cljs' -o -name '*.cljc' \) \
+               ! -name bb_test_runner.clj | sort)
+  else
+    if $after_sep; then tests+=("$arg"); else args+=("$arg"); fi
+  fi
+done
+if [ "${#tests[@]}" -eq 0 ]; then
+  echo "script/test-scittle: no test files given" >&2
+  exit 2
+fi
+args+=("${tests[@]}")
+
+node script/scittle-test.js "${args[@]}"

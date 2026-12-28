@@ -13,4 +13,15 @@
         org.typedclojure/typed.malli {:local/root "typed/malli"},
         org.typedclojure/typed.lib.spec.alpha {:local/root "typed/lib.spec.alpha"},
         org.typedclojure/typed.lib.clojure {:local/root "typed/lib.clojure"},
-        org.typedclojure/typed.clj.runtime {:local/root "typed/clj.runtime"}}}
+        org.typedclojure/typed.clj.runtime {:local/root "typed/clj.runtime"},
+        ;; Serves the typed.scittle REPL page (see script/web).
+        io.github.babashka/http-server
+        {:git/sha "cec01d1fbbdc5e71d8b548907db330fc7956629e"}}
+ :tasks
+ {;; Serves the typed.scittle REPL in typed/scittle.checker/web/, from the repository
+  ;; root so the page can load the .cljc sources under typed/ (see script/web).
+  web {:requires ([babashka.http-server :as http])
+       :task (let [port (or (some-> (first *command-line-args*) parse-long) 1342)]
+               (http/serve {:port port :dir "."})
+               (println (str "Serving http://localhost:" port "/typed/scittle.checker/web/index.html"))
+               (deref (promise)))}}}

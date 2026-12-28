@@ -12,9 +12,11 @@
   (let [c (::checker opts)]
     (assert (or #?(:clj (instance? clojure.lang.IAtom2 c)
                    :cljr (instance? clojure.lang.IAtom2 c)
+                   :scittle (satisfies? IAtom c)
                    :cljs (instance? Atom c))
                 (delay? c))
-            (str "No checker state: " (pr-str c) " " (pr-str (class opts)) " " (keys opts)))
+            (str "No checker state: " (pr-str c) " "
+                 (pr-str #?(:scittle (type opts) :default (class opts))) " " (keys opts)))
     c))
 
 (defn empty-checker []
@@ -32,4 +34,11 @@
   (apply swap! c args))
 
 (defn swap-checker-vals! [c & args]
-  (apply swap-vals! c args))
+  #?(:scittle (let [[f & more] args]
+                (loop []
+                  (let [old @c
+                        new (apply f old more)]
+                    (if (compare-and-set! c old new)
+                      [old new]
+                      (recur)))))
+     :default (apply swap-vals! c args)))

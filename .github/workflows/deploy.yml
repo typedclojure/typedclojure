@@ -81,6 +81,8 @@ jobs:
           bb --version
       - name: Build API docs
         run: ./script/build-docs.sh
+      - name: Add typed.scittle REPL
+        run: ./script/web-site target/codox
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
         with:

@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+# Runs the tests under Scittle, in Node (needs Node). Runs from the repo root.
+cd "$(dirname "$0")/../../.."
+script/test-scittle \
+  typed/clj.runtime/src/typed/cljc/runtime/env.cljc \
+  typed/scittle.runtime/src/typed/scittle/runtime/env.cljc \
+  typed/scittle.runtime/src/typed/scittle/runtime.cljc \
+  typed/scittle.runtime/src/typed/scittle.cljc \
+  -- typed/scittle.runtime/test
