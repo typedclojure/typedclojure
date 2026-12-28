@@ -21,7 +21,7 @@
 #?(:clj (do (create-ns 'typed.clojure)
             (alias 't 'typed.clojure)))
 
-(set! *warn-on-reflection* true)
+#?(:clj (set! *warn-on-reflection* true))
 
 (defn macroexpand-1
   "If form represents a macro form, returns its expansion,
@@ -137,36 +137,53 @@
 (defmacro defexpr [name fields & methods]
   (let [nsym (ns-name *ns*)
         qname (symbol (str nsym "." name))
+        ;; Scittle cannot define a record with a field named `type`. Under
+        ;; cljs, such a field is kept in the record's extra map instead, where
+        ;; (:type node) still finds it.
+        fields #?(:cljs (vec (remove '#{type} fields)) :default fields)
         info {qname {:fields fields :ns nsym :name name}}]
     (alter-var-root #'defexpr-info merge info)
     `(do
        (alter-var-root #'defexpr-info merge '~info)
        (defrecord ~name ~fields ~@methods))))
 
+(defn- expr-rsym
+  "The name of the record class of the expr `cls`, as defexpr registered it.
+  Scittle has no classes: its records are named in the current namespace."
+  [cls]
+  #?(:cljs (symbol (str (ns-name *ns*) "." (name cls)))
+     :cljr (let [rcls (resolve cls)]
+             (assert (class? rcls) {:cls cls :resolved rcls})
+             (symbol (.FullName ^Type rcls)))
+     :default (let [^Class rcls (resolve cls)]
+                (assert (class? rcls) {:cls cls :resolved rcls})
+                (symbol (.getName rcls)))))
+
 (defmacro create-expr [m cls]
   {:pre [(symbol? cls)
          (map? m)]}
-  (let [^#?(:cljr Type :default Class) rcls (resolve cls)
-        _ (assert (class? rcls) {:cls cls :resolved rcls})
-        rsym (symbol (#?(:cljr .FullName
-                         :default .getName) rcls))
+  (let [rsym (expr-rsym cls)
         {:keys [fields] :as info} (get defexpr-info rsym)
         _ (assert info (str "No info for expr " cls))
         fset (into #{} (map keyword) fields)
         real-fields (select-keys m fset)
         extmap (not-empty (apply dissoc m fset))]
-    `(new ~rsym
-          ~@(map (comp real-fields keyword) fields)
-          ~@(when extmap
-              [nil extmap]))))
+    #?(:cljs `(merge (~(symbol (str "->" (name cls)))
+                      ~@(map (comp real-fields keyword) fields))
+                     ~extmap)
+       :bb `(merge (~(symbol (str "->" (name cls)))
+                    ~@(map (comp real-fields keyword) fields))
+                   ~extmap)
+       :default
+       `(new ~rsym
+             ~@(map (comp real-fields keyword) fields)
+             ~@(when extmap
+                 [nil extmap])))))
 
 (defmacro update-expr [e cls & cases]
   {:pre [(symbol? cls)
          (every? vector? cases)]}
-  (let [^#?(:cljr Type :default Class) rcls (resolve cls)
-        _ (assert (class? rcls) {:cls cls :resolved rcls})
-        rsym (symbol (#?(:cljr .FullName 
-                         :default .getName) rcls))
+  (let [rsym (expr-rsym cls)
         {:keys [fields] :as info} (get defexpr-info rsym)
         _ (assert info (str "No info for expr " cls))
         ks (map first cases)
@@ -180,11 +197,14 @@
         lookup-extmap (list '.-__extmap g)
         lookup-kw (fn [k]
                     {:pre [(simple-keyword? k)]}
-                    (if (fset k)
-                      ;; normal field
-                      (list (symbol (str ".-" (name k))) g)
-                      ;; in extmap
-                      (list `get lookup-extmap k)))
+                    #?(:cljs (list k g)
+                       :bb (list k g)
+                       :default
+                       (if (fset k)
+                         ;; normal field
+                         (list (symbol (str ".-" (name k))) g)
+                         ;; in extmap
+                         (list `get lookup-extmap k))))
         lcases (into {}
                      (map (fn [k]
                             (let [c (kw->case k)
@@ -196,23 +216,33 @@
                                          (lookup-kw k)
                                          (rest c))]])))
                      ks)]
-    `(let [~g ~e
-           ~@(mapcat lcases ks)]
-       (new ~rsym
-            ~@(sequence (comp
-                          (map keyword)
-                          (map (fn [kw]
-                                 (if-let [[_ [lhs]] (find lcases kw)]
-                                   lhs
-                                   (lookup-kw kw)))))
-                        fields)
-            ~(list '.-__meta g)
-            ~(let [extcases (apply dissoc lcases fset)]
-               (if (seq extcases)
-                 `(assoc ~lookup-extmap ~@(mapcat (fn [[k [local]]]
-                                                    [k local])
-                                                  extcases))
-                 lookup-extmap))))))
+    #?(:cljs
+       ;; records are immutable maps: assoc the new values
+       `(let [~g ~e
+              ~@(mapcat lcases ks)]
+          (assoc ~g ~@(mapcat (fn [k] [k (first (lcases k))]) ks)))
+       :bb
+       `(let [~g ~e
+              ~@(mapcat lcases ks)]
+          (assoc ~g ~@(mapcat (fn [k] [k (first (lcases k))]) ks)))
+       :default
+       `(let [~g ~e
+              ~@(mapcat lcases ks)]
+          (new ~rsym
+               ~@(sequence (comp
+                             (map keyword)
+                             (map (fn [kw]
+                                    (if-let [[_ [lhs]] (find lcases kw)]
+                                      lhs
+                                      (lookup-kw kw)))))
+                           fields)
+               ~(list '.-__meta g)
+               ~(let [extcases (apply dissoc lcases fset)]
+                  (if (seq extcases)
+                    `(assoc ~lookup-extmap ~@(mapcat (fn [[k [local]]]
+                                                       [k local])
+                                                     extcases))
+                    lookup-extmap)))))))
 
 (defn ^:private f->fs [f] #(mapv f %))
 (defn ^:private f->maybe-f [f] #(some-> % f))

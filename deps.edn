@@ -20,7 +20,10 @@
     "typed/lib.clojure/test"
     "typed/lib.core.async/test"
     "typed/lib.spec.alpha/test"
-    "typed/malli/test"],
+    "typed/malli/test"
+    "typed/scittle.analyzer/test"
+    "typed/scittle.checker/test"
+    "typed/scittle.runtime/test"],
    :extra-deps
    {babashka/fs {:mvn/version "0.5.34"},
     com.clojure-goes-fast/clj-async-profiler {:mvn/version "1.7.0"},
@@ -54,13 +57,19 @@
     "--dir"
     "typed/lib.spec.alpha/test"
     "--dir"
-    "typed/malli/test"],
+    "typed/malli/test"
+    "--dir"
+    "typed/scittle.analyzer/test"
+    "--dir"
+    "typed/scittle.checker/test"
+    "--dir"
+    "typed/scittle.runtime/test"],
    :exec-fn cognitect.test-runner.api/test,
    :exec-args
    [":patterns"
     "[\".*test.*\"]"
     ":dirs"
-    "[\"typed/clj.analyzer/test\" \"typed/clj.checker/test\" \"typed/clj.runtime/test\" \"typed/cljc.analyzer/test\" \"typed/clojure.lsp.start.nrepl/test\" \"typed/lib.clojure/test\" \"typed/lib.core.async/test\" \"typed/lib.spec.alpha/test\" \"typed/malli/test\"]"]},
+    "[\"typed/clj.analyzer/test\" \"typed/clj.checker/test\" \"typed/clj.runtime/test\" \"typed/cljc.analyzer/test\" \"typed/clojure.lsp.start.nrepl/test\" \"typed/lib.clojure/test\" \"typed/lib.core.async/test\" \"typed/lib.spec.alpha/test\" \"typed/malli/test\" \"typed/scittle.analyzer/test\" \"typed/scittle.checker/test\" \"typed/scittle.runtime/test\"]"]},
   :eastwood
   {:extra-deps
    {jonase/eastwood
@@ -83,7 +92,10 @@
     "typed/lib.clojure/test"
     "typed/lib.core.async/test"
     "typed/lib.spec.alpha/test"
-    "typed/malli/test"],
+    "typed/malli/test"
+    "typed/scittle.analyzer/test"
+    "typed/scittle.checker/test"
+    "typed/scittle.runtime/test"],
    :extra-deps
    {babashka/fs {:mvn/version "0.5.34"},
     com.clojure-goes-fast/clj-async-profiler {:mvn/version "1.7.0"},
@@ -136,7 +148,10 @@
     "typed/lib.clojure/test"
     "typed/lib.core.async/test"
     "typed/lib.spec.alpha/test"
-    "typed/malli/test"],
+    "typed/malli/test"
+    "typed/scittle.analyzer/test"
+    "typed/scittle.checker/test"
+    "typed/scittle.runtime/test"],
    :jvm-opts
    ["-Dclojure.spec.skip-macros=true"
     "-Djdk.attach.allowAttachSelf"
@@ -155,7 +170,10 @@
      "typed/lib.clojure/src"
      "typed/lib.core.async/src"
      "typed/lib.spec.alpha/src"
-     "typed/malli/src"],
+     "typed/malli/src"
+     "typed/scittle.analyzer/src"
+     "typed/scittle.checker/src"
+     "typed/scittle.runtime/src"],
     :watch-dirs
     ("typed/clj.analyzer/src"
      "typed/clj.checker/src"
@@ -167,6 +185,9 @@
      "typed/lib.core.async/src"
      "typed/lib.spec.alpha/src"
      "typed/malli/src"
+     "typed/scittle.analyzer/src"
+     "typed/scittle.checker/src"
+     "typed/scittle.runtime/src"
      "typed/clj.analyzer/test"
      "typed/clj.checker/test"
      "typed/clj.checker/test-resources"
@@ -176,7 +197,10 @@
      "typed/lib.clojure/test"
      "typed/lib.core.async/test"
      "typed/lib.spec.alpha/test"
-     "typed/malli/test"),
+     "typed/malli/test"
+     "typed/scittle.analyzer/test"
+     "typed/scittle.checker/test"
+     "typed/scittle.runtime/test"),
     :refresh-dirs
     ("typed/clj.analyzer/src"
      "typed/clj.checker/src"
@@ -188,6 +212,9 @@
      "typed/lib.core.async/src"
      "typed/lib.spec.alpha/src"
      "typed/malli/src"
+     "typed/scittle.analyzer/src"
+     "typed/scittle.checker/src"
+     "typed/scittle.runtime/src"
      "typed/clj.analyzer/test"
      "typed/clj.checker/test"
      "typed/clj.runtime/test"
@@ -196,11 +223,16 @@
      "typed/lib.clojure/test"
      "typed/lib.core.async/test"
      "typed/lib.spec.alpha/test"
-     "typed/malli/test")},
+     "typed/malli/test"
+     "typed/scittle.analyzer/test"
+     "typed/scittle.checker/test"
+     "typed/scittle.runtime/test")},
    :exec-fn typed.clojure.main/exec}},
  :deps
  {selmer/selmer {:mvn/version "1.12.62"},
   org.clojure/clojure {:mvn/version "1.13.0-alpha12"},
+  org.typedclojure/typed.scittle.checker
+  {:deps/manifest :deps, :local/root "typed/scittle.checker"},
   org.typedclojure/typed.clj.checker
   {:deps/manifest :deps, :local/root "typed/clj.checker"},
   org.typedclojure/typed.clj.analyzer
@@ -211,12 +243,16 @@
   {:deps/manifest :deps, :local/root "typed/cljc.analyzer"},
   org.typedclojure/typed.malli
   {:deps/manifest :deps, :local/root "typed/malli"},
+  org.typedclojure/typed.scittle.runtime
+  {:deps/manifest :deps, :local/root "typed/scittle.runtime"},
   org.typedclojure/typed.lib.spec.alpha
   {:deps/manifest :deps, :local/root "typed/lib.spec.alpha"},
   org.typedclojure/typed.lib.clojure
   {:deps/manifest :deps, :local/root "typed/lib.clojure"},
   org.typedclojure/typed.clojure.lsp.start.nrepl
   {:deps/manifest :deps, :local/root "typed/clojure.lsp.start.nrepl"},
+  org.typedclojure/typed.scittle.analyzer
+  {:deps/manifest :deps, :local/root "typed/scittle.analyzer"},
   org.typedclojure/typed.clj.runtime
   {:deps/manifest :deps, :local/root "typed/clj.runtime"}},
  :paths ["dev/src"]}

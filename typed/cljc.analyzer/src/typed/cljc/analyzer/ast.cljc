@@ -11,7 +11,7 @@
   "Utilities for AST walking/updating"
   (:require [typed.cljc.analyzer.utils :refer [into! rseqv mapv']]))
 
-(set! *warn-on-reflection* true)
+#?(:clj (set! *warn-on-reflection* true))
 
 (defprotocol IASTWalk
   (children-of* [this])
@@ -71,12 +71,12 @@
   ([ast f reversed?]
      (if (and (not (reduced? ast))
               (:children ast))
-       (if (instance? #?(:bb IASTWalk :default typed.cljc.analyzer.ast.IASTWalk) ast)
+       (if #?(:cljs (satisfies? IASTWalk ast) :bb (satisfies? IASTWalk ast) :default (instance? typed.cljc.analyzer.ast.IASTWalk ast))
          (let [_ (assert (not reversed?) "Reversed? not supported")
-               ret (.update-children* #?(:bb ast :default ^typed.cljc.analyzer.ast.IASTWalk ast) f)]
+               ret #?(:cljs (update-children* ast f) :bb (update-children* ast f) :default (.update-children* ^typed.cljc.analyzer.ast.IASTWalk ast f))]
            (assert (not (reduced? ret)) "Not supported")
            ret)
-         (if #?(:bb false :default (instance? clojure.lang.IEditableCollection ast))
+         (if #?(:bb false :cljs false :default (instance? clojure.lang.IEditableCollection ast))
            (let [ret (-update-children ast f reversed?)]
              (if (reduced? ret)
                (reduced (persistent! @ret))

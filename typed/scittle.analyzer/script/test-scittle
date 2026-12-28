@@ -3,7 +3,10 @@
 set -euo pipefail
 
 # Runs the tests under Scittle, in Node (needs Node). Runs from the repo root.
+# The typed.cljc.analyzer suite runs first, since this module builds on it.
 cd "$(dirname "$0")/../../.."
+typed/cljc.analyzer/script/test-scittle
 script/test-scittle \
+  typed/cljc.analyzer/src/typed/cljc/analyzer/utils.cljc \
   typed/scittle.analyzer/src/typed/scittle/analyzer.cljc \
   -- typed/scittle.analyzer/test
