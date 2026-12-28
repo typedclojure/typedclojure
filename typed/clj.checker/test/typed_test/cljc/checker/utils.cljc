@@ -14,7 +14,9 @@
                :scittle [scittle.testing :refer [deftest is testing]])
             [typed.cljc.checker.utils :as u]))
 
-(u/def-type Pt [x y] "A point." [])
+(u/defspecial thing)
+
+(def-thing Pt [x y] "A point." [])
 
 (deftest def-type-maker-test
   (testing "the maker and the predicate"
