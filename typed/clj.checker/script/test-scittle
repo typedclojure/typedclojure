@@ -82,6 +82,8 @@ script/test-scittle \
   typed/cljc.analyzer/src/typed/cljc/analyzer.cljc \
   typed/clj.checker/src/typed/cljc/checker/check.cljc \
   typed/clj.checker/src/typed/cljc/checker/check/binding.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/with_meta.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/set_bang.cljc \
   typed/clj.checker/src/typed/clj/checker/parse_unparse.cljc \
   typed/clj.checker/src/typed/cljc/checker/frees.cljc \
   typed/clj.checker/src/typed/clj/checker/subtype.cljc \
@@ -110,4 +112,6 @@ script/test-scittle \
   typed/clj.checker/test/typed_test/cljc/checker/subtype.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/remove.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/check/binding.cljc \
+  typed/clj.checker/test/typed_test/cljc/checker/check/with_meta.cljc \
+  typed/clj.checker/test/typed_test/cljc/checker/check/set_bang.cljc \
   typed/clj.checker/test-scittle
