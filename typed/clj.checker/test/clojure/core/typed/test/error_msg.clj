@@ -17,19 +17,14 @@
              :env
              (select-keys [:line :column])))))
 
-(deftest internal-error-type-errors-test
-  (testing "internal error thrown while checking a form is reported as a type error"
+(deftest polymorphic-app-on-any-args-is-type-error-test
+  (testing "polymorphic application with Any args is reported as a type error, not an internal error"
+    ;; Previously reported "Internal Error ... No bounds for xN" while reporting the
+    ;; arity mismatch, because the polymorphic variable's bounds were not in scope.
     (let [res (-> (check-ns-info 'clojure.core.typed.test.compare-any-internal-error)
-                  extract-error-messages
-                  ;; internal errors carry the full analyzer env, only keep the location
-                  (update-in [:type-errors 0 :env] select-keys [:line :column :file])
-                  ;; mask gensym'd type variable names, which change between runs
-                  (update-in [:type-errors 0 :message] #(str/replace % #"x\d+" "xN")))]
-      (is (= '{:type-errors
-               [{:type-error :clojure.core.typed.errors/internal-error,
-                 :env {:line "REMOVED_LINE", :column 3, :file "compare_any_internal_error.clj"},
-                 :message "Internal Error (compare_any_internal_error.clj:REMOVED_LINE:3) No bounds for xN {^{:original-name x} xN t/Type, ^{:original-name x} xN t/Type}"}]}
-             res)))))
+                  extract-error-messages)]
+      (is (= [:typed.clojure/app-type-error]
+             (mapv :type-error (:type-errors res)))))))
 
 (defn- check-internal-error-messages [nsyms]
   (-> (check-ns-info nsyms)

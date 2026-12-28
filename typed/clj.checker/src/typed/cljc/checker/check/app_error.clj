@@ -8,6 +8,7 @@
 
 (ns ^:typed.clojure typed.cljc.checker.check.app-error
   (:require [typed.cljc.checker.type-rep :as r]
+            [typed.cljc.checker.free-ops :as free-ops]
             [typed.cljc.checker.check.utils :as cu]
             [typed.clj.checker.parse-unparse :as prs]
             [clojure.core.typed.util-vars :as vs]
@@ -183,9 +184,16 @@
 (defn polyapp-type-error [fexpr args fexpr-type arg-ret-types expected opts]
   {:pre [((some-fn r/Poly? r/PolyDots?) fexpr-type)]
    :post [(r/TCResult? %)]}
-  (let [fin (if (r/Poly? fexpr-type)
-              (c/Poly-body* (c/Poly-fresh-symbols* fexpr-type) fexpr-type opts)
-              (c/PolyDots-body* (c/PolyDots-fresh-symbols* fexpr-type) fexpr-type opts))]
+  ;; The body's free variables escape Poly-body*, so their bounds must stay in
+  ;; scope for the error reporting below (e.g. trim-arities subtype checks).
+  ;; Otherwise checking a TApp like (Coll x) fails with "No bounds for x".
+  (let [[fin opts] (if (r/Poly? fexpr-type)
+                     (let [names (c/Poly-fresh-symbols* fexpr-type)
+                           bbnds (c/Poly-bbnds* names fexpr-type opts)
+                           opts (free-ops/with-bounded-frees opts names bbnds)]
+                       [(c/Poly-body* names fexpr-type opts) opts])
+                     [(c/PolyDots-body* (c/PolyDots-fresh-symbols* fexpr-type) fexpr-type opts)
+                      opts])]
     (app-type-error {:fexpr fexpr :args args :fin fin :arg-ret-types arg-ret-types
                      :expected expected :poly? fexpr-type :opts opts})))
 
