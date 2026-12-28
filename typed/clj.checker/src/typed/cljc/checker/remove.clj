@@ -27,11 +27,10 @@
                     (r/Union? old) (let [l (:types old)]
                                      (c/Un (map (fn [e] (remove* e rem opts)) l) opts))
                     (r/Mu? old) (remove* (c/unfold old opts) rem opts)
-                    (r/Poly? old) (let [vs (c/Poly-fresh-symbols* old)
-                                        b (c/Poly-body* vs old opts)]
-                                    (c/Poly* vs 
-                                             (c/Poly-bbnds* vs old opts)
-                                             (remove* b rem opts)
+                    (r/Poly? old) (let [{:keys [names bbnds body opts]} (c/Poly-open* old opts)]
+                                    (c/Poly* names
+                                             bbnds
+                                             (remove* body rem opts)
                                              opts))
                     :else old))]
     (if (sub/subtype? old initial opts) old initial)))
