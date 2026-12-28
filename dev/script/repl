@@ -1,3 +1,9 @@
-#!/bin/sh
+#!/usr/bin/env bash
 
-clj -M:nREPL:scratchpad "$@"
+. "$(dirname "$0")/../../script/restart-loop.sh"
+
+start() {
+  clj "$@" -M:nREPL:scratchpad
+}
+
+restart_loop start "$@"

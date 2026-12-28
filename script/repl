@@ -1,7 +1,12 @@
 #!/usr/bin/env bash
 
-set -e
+. "$(dirname "$0")/../script/restart-loop.sh"
 
-./script/regen-selmer.sh
-./script/gen-dev-project
-clojure "$@" -M:nREPL:test:spec-skip-macros:scratchpad:nREPL-runner
+# Whole startup, so a restart also regenerates selmer and the dev project.
+start() {
+  ./script/regen-selmer.sh || return 1
+  ./script/gen-dev-project || return 1
+  clojure "$@" -M:nREPL:test:spec-skip-macros:scratchpad:nREPL-runner
+}
+
+restart_loop start "$@"

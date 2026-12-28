@@ -10,6 +10,12 @@ bb repl --connect "localhost:$(cat .nrepl-port)" -e '(...)'
 
 For longer code, put it in a file in the scratchpad and pass `-e "$(cat file.clj)"`.
 
+## Restarting the root REPL after dep or module changes
+
+Adding deps or creating a new module needs a REPL restart. If you change deps (`deps.edn`, a module's deps) or create a new module, and the user has a root REPL running (`.nrepl-port` at the repo root), restart the REPLs by running `script/restart-repls`. It asks every running nREPL (the root one and those in `typed/*` modules that have a `.nrepl-port`) to exit with the code in `script/restart-exit-code`. Each `script/repl` then reruns its whole startup (selmer and dev project regeneration, then the REPL) and starts a fresh REPL on a new port. Wait for the new `.nrepl-port` before evaluating anything. The "connection lost" error printed for each REPL is expected.
+
+Every `script/repl` uses `script/restart-loop.sh`, which reruns it only when it exits with that code. A failing regeneration step exits 1, so it never looks like a restart request. Do not restart a submodule's REPL this way unless it is the one for the code you changed.
+
 ## Experimenting with files on the classpath
 
 `./scratchpad` is on the classpath of the running REPL (the `:scratchpad` alias in `deps.edn`, which `script/repl` uses). Typed Clojure needs real files on the classpath to check them, so put experiment namespaces there and `require` them from the REPL, instead of evaluating everything with `-e`. For example, `scratchpad/my/experiment.clj` is `my.experiment`.
