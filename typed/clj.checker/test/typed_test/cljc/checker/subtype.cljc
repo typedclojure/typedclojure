@@ -11,13 +11,13 @@
   same assertions run on the JVM and under Scittle."
   (:require #?(:scittle [scittle.testing :refer [deftest is testing]]
                :default [clojure.test :refer [deftest is testing]])
-            [clojure.core.typed.current-impl :as impl]
+            [typed.cljc.checker.test-utils :as tu]
             ;; registers the default fold cases that type construction falls back to
             [typed.cljc.checker.type-ctors]
             [typed.clj.checker.subtype :as sub]
             [typed.cljc.checker.type-rep :as r]))
 
-(def ^:private opts {impl/current-impl-kw impl/clojure})
+(def ^:private opts (tu/fresh-opts))
 
 (deftest subtype-simple-test
   (testing "nil is a subtype of any"

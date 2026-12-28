@@ -11,13 +11,13 @@
   from another). The same assertions run on the JVM and under Scittle."
   (:require #?(:scittle [scittle.testing :refer [deftest is testing]]
                :default [clojure.test :refer [deftest is testing]])
-            [clojure.core.typed.current-impl :as impl]
+            [typed.cljc.checker.test-utils :as tu]
             ;; registers the default fold cases that type construction falls back to
             [typed.cljc.checker.type-ctors]
             [typed.cljc.checker.remove :as rm]
             [typed.cljc.checker.type-rep :as r]))
 
-(def ^:private opts {impl/current-impl-kw impl/clojure})
+(def ^:private opts (tu/fresh-opts))
 
 (deftest remove*-test
   (testing "removing a type from itself leaves bottom"

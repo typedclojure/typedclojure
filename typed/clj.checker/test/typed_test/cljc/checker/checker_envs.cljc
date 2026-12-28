@@ -16,6 +16,7 @@
             ;; registers the default fold cases that type construction falls back to
             [typed.cljc.checker.type-ctors]
             [typed.cljc.runtime.env :as env]
+            [typed.cljc.checker.test-utils :as tu]
             [typed.clj.checker.ctor-override-env :as ctor]
             [typed.clj.checker.field-override-env :as field]
             [typed.clj.checker.method-override-env :as meth]
@@ -24,19 +25,16 @@
             [typed.clj.checker.mm-env :as mm]
             [typed.cljc.checker.type-rep :as r]))
 
-(defn- fresh-opts []
-  {::env/checker (env/init-checker)})
-
 (deftest constructor-override-env-test
   (testing "reset replaces the env and get looks up a constructor"
-    (let [opts (fresh-opts)
+    (let [opts (tu/fresh-opts)
           c (::env/checker opts)]
       (ctor/reset-constructor-override-env! c {'a/B r/-any})
       (is (= {'a/B r/-any} (ctor/constructor-override-env c)))
       (is (= r/-any (ctor/get-constructor-override c 'a/B opts)))
       (is (nil? (ctor/get-constructor-override c 'a/Missing opts)))))
   (testing "merge adds to the existing env"
-    (let [opts (fresh-opts)
+    (let [opts (tu/fresh-opts)
           c (::env/checker opts)]
       (ctor/reset-constructor-override-env! c {'a/B r/-any})
       (ctor/merge-constructor-override-env! c {'a/C r/-nil})
@@ -44,7 +42,7 @@
 
 (deftest field-override-env-test
   (testing "reset and get a field override"
-    (let [opts (fresh-opts)
+    (let [opts (tu/fresh-opts)
           c (::env/checker opts)]
       (field/reset-field-override-env! c {'a/f r/-any})
       (is (= r/-any (field/get-field-override c 'a/f opts)))
@@ -52,24 +50,24 @@
 
 (deftest method-override-env-test
   (testing "reset and merge update the method override env"
-    (let [c (::env/checker (fresh-opts))]
+    (let [c (::env/checker (tu/fresh-opts))]
       (meth/reset-method-override-env! c {'a/m nil})
       (meth/merge-method-override-env! c {'a/n nil})
       (is (= {'a/m nil 'a/n nil} (meth/method-override-env c))))))
 
 (deftest nilable-param-test
   (testing "an :all nilable param set makes every param nilable"
-    (let [opts (fresh-opts)
+    (let [opts (tu/fresh-opts)
           c (::env/checker opts)]
       (nparam/reset-method-nilable-param-env! c {'a/f #{:all}})
       (is (true? (nparam/nilable-param? 'a/f 1 0 opts)))))
   (testing "a symbol without nilable params is not nilable"
-    (let [opts (fresh-opts)]
+    (let [opts (tu/fresh-opts)]
       (is (false? (nparam/nilable-param? 'a/none 1 0 opts))))))
 
 (deftest nonnilable-method-return-test
   (testing "arities in the non-nilable set are non-nilable returns"
-    (let [opts (fresh-opts)
+    (let [opts (tu/fresh-opts)
           c (::env/checker opts)]
       (nret/reset-nonnilable-method-return-env! c {'a/f #{1}})
       (is (true? (nret/nonnilable-return? 'a/f 1 opts)))
