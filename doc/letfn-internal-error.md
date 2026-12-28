@@ -52,14 +52,33 @@ The annotated form passes:
 many `Cannot invoke type: t/Any` errors. Those second-order errors are a separate issue
 and are not covered here.
 
-## Suspected location (not confirmed)
+## Cause
 
-`check-letfn` runs `ana2/run-pre-passes` on each binding and `ana2/run-passes` on
-`(-> body :statements 0)` before deciding whether annotations exist. On the unannotated
-path the first statement is not the quoted annotation vector, so that AST is passed through
-the pass pipeline anyway. The `(:op ast)` precondition probably fails in one of those passes
-(`with-meta.clj` and `file_mapping.clj` both `case` on `(:op ast)`). Confirm with a stack
-trace from the `Internal Error` before changing anything.
+`check-letfn` (`typed/clj.checker/src/typed/cljc/checker/check/letfn.clj`) looks for the
+annotation vector in the first statement of the body:
+
+```clojure
+(update-in body [:statements 0] ana2/run-passes opts)
+```
+
+When the letfn body has no statements (for example `(letfn [...] t)`, where the body is a
+single expression), `[:statements 0]` is `nil`. `run-passes` then walks `nil`, and the
+`(:op ast)` precondition in `eval-top-level` fails. The captured stack goes
+`check-letfn` -> `update-in` -> `run-passes` -> `eval-top-level`.
+
+The unannotated path never needed the pass at all, so the fix only runs it when there is a
+first statement.
+
+## Fix
+
+Only run the passes on `(:statements body)` when it is non-empty. The existing checks then
+see no quoted annotation and report the delayed `letfn requires annotation` error.
+
+## Tests
+
+`unannotated-letfn-test` in `typed/clj.checker/test/clojure/core/typed/test/core.cljc`
+covers an unannotated `letfn` with a bare body and one with a statement before the body.
+It fails on the old code with the internal error and passes with the fix.
 
 ## Expected behaviour
 
@@ -67,9 +86,8 @@ The unannotated `letfn` should report the delayed error
 `letfn requires annotation, see: clojure.core.typed/letfn>` and return an error type for
 the form. Checking should continue normally for the rest of the namespace.
 
-## Suggested tests
+## Tests
 
-- Unannotated `letfn` in a `check-ns` test: expect the delayed "letfn requires annotation"
+- Unannotated `letfn` (`unannotated-letfn-test`): the delayed "letfn requires annotation"
   error, not an internal error.
-- Annotated `letfn>` in the same test: still passes (see `letfn>-test` in
-  `typed/clj.checker/test/clojure/core/typed/test/core.cljc`).
+- Annotated `letfn>` (`letfn>-test`): still passes.
