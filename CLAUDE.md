@@ -10,9 +10,9 @@ bb repl --connect "localhost:$(cat .nrepl-port)" -e '(...)'
 
 For longer code, put it in a file in the scratchpad and pass `-e "$(cat file.clj)"`.
 
-## Restarting the user REPLs after dep or module changes
+## Restarting the user REPLs
 
-Adding deps or creating a new module needs a REPL restart. Call `./script/restart-repls` to restart any running repls in the project. Wait for `.nrepl-port` to reappear to reconnect, polling for no more than 30 seconds.
+Only restart a REPL when you have a problem that `remove-ns` and reloading cannot solve. Restarts are slow, so try `remove-ns` and `(require ... :reload)` first. Adding deps or creating a new module needs a restart. To restart, call `./script/restart-repls`, then wait for `.nrepl-port` to reappear to reconnect, polling for no more than 30 seconds.
 
 ## Experimenting with files on the classpath
 

@@ -1408,21 +1408,6 @@
      :body (instantiate-many names (:scope poly) opts)
      :opts opts}))
 
-;; Like Poly-open*, for PolyDots. The bounds are kinds.
-(t/ann ^:no-check PolyDots-open* [Poly t/Any -> (t/HMap :mandatory {:names (t/Vec t/Sym)
-                                                                    :bbnds (t/Vec r/Kind)
-                                                                    :body r/Type
-                                                                    :opts t/Any})])
-(defn PolyDots-open* [poly opts]
-  {:pre [(r/PolyDots? poly)]}
-  (let [names (PolyDots-fresh-symbols* poly)
-        bbnds (PolyDots-bbnds* names poly opts)
-        opts (free-ops/with-bounded-frees opts names bbnds)]
-    {:names names
-     :bbnds bbnds
-     :body (instantiate-many names (:scope poly) opts)
-     :opts opts}))
-
 ;; PolyDots
 
 ;smart constructor
@@ -1471,6 +1456,7 @@
   (mapv #(instantiate-many names % opts)
         (:bbnds poly)))
 
+
 (t/ann ^:no-check PolyDots-free-names* [Poly -> (t/Seqable t/Sym)])
 (defn ^:private PolyDots-free-names* [poly]
   {:pre [(r/PolyDots? poly)]
@@ -1486,6 +1472,21 @@
   (if-some [fnmes (PolyDots-free-names* poly)]
     (mapv fresh-symbol fnmes)
     (vrepeatedly (:nbound poly) #(fresh-symbol "PolyDots-fresh-symbols*"))))
+
+;; Like Poly-open*, for PolyDots. The bounds are kinds.
+(t/ann ^:no-check PolyDots-open* [Poly t/Any -> (t/HMap :mandatory {:names (t/Vec t/Sym)
+                                                                    :bbnds (t/Vec r/Kind)
+                                                                    :body r/Type
+                                                                    :opts t/Any})])
+(defn PolyDots-open* [poly opts]
+  {:pre [(r/PolyDots? poly)]}
+  (let [names (PolyDots-fresh-symbols* poly)
+        bbnds (PolyDots-bbnds* names poly opts)
+        opts (free-ops/with-bounded-frees opts names bbnds)]
+    {:names names
+     :bbnds bbnds
+     :body (instantiate-many names (:scope poly) opts)
+     :opts opts}))
 
 ;; Instantiate ops
 
@@ -2059,11 +2060,9 @@
       (r/Union? t2) (Un (map (fn [e] (restrict t1 e opts)) (:types t2)) opts)
 
       (r/Poly? t2)
-      (let [names (Poly-fresh-symbols* t2)
-            t (Poly-body* names t2 opts)
-            bbnds (Poly-bbnds* names t2 opts)
+      (let [{:keys [names bbnds body opts]} (Poly-open* t2 opts)
             subst (u/handle-cs-gen-failure
-                    (infer (zipmap names bbnds) {} (list t1) (list t) t1))]
+                    (infer (zipmap names bbnds) {} (list t1) (list body) t1 opts))]
         (and subst (restrict t1 (subst-all subst t1 opts) opts)))
 
       ;TODO other cases
