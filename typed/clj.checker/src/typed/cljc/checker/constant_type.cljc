@@ -9,26 +9,55 @@
 (ns ^:typed.clojure typed.cljc.checker.constant-type
   (:require [typed.cljc.checker.type-rep :as r :refer [ret]]
             [typed.cljc.checker.type-ctors :as c]
-            [typed.clojure :as t]
+            #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
             [clojure.core.typed.current-impl :as impl]
             [typed.cljc.checker.hset-utils :as hset]
             [typed.clj.runtime.hmap-utils :as hmap-utils]
             [typed.cljc.checker.proposition-ops :as fo])
-  (:import (clojure.lang IPersistentList IPersistentVector Symbol Cons ISeq
+  #?(:clj (:import (clojure.lang IPersistentList IPersistentVector Symbol Cons ISeq
                          IFn IPersistentStack IPersistentSet IPersistentMap IMapEntry
                          Keyword Atom PersistentList IMeta PersistentArrayMap Compiler Named
                          IRef ARef IDeref IReference Sorted
-                         LazySeq Indexed)))
+                         LazySeq Indexed))))
 
-(defprotocol ConstantType 
-  (constant-ret [this opts]))
+#?(:clj (defprotocol ConstantType
+          (constant-ret [this opts])))
+
+#?(:scittle (do
+(declare constant-type)
+
+(defn- constant-ret
+  ;; Scittle has no protocol dispatch on JS types, so dispatch on value predicates
+  ;; instead, mirroring the :cljs branches of the JVM extensions below.
+  [v opts]
+  (cond
+    (nil? v) (ret (r/JSNull-maker))
+    (number? v) (ret (r/-val v))
+    (or (string? v) (keyword? v) (symbol? v) (boolean? v)) (ret (r/-val v))
+    (set? v) (ret (if (every? hset/valid-fixed? v)
+                    (r/-hset (r/sorted-type-set (mapv r/-val v)))
+                    (c/-name `t/Set (c/Un (mapv #(constant-type % opts) v) opts))))
+    (map? v) (let [kts (mapv #(constant-type % opts) (keys v))
+                   vts (mapv #(constant-type % opts) (vals v))
+                   kts' (mapv #(c/coerce-to-valid-hmap-key %) kts)]
+               (if (not-any? nil? kts')
+                 (ret (c/-complete-hmap (zipmap kts' vts) opts))
+                 (ret (c/In [(c/-name `t/Map (c/Un kts opts) (c/Un vts opts))
+                             (r/make-ExactCountRange (count v))]
+                            opts))))
+    (vector? v) (ret (r/-hvec (mapv #(constant-type % opts) v) {} opts))
+    (seq? v) (ret (r/-hsequential (mapv #(constant-type % opts) v)
+                                  {:kind (if (list? v) :list :seq)}
+                                  opts))
+    :else (assert nil "TODO: base case of constant-type")))))
 
 (defn- Double->Type [^Double v opts]
   (ret
-     (if (Double/isNaN v)
-       ;; since different instances of ##NaN are not equal it's not suitable as a singleton type
-       (c/RClass-of Double opts)
-       (r/-val v))))
+     #?(:scittle (r/-val v) ;; Scittle has no Double class, so NaN is a value type too
+        :default (if (Double/isNaN v)
+                   ;; since different instances of ##NaN are not equal it's not suitable as a singleton type
+                   (c/RClass-of Double opts)
+                   (r/-val v)))))
 
 (defn constant-type
   ([s opts] (constant-type s false opts))
@@ -57,6 +86,7 @@
 
 ;[Any -> Type]
 
+#?(:clj (do
 (defmacro constant-type->val
   [& cls]
   (let [method `(constant-ret [v# opts#] (ret (r/-val v#)))]
@@ -128,4 +158,4 @@
       :clojure (ret (c/RClass-of-with-unknown-params (class bse) opts))
       :cljs (cond
               (number? bse) (ret (r/JSNumber-maker))
-              :else (assert nil "TODO: base case of constant-type")))))
+              :else (assert nil "TODO: base case of constant-type")))))))

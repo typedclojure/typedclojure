@@ -8,7 +8,7 @@
 
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.name-env
   (:refer-clojure :exclude [#?(:clj requiring-resolve)])
-  (:require [typed.clojure :as t]
+  (:require #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
             [typed.cljc.runtime.env-utils :refer [force-type]]
             [clojure.core.typed.contract-utils :as con]
             [clojure.core.typed.current-impl :as impl]
@@ -121,9 +121,10 @@
     (or (dtenv/get-datatype checker sym opts)
         (prenv/get-protocol checker sym opts)
         (impl/impl-case opts
-          :clojure (or (rcls/get-rclass checker sym opts)
-                       (when (class? (resolve sym))
-                         (c/RClass-of-with-unknown-params sym opts)))
+          :clojure #?(:scittle nil
+                      :default (or (rcls/get-rclass checker sym opts)
+                                   (when (class? (resolve sym))
+                                     (c/RClass-of-with-unknown-params sym opts))))
           :cljs ((requiring-resolve 'typed.cljs.checker.jsnominal-env/get-jsnominal) sym opts))
         ; during the definition of RClass's that reference
         ; themselves in their definition, a temporary TFn is
@@ -133,9 +134,11 @@
         (cond
           (= impl/protocol-name-type t) (prenv/resolve-protocol checker sym opts)
           (= impl/datatype-name-type t) (dtenv/resolve-datatype checker sym opts)
-          (= impl/declared-name-type t) (throw (#?(:cljr System.ArgumentException :default IllegalArgumentException.) (str "Reference to declared but undefined name " sym)))
+          (= impl/declared-name-type t) (throw #?(:scittle (ex-info (str "Reference to declared but undefined name " sym) {})
+                                   :cljr (System.ArgumentException. (str "Reference to declared but undefined name " sym))
+                                   :default (IllegalArgumentException. (str "Reference to declared but undefined name " sym))))
           (r/Type? t) (with-meta t (assoc (meta t) :source-Name sym))
           :else (err/int-error (str "Cannot resolve name " (pr-str sym)
                                     (when t
-                                      (str " (Resolved to instance of)" (pr-str (class t)))))
+                                      (str " (Resolved to instance of)" (pr-str #?(:scittle (type t) :default (class t))))))
                                opts)))))
