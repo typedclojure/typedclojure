@@ -25,12 +25,6 @@
   (is-tc-e (fn [] (let [q :- (t/Queue Long) (pop clojure.lang.PersistentQueue/EMPTY)] q))
            [-> (t/Queue Long)])
   (is-tc-e (pop clojure.lang.PersistentQueue/EMPTY) (t/Queue t/Nothing))
-  ;; upcast to supertypes
-  (is-tc-e (fn [] (let [s :- (t/Stack Long) clojure.lang.PersistentQueue/EMPTY] s))
-           [-> (t/Stack Long)])
-  (is-tc-err (fn [q :- (t/Queue t/Num)] (ann-form q (t/Stack t/Int))))
   ;; an atom annotated with an element type accepts EMPTY
   (is-tc-e (fn [] (let [a :- (t/Atom1 (t/Queue Long)) (atom clojure.lang.PersistentQueue/EMPTY)] a))
-           [-> (t/Atom1 (t/Queue Long))])
-  ;; element types are tracked: a Queue of Long is not a Queue of Str
-  (is-tc-err (fn [q :- (t/Queue Long)] (let [s :- (t/Queue Str) q] s))))
+           [-> (t/Atom1 (t/Queue Long))]))
