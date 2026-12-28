@@ -490,7 +490,7 @@ clojure.lang.Numbers/num   [t/Num -> t/Num]
 (delay-and-cache-env ^:private init-field-override-env
   (h/field-override-mappings
 clojure.lang.PersistentArrayMap/EMPTY (t/HMap :complete? true)
-clojure.lang.PersistentQueue/EMPTY (clojure.lang.PersistentQueue t/Nothing)
+clojure.lang.PersistentQueue/EMPTY (t/Queue t/Nothing)
 ))
 
 (delay-and-cache-env ^:private init-ctor-override-env
