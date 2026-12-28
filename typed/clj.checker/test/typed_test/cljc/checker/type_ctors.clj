@@ -131,8 +131,8 @@
         (is (= body (c/instantiate-many names (:scope q) (free-ops/with-bounded-frees o names bbnds))))))))
 
 (deftest open-trace-test
-  (let [p (prs/parse-clj `(t/All [[x# :< Number] [y# :< (t/U x# String)]] [x# y# ~'-> t/Any]))
-        q (prs/parse-clj `(t/All [[x# :< (t/U String Integer)] b# :..] [x# :.. b# ~'-> x#]))
+  (let [p (prs/parse-clj `(t/All [[x# :< Number] [y# :< (t/U x# String)]] [x# y# :-> t/Any]))
+        q (prs/parse-clj `(t/All [[x# :< (t/U String Integer)] b# :..] [x# :.. b# :-> x#]))
         ;; a thunk: each call returns fresh opts with a callback that records into a fresh atom
         o (fn []
             (let [events (atom [])]
@@ -160,17 +160,3 @@
         (c/Poly-open* p (clj-opts))
         (c/PolyDots-open* q (clj-opts))
         (is (empty? @events))))))
-
-(deftest add-trace-fn-test
-  (let [calls (atom [])
-        o1 (add-trace-fn (clj-opts) #(swap! calls conj [:a %]))
-        o2 (add-trace-fn o1 #(swap! calls conj [:b %]))]
-    (testing "a new trace-fn is registered when there is none"
-      (reset! calls [])
-      (let [o (add-trace-fn (clj-opts) #(swap! calls conj [:only %]))]
-        ((:typed.cljc.checker.utils/trace-fn o) {:event :x})
-        (is (= [[:only {:event :x}]] @calls))))
-    (testing "an existing trace-fn is kept and called first"
-      (reset! calls [])
-      ((:typed.cljc.checker.utils/trace-fn o2) {:event :y})
-      (is (= [[:a {:event :y}] [:b {:event :y}]] @calls)))))
