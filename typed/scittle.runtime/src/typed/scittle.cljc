@@ -68,3 +68,16 @@
   same parser as clojure.core.typed/fn, and expands to the untyped fn form."
   [& _]
   (:fn (internal/parse-fn* &form)))
+
+(defmacro letfn>
+  "Like clojure.core/letfn, but each function may be annotated as `name :- type`
+  before its function form, as in `(letfn> [f :- type (f [x] body)] ...)`. The
+  annotations are dropped, and the functions are expanded to clojure.core/letfn."
+  [fnspecs & body]
+  (let [specs (loop [xs (seq fnspecs), out []]
+                (if (empty? xs)
+                  out
+                  (if (= :- (second xs))
+                    (recur (drop 4 xs) (conj out (nth xs 3)))
+                    (recur (drop 2 xs) (conj out (second xs))))))]
+    `(letfn ~specs ~@body)))

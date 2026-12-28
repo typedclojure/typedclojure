@@ -8,7 +8,7 @@
 
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.cs-gen
   (:refer-clojure :exclude [#?(:clj requiring-resolve)])
-  (:require [clojure.core.typed :as t :refer [letfn>]]
+  (:require #?(:scittle [typed.scittle :as t :refer [letfn>]] :default [clojure.core.typed :as t :refer [letfn>]])
             [clojure.core.typed.coerce-utils :as coerce]
             [clojure.core.typed.contract-utils :as con]
             [clojure.core.typed.current-impl :as impl]
@@ -36,7 +36,7 @@
            (typed.cljc.checker.type_rep ArrayCLJS AssocType B Bounds CLJSInteger CountRange DataType DissocType DottedPretype F FnIntersection
                                         Function GetType HSequential HSet HeterogeneousMap Instance Intersection JSBoolean JSNominal JSNull
                                         JSNumber JSObj JSObject JSString JSSymbol JSUndefined KwArgs KwArgsArray KwArgsSeq MatchType MergeType
-                                        Mu Name NotType Poly PrimitiveArray Protocol RClass Regex Result Satisfies Scope SymbolicClosure TApp
+                                        Mu Name NotType Poly #?@(:clj [PrimitiveArray]) Protocol RClass Regex Result Satisfies Scope SymbolicClosure TApp
                                         TCError TCResult Top TopFunction TopHSequential TopKwArgsSeq TypeFn TypeOf Unchecked Union Value Wildcard)))
 
 (t/ann ^:no-check typed.clj.checker.subtype/subtype? [r/AnyType r/AnyType t/Any -> Boolean])
@@ -508,7 +508,7 @@
                  S' (c/Poly-body* names S opts)
                  T' (c/Poly-body* names T opts)]
              (cs-gen V X Y S' T' opts))))
-  PrimitiveArray (cs-gen-same* [S T V X Y opts] 
+  #?@(:clj [PrimitiveArray (cs-gen-same* [S T V X Y opts] 
                    (when-not (impl/checking-clojure? opts)
                      (err/int-error "PrimitiveArray only supported in Clojure checker" opts))
                    (cs-gen-list 
@@ -517,7 +517,7 @@
                      ;output covariant
                      [(:input-type T) (:output-type S)]
                      [(:input-type S) (:output-type T)]
-                     {} opts))
+                     {} opts))])
   Protocol (cs-gen-same* [S T V X Y opts] (cs-gen-Protocol V X Y S T opts))
   RClass (cs-gen-same* [S T V X Y opts] (cs-gen-RClass V X Y S T opts))
   Regex (cs-gen-same* [S T V X Y opts] (fail! S T))
@@ -557,7 +557,7 @@
     (when-not (extends? ConstraintGenSameProtocol c)
       (println nme
                (pr-str '(cs-gen-same* [S T V X Y opts]
-                                      (throw (ex-info (str "TODO ConstraintGenSameProtocol " (class S)) {}))))))))
+                                      (throw (ex-info (str "TODO ConstraintGenSameProtocol " (#?(:scittle type :default class) S)) {}))))))))
 
 (t/ann ^:no-check cs-gen 
        [(t/Set t/Sym) 
@@ -585,7 +585,7 @@
     ;already been around this loop, is a subtype
     (cr/empty-cset X Y)
     (let [opts (assoc opts ::cs-current-seen (conj cs-current-seen cache-key))
-          short-circuit-same (when (identical? (.getClass ^Object S) (.getClass ^Object T))
+          short-circuit-same (when (identical? (#?(:cljr .GetType :scittle type :default .getClass) ^Object S) (#?(:cljr .GetType :scittle type :default .getClass) ^Object T))
                                (cs-gen-same* S T V X Y opts))]
       (cond
         (some? short-circuit-same) short-circuit-same
@@ -607,7 +607,7 @@
             :clojure (if (nil? sval)
                        (fail! S T)
                        (cs-gen V X Y
-                               (c/In (cons (c/RClass-of (class sval) opts)
+                               (c/In (cons (c/RClass-of (#?(:scittle type :default class) sval) opts)
                                            (cond 
                                              ;keyword values are functions
                                              (keyword? sval) [(c/keyword->Fn sval opts)]
@@ -867,14 +867,15 @@
                                    [r/-any]))
                                opts)]
                   (c/In [(impl/impl-case opts
-                           :clojure (case (:kind S)
+                           :clojure #?(:scittle (throw (ex-info "TODO HSequential cs-gen under Scittle" {}))
+                                       :default (case (:kind S)
                                       :vector (c/RClass-of clojure.lang.APersistentVector [ss] opts)
                                       :seq (c/RClass-of clojure.lang.ISeq [ss] opts)
                                       :list (c/RClass-of clojure.lang.IPersistentList [ss] opts)
                                       :sequential (c/In [(c/RClass-of clojure.lang.IPersistentCollection [ss] opts)
                                                          (c/RClass-of clojure.lang.Sequential opts)]
-                                                        opts))
-                           :cljs (throw (Exception. "TODO CLJS HSequential cs-gen")))
+                                                        opts)))
+                           :cljs (throw (ex-info "TODO CLJS HSequential cs-gen" {})))
                          ((if (or (:rest S) (:drest S)) r/make-CountRange r/make-ExactCountRange)
                           (count (:types S)))]
                         opts))
@@ -2071,7 +2072,7 @@
   (let [remap-atom (atom {})
         separated-t (let [;; when we rename type variables they will not have bounds registered in opts
                           ;; so we must avoid calling subtyping.
-                          opts (assoc opts ::vs/under-scope true)]
+                          opts (assoc opts :clojure.core.typed.util-vars/under-scope true)]
                       (letfn [(rec [t replace-fs idx-context]
                                 (call-separate-F* t opts
                                                   {:in-idx-context (partial in-idx-context replace-fs idx-context)
@@ -2192,7 +2193,7 @@
 ;; apply symbolic closure arg-t using function type dom-t as expected type, which is selectively
 ;; instantiated using substitution-without-symb, a substitution yielded from constraint
 ;; generation on all arguments except the symbolic closure argument.
-(defn app-symbolic-closure [substitution-without-symb arg-t dom-t {::check/keys [check-expr] :as opts}]
+(defn app-symbolic-closure [substitution-without-symb arg-t dom-t {:typed.cljc.checker.check/keys [check-expr] :as opts}]
   {:pre [(cr/substitution-c? substitution-without-symb)
          (r/SymbolicClosure? arg-t)
          (r/Type? #_inferrable-symbolic-closure-expected-type? dom-t)]
@@ -2204,7 +2205,7 @@
                   (:fexpr arg-t)
                   expected
                   ;;TODO add symbolic closure's lexical scope from (:opts arg-t)
-                  (assoc opts ::vs/type-errors type-errors))
+                  (assoc opts :clojure.core.typed.util-vars/type-errors type-errors))
                 u/expr-type r/ret-t)]
     (when-some [errs (seq @type-errors)]
       #_
@@ -2307,7 +2308,7 @@
                                                                  (r/FnIntersection? t)
                                                                  (= 1 (count (:types t))))
                                                             (let [type-errors (err/-init-type-errors)
-                                                                  opts (assoc opts ::vs/type-errors type-errors)]
+                                                                  opts (assoc opts :clojure.core.typed.util-vars/type-errors type-errors)]
                                                               ;(prn "Deferred Poly <: " s t)
                                                               (let [t (prep-symbolic-closure-expected-type3 subst t opts)
                                                                     ;_ (prn "t" t)
@@ -2737,7 +2738,7 @@
         opts (cond-> opts
                poly? (free-ops/with-bounded-frees (zipmap (map r/make-F names) bbnds)))
         body (if poly? (c/Poly-body* names query opts) query)
-        _ (assert (r/FnIntersection? body) (class body))
+        _ (assert (r/FnIntersection? body) (#?(:scittle type :default class) body))
         _ (assert (= 1 (count (:types body))))
         arity (first (:types body))
         _ (assert (r/Function? arity))

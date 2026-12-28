@@ -2833,24 +2833,21 @@
 
 (defn- mapv!= [coll f]
   (when-not (nil? coll)
-    (let [it #?(:cljr (.GetEnumerator ^System.Collections.IEnumerable coll)
-                :default (.iterator ^Iterable coll))]
-      (loop [i 0, acc nil]
-        (if #?(:cljr (.MoveNext it)
-               :default (.hasNext it))
-          (let [old #?(:cljr (.Current it)
-                       :default (.next it))
-                new (f old)]
-            (recur (inc i)
-                   (if (nil? acc)
-                     (if (identical? old new)
-                       acc
-                       (conj (if (vector? coll)
-                               (subvec coll 0 i)
-                               (into [] (take i) coll))
-                             new))
-                     (conj acc new))))
-          (or acc coll))))))
+    (loop [i 0, s (seq coll), acc nil]
+      (if s
+        (let [old (first s)
+              new (f old)]
+          (recur (inc i)
+                 (next s)
+                 (if (nil? acc)
+                   (if (identical? old new)
+                     acc
+                     (conj (if (vector? coll)
+                             (subvec coll 0 i)
+                             (into [] (take i) coll))
+                           new))
+                   (conj acc new))))
+        (or acc coll)))))
 
 (add-default-fold-case NotType
                        (fn [ty]
