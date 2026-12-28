@@ -71,8 +71,8 @@
 (defn obj?
   "Returns true if x implements IObj"
   [x]
-  #?(:cljs (implements? IWithMeta x)
-     :bb (satisfies? clojure.lang.IObj x)
+  #?(:cljs (satisfies? IWithMeta x)
+     :bb (instance? clojure.lang.IObj x)
      ; clj + cljr
      :default (instance? IObj x)))
 

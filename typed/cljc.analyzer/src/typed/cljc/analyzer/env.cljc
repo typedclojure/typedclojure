@@ -22,10 +22,10 @@
   [opts env]
   (let [env (cond
               (map? env) (atom env)
-              (and (instance? clojure.lang.Atom env)
+              (and #?(:cljs (satisfies? IDeref env) :default (instance? clojure.lang.Atom env))
                    (map? @env)) env
               :default (throw (ex-info (str "global env must be a map or atom containing a map, not "
-                                            (class env))
+                                            #?(:cljs (type env) :default (class env)))
                                        {:env env})))]
     (assoc opts ::env env)))
 
@@ -43,4 +43,4 @@
   [{::keys [env] :as opts}]
   (if env
     @env
-    (throw (Exception. "global env not bound"))))
+    (throw #?(:cljs (ex-info "global env not bound" {}) :default (Exception. "global env not bound")))))

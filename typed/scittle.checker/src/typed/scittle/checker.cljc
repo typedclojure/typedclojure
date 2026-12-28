@@ -96,7 +96,7 @@
 (defmethod infer :typed.cljc.analyzer/vector [{:keys [items]}]
   (list 'Vector (union (map infer items))))
 
-(defmethod infer :typed.scittle.analyzer/var [{:keys [var]}]
+(defmethod infer :typed.cljc.analyzer/var [{:keys [var]}]
   (if-let [syn (rt/annotation var)]
     (parse-type syn)
     (throw (ex-info (str "No annotation for " var) {:var var}))))

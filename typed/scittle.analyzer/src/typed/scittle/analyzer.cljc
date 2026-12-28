@@ -7,35 +7,36 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns typed.scittle.analyzer
-  "Analyzes a Scittle form into an AST, as typed.cljc.analyzer does. Each node is
-  a plain map with a plain :op (eg :const) and a namespace-qualified
-  :typed.cljc.analyzer/op. Where a node has the same keys and meaning as the
-  typed.cljc.analyzer node, it uses that analyzer's op value (eg
-  :typed.cljc.analyzer/const for a const node). Each node also has :env, :form
-  and :children, and the keys of its op. Nodes are maps, not records.
+  "Analyzes a Scittle form into an AST, using typed.cljc.analyzer as typed.clj.analyzer
+  does. The portable analyzer does the work; this namespace supplies the host
+  hooks (in `default-opts`) for Scittle, where there are no Var objects and no
+  macroexpansion of the host's own.
 
-  Only constants, vectors and symbols are supported for now. Other forms are
-  rejected with an ex-info.
+  Nodes are typed.cljc.analyzer nodes, with the same ops and keys. The
+  differences from the JVM are:
+    * a symbol that is not let*-bound is a :var node whose :var is its
+      qualified symbol (Scittle has no Var objects), so every such symbol
+      resolves, to the current namespace unless it is qualified.
+    * a macro or special form that is not supported is rejected with an
+      ex-info, instead of being analyzed as an invocation. Forms are not
+      macroexpanded. See `rejected-heads`.
 
-  Keys:
-    :const   :val :literal? true :type :meta nil
-    :vector  :items
-    :var     :var (the qualified symbol: Scittle has no Var objects) :meta nil
-             :assignable? false
-  :env is {:ns <the namespace symbol the form is analyzed in>}.")
+  Supported forms: constants, vectors, maps, sets, symbols, metadata on
+  collections, (quote x), (do ...), (if ...), (let* ...), (loop* ...),
+  (recur ...), (fn* ...), (var x), (throw x) and invocations.
 
-(defn- classify
-  "The class of the constant `v`, as typed.cljc.analyzer's u/classify gives it."
-  [v]
-  (cond
-    (nil? v) nil
-    (boolean? v) 'Boolean
-    (integer? v) 'Long
-    (number? v) 'Double
-    (string? v) 'String
-    (keyword? v) 'Keyword
-    (symbol? v) 'Symbol
-    :else 'Object))
+  Entry points: `analyze` (a form to a fully analyzed AST, in the current
+  namespace) and `default-opts`."
+  (:require [typed.cljc.analyzer :as ana]
+            [typed.cljc.analyzer.ast :as ast]))
+
+(def ^:private rejected-heads
+  "Special forms and macros that the portable analyzer would otherwise analyze.
+  Those that need host support it does not have are rejected, and so are the
+  macros, which are not macroexpanded here."
+  '#{def set! new . try catch finally letfn* monitor-enter monitor-exit
+     reify* deftype* case* import* js* let fn defn loop when when-not when-let
+     if-let cond and or -> ->> ns})
 
 (defn- qualify
   "Qualifies `sym` in the namespace of `env`, unless it is already qualified."
@@ -44,44 +45,58 @@
     sym
     (symbol (str (:ns env)) (name sym))))
 
-(defn- analyze-form [env form]
-  (cond
-    (or (nil? form) (boolean? form) (number? form) (string? form) (keyword? form))
-    {:op :const
-     :typed.cljc.analyzer/op :typed.cljc.analyzer/const
-     :env env
-     :form form
-     :val form
-     :type (classify form)
-     :literal? true
-     :meta nil
-     :children []}
+(defn- unanalyzed
+  "An :unanalyzed node for `form`, which analyze-outer analyzes."
+  [form env _opts]
+  {:op :unanalyzed
+   ::ana/op ::ana/unanalyzed
+   :form form
+   :env env
+   ::ana/config {}})
 
-    (vector? form)
-    (let [items (mapv #(analyze-form env %) form)]
-      {:op :vector
-       :typed.cljc.analyzer/op :typed.cljc.analyzer/vector
-       :env env
-       :form form
-       :items items
-       :children [:items]})
+(defn- analyze-outer
+  "Analyzes an :unanalyzed node, and returns every other node unchanged."
+  [ast opts]
+  (if (= :unanalyzed (:op ast))
+    (-> (ana/analyze-form (:form ast) (:env ast) opts)
+        (assoc ::ana/config (::ana/config ast)))
+    ast))
 
-    (symbol? form)
-    {:op :var
-     :typed.cljc.analyzer/op :typed.scittle.analyzer/var
-     :env env
-     :form form
-     :var (qualify env form)
-     :meta nil
-     :assignable? false
-     :children []}
+(defn- parse
+  "Parses a special form or invocation. Rejects the forms in `rejected-heads`."
+  [form env opts]
+  (let [head (first form)]
+    (when (contains? rejected-heads head)
+      (throw (ex-info (str "Unsupported special form or macro: " head)
+                      {:form form})))
+    (ana/-parse form env opts)))
 
-    :else
-    (throw (ex-info (str "Unsupported form: " (pr-str form))
-                    {:form form}))))
+(defn default-opts
+  "The opts for typed.cljc.analyzer under Scittle. Each hook is a function of
+  the arguments the portable analyzer passes it."
+  []
+  {::ana/unanalyzed unanalyzed
+   ::ana/analyze-outer analyze-outer
+   ::ana/parse parse
+   ::ana/macroexpand-1 (fn [form _env _opts] form)
+   ::ana/resolve-sym (fn [sym env _opts] (qualify env sym))
+   ::ana/var? (fn [x _opts] (symbol? x))
+   ::ana/var->sym (fn [v _opts] (when (symbol? v) v))
+   ::ana/resolve-ns (fn [_sym _env _opts] nil)
+   ::ana/current-ns-name (fn [env _opts] (:ns env))})
+
+(defn- expand
+  "Analyzes the unanalyzed nodes of `ast` and of its children, to a fixed point."
+  [ast opts]
+  (-> (ana/analyze-outer-root ast opts)
+      (ast/update-children #(expand % opts))))
 
 (defn analyze
-  "Returns the AST of `form`, analyzed in the current namespace. Throws an ex-info
-  for an unsupported form."
+  "Returns the AST of `form`, analyzed in the current namespace, with every
+  child analyzed. Throws an ex-info for an unsupported form."
   [form]
-  (analyze-form {:ns (ns-name *ns*)} form))
+  (let [opts (default-opts)
+        env {:ns (ns-name *ns*)
+             :context :ctx/expr
+             :locals {}}]
+    (expand (ana/analyze form env opts) opts)))
