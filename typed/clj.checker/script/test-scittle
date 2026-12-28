@@ -13,4 +13,8 @@ script/test-scittle \
   typed/scittle.runtime/src/typed/scittle/runtime.cljc \
   typed/scittle.runtime/src/typed/scittle.cljc \
   typed/clj.checker/src/typed/cljc/checker/utils.cljc \
-  -- typed/clj.checker/test/typed_test/cljc/checker/utils.cljc typed/clj.checker/test-scittle
+  typed/clj.checker/src/typed/cljc/checker/def_utils.cljc \
+  typed/clj.checker/src/typed/cljc/checker/impl_protocols.cljc \
+  -- typed/clj.checker/test/typed_test/cljc/checker/utils.cljc \
+  typed/clj.checker/test/typed_test/cljc/checker/impl_protocols.cljc \
+  typed/clj.checker/test-scittle
