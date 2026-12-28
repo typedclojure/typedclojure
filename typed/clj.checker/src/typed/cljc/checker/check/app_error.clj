@@ -184,15 +184,9 @@
 (defn polyapp-type-error [fexpr args fexpr-type arg-ret-types expected opts]
   {:pre [((some-fn r/Poly? r/PolyDots?) fexpr-type)]
    :post [(r/TCResult? %)]}
-  (let [[fin opts] (if (r/Poly? fexpr-type)
-                     (let [names (c/Poly-fresh-symbols* fexpr-type)
-                           bbnds (c/Poly-bbnds* names fexpr-type opts)
-                           opts (free-ops/with-bounded-frees opts names bbnds)]
-                       [(c/Poly-body* names fexpr-type opts) opts])
-                     (let [names (c/PolyDots-fresh-symbols* fexpr-type)
-                           bbnds (c/PolyDots-bbnds* names fexpr-type opts)
-                           opts (free-ops/with-bounded-frees opts names bbnds)]
-                       [(c/PolyDots-body* names fexpr-type opts) opts]))]
+  (let [{fin :body opts :opts} (if (r/Poly? fexpr-type)
+                                 (c/Poly-open* fexpr-type opts)
+                                 (c/PolyDots-open* fexpr-type opts))]
     (app-type-error {:fexpr fexpr :args args :fin fin :arg-ret-types arg-ret-types
                      :expected expected :poly? fexpr-type :opts opts})))
 

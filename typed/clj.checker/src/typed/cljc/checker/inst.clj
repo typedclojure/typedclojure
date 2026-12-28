@@ -107,10 +107,7 @@
                        named)]
     (case kind
       :Poly
-      (let [names (c/Poly-fresh-symbols* ptype)
-            bbnds (c/Poly-bbnds* names ptype opts)
-            opts (free-ops/with-bounded-frees opts names bbnds)
-            body (c/Poly-body* names ptype opts)
+      (let [{:keys [names bbnds body opts]} (c/Poly-open* ptype opts)
             _ (doseq [[i nme ty bnds] (map vector (range) names argtys bbnds)]
                 (assert (instance? Bounds bnds) "TODO other kinds")
                 (let [lower-bound (subst/substitute-many (:lower-bound bnds) (take i argtys) (take i names) opts)
@@ -130,10 +127,7 @@
         (subst/substitute-many body argtys names opts))
 
       :PolyDots
-      (let [names (c/PolyDots-fresh-symbols* ptype)
-            bbnds (c/PolyDots-bbnds* names ptype opts)
-            opts (free-ops/with-bounded-frees opts names bbnds)
-            body (c/PolyDots-body* names ptype opts)
+      (let [{:keys [names bbnds body opts]} (c/PolyDots-open* ptype opts)
             _ (when-not (= r/dotted-no-bounds (peek bbnds))
                 (err/nyi-error "TODO interesting dotted bound" opts))
             dotted-cat (peek argtys)

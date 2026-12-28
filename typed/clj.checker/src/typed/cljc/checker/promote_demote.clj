@@ -348,11 +348,9 @@
 
 (promote-demote Poly [T V]
   (case (:kind T)
-    :Poly (let [names (c/Poly-fresh-symbols* T)
+    :Poly (let [{:keys [names bbnds body opts]} (c/Poly-open* T opts)
                 ;;TODO promote?
-                bbnds (c/Poly-bbnds* names T opts)
-                opts (free-ops/with-bounded-frees opts names bbnds)
-                pmt-body (promote (c/Poly-body* names T opts) V opts)]
+                pmt-body (promote body V opts)]
             (c/Poly* names 
                      bbnds
                      pmt-body

@@ -671,11 +671,8 @@
 
         ;; constrain body to be below T, but don't mention the new vars
         (r/Poly? S)
-        (let [nms (c/Poly-fresh-symbols* S)
-              bbnds (c/Poly-bbnds* nms S opts)
-              opts (free-ops/with-bounded-frees opts nms bbnds)
-              body (c/Poly-body* nms S opts)]
-          (cs-gen (set/union (set nms) V) X Y body T opts))
+        (let [{:keys [names body opts]} (c/Poly-open* S opts)]
+          (cs-gen (set/union (set names) V) X Y body T opts))
 
         (and ((some-fn r/RClass? r/DataType?) S)
              (r/Protocol? T))

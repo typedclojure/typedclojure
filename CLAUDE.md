@@ -10,9 +10,22 @@ bb repl --connect "localhost:$(cat .nrepl-port)" -e '(...)'
 
 For longer code, put it in a file in the scratchpad and pass `-e "$(cat file.clj)"`.
 
-## Restarting the user REPLs
+## Picking up changes in the running REPL
 
-Only restart a REPL when you have a problem that `remove-ns` and reloading cannot solve. Restarts are slow, so try `remove-ns` and `(require ... :reload)` first. Adding deps or creating a new module needs a restart. To restart, call `./script/restart-repls`, then wait for `.nrepl-port` to reappear to reconnect, polling for no more than 30 seconds.
+Pick the lightest step that works, and move to the next only if it fails:
+
+1. **One changed function:** re-evaluate that `defn` in its namespace in the REPL, so the var is refreshed. Then re-run the tests.
+2. **Several changed functions, or step 1 didn't work:** `(require 'ns.name :reload)`.
+3. **Reload can never work** (for example a `defonce`, or a `defprotocol`, `defmulti` or record whose definition must not be re-evaluated), go straight to step 4.
+4. **Remove and re-create the namespace:** `remove-ns`, then `disj` the namespace from `@#'clojure.core/*loaded-libs*`, then `require` it.
+
+Whichever step you use, do the same for every namespace that depends on the changed one, so they pick up the new vars. Otherwise two versions of the same namespace exist, and the dependents keep the old vars. Reload dependents in dependency order, or re-require them after `remove-ns`.
+
+Rarely, a dependent namespace must also be removed before requiring, for example when it has a `defonce` that won't pick up the new vars. Do this only when you notice that reloading is not enough, not as a default.
+
+Check the cause before changing state: is the namespace in the REPL (`find-ns`), and is it still in `*loaded-libs*`? Run the failing tests alone, to see whether the failure depends on earlier runs.
+
+**Restart the REPL** only when the steps above don't fix the problem, or when you change a Maven or git dependency. Restarts are slow. To restart, call `./script/restart-repls`, then wait for `.nrepl-port` to reappear, polling for no more than 30 seconds.
 
 ## Experimenting with files on the classpath
 
