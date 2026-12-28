@@ -9,7 +9,7 @@
 ;; TODO unparse functionality
 (ns ^:typed.clojure ^:no-doc clojure.core.typed.parse-ast
   #?(:clj (:refer-clojure :exclude [requiring-resolve delay]))
-  (:require [clojure.core.typed :as t]
+  (:require #?(:scittle [typed.scittle :as t] :default [clojure.core.typed :as t])
             [clojure.core.typed.current-impl :as impl]
             [clojure.core.typed.errors :as err]
             [clojure.core.typed.util-vars :as vs]
@@ -20,6 +20,8 @@
             #?(:clj [io.github.frenchy64.fully-satisfies.safe-locals-clearing :refer [delay]])))
 
 ;(t/ann ^:no-check clojure.core.typed.current-impl/*current-impl* (t/U nil t/Kw))
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
+
 (t/ann ^:no-check clojure.core.typed.current-impl/current-impl [t/Any -> t/Kw])
 
 (t/ann parse-in-ns [t/Any -> t/Sym])
@@ -57,6 +59,8 @@
   {:pre [(symbol? sym)]
    :post [((some-fn symbol? nil?) %)]}
   (impl/assert-clojure opts)
+  #?(:scittle (throw (ex-info "Clojure type alias resolution is not supported under Scittle" {}))
+     :default
   (let [checker (impl/clj-checker)
         nsym (parse-in-ns opts)
         nsp (some-> (namespace sym) symbol)]
@@ -72,7 +76,7 @@
               qsym (symbol (name qual) (name sym))]
           (when (contains? (impl/alias-env checker) qsym)
             qsym)))
-      (err/int-error (str "Cannot find namespace: " sym) opts))))
+      (err/int-error (str "Cannot find namespace: " sym) opts)))))
 
 (defn- resolve-type-clj->sym
   [sym opts]
@@ -116,13 +120,11 @@
            :form t/Any
            :children (t/Vec t/Kw)})))
 
-#?(:cljs :ignore :default
 (defn with-frees [opts fs]
-  (update opts ::tvar-scope merge fs)))
+  (update opts ::tvar-scope merge fs))
 
-#?(:cljs :ignore :default
 (defn with-dfrees [opts fs]
-  (update opts ::dotted-scope merge fs)))
+  (update opts ::dotted-scope merge fs))
 
 (t/defalias Proposition
   (t/Rec [Proposition]
@@ -1242,7 +1244,8 @@
                               :form sym)
       :else 
         (or (impl/impl-case opts
-              :clojure (let [res (when (symbol? sym)
+              :clojure #?(:scittle (throw (ex-info "Clojure type resolution is not supported under Scittle" {}))
+                          :default (let [res (when (symbol? sym)
                                    (resolve-type-clj sym opts))]
                          (cond 
                            (class? res) (let [csym (coerce/Class->symbol res)
@@ -1265,7 +1268,7 @@
                                       ; do we want to munge the sym also?
                              (let [qname (symbol (str (namespace-munge (parse-in-ns opts)) "." sym))]
                                (when (contains? (impl/datatype-env checker) qname)
-                                 {:op :DataType :name qname :form sym})))))
+                                 {:op :DataType :name qname :form sym}))))))
               :cljs (assert nil)
                #_(when-let [res (when (symbol? sym)
                                       (resolve-type-cljs sym))]
@@ -1275,7 +1278,7 @@
 (defn parse-symbol [s opts]
   (parse-symbol* s opts))
 
-(def ^:private register! (delay (t/register!)))
+(def ^:private register! #?(:scittle (delay nil) :default (delay (t/register!))))
 
 (defn parse [syn opts]
   @register!

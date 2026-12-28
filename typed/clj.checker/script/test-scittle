@@ -98,6 +98,7 @@ script/test-scittle \
   typed/clj.checker/src/typed/cljc/checker/cs_gen.cljc \
   typed/clj.checker/src/typed/cljc/checker/check/unanalyzed.cljc \
   typed/clj.runtime/src/clojure/core/typed/ast_ops.cljc \
+  typed/clj.runtime/src/clojure/core/typed/parse_ast.cljc \
   typed/clj.runtime/src/typed/cljc/runtime/env_utils_annotations.cljc \
   -- typed/clj.checker/test/typed_test/cljc/checker/utils.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/impl_protocols.cljc \
@@ -124,6 +125,7 @@ script/test-scittle \
   typed/clj.checker/test/typed_test/cljc/checker/remove.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/check/unanalyzed.cljc \
   typed/clj.checker/test/typed_test/cljc/runtime/ast_ops.cljc \
+  typed/clj.checker/test/typed_test/cljc/runtime/parse_ast.cljc \
   typed/clj.checker/test/typed_test/cljc/runtime/env_utils_annotations.cljc \
   typed/scittle.runtime/test/typed_test/scittle/runtime.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/check/binding.cljc \
