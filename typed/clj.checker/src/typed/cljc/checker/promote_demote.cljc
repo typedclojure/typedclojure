@@ -13,14 +13,15 @@
             [typed.cljc.checker.type-ctors :as c]
             [typed.cljc.checker.frees :as frees]
             [typed.cljc.checker.free-ops :as free-ops]
-            [typed.clojure :as t]
+            #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
             [typed.cljc.checker.hset-utils :as hset]
             [clojure.set :as set]
             [typed.cljc.checker.impl-protocols :as p]
             typed.cljc.checker.proposition-rep)
-  (:import (typed.cljc.checker.type_rep NotType Intersection Union FnIntersection
+  (:import #?(:clj (typed.cljc.checker.type_rep PrimitiveArray))
+           (typed.cljc.checker.type_rep NotType Intersection Union FnIntersection
                                         DottedPretype Function RClass TApp
-                                        PrimitiveArray DataType Protocol TypeFn Poly
+                                        DataType Protocol TypeFn Poly
                                         Mu HeterogeneousMap Bounds
                                         CountRange Name Value Top Wildcard Unchecked TopFunction B F Result
                                         TCError JSNominal
@@ -104,11 +105,11 @@
     (update :input-type demote V)
     (update :output-type promote V)))
 
-(promote-demote PrimitiveArray
+#?(:clj (promote-demote PrimitiveArray
   [T V]
   (-> T
     (update :input-type demote V)
-    (update :output-type promote V)))
+    (update :output-type promote V))))
 
 (defn promote-Kind->Type [T V opts]
   {:pre [(r/Kind? T)]}
@@ -117,7 +118,7 @@
     (cond
       (r/Bounds? T) (pmt (:upper-bound T))
       (r/Regex? T) (update T :types #(mapv rec %))
-      :else (err/nyi-error (str "demote-Kind->Type: " (class T)) opts))))
+      :else (err/nyi-error (str "demote-Kind->Type: " #?(:scittle (type T) :default (class T))) opts))))
 
 (defn demote-Kind->Type [T V opts]
   {:pre [(r/Kind? T)]}
@@ -126,7 +127,7 @@
     (cond
       (r/Bounds? T) (dmt (:lower-bound T))
       (r/Regex? T) (update T :types #(mapv rec %))
-      :else (err/nyi-error (str "demote-Kind->Type: " (class T)) opts))))
+      :else (err/nyi-error (str "demote-Kind->Type: " #?(:scittle (type T) :default (class T))) opts))))
 
 (extend-type F
   IPromoteDemote
@@ -183,14 +184,16 @@
                                            (into #{} (mapcat #(frees/fi % opts)) (:fs T)))]
     (cond
       ;if filter contains V, give up
-      (seq (set/intersection V latent-proposition-vs)) (case (:kind T)
-                                                    :vector (c/RClass-of clojure.lang.IPersistentVector [r/-any] opts)
-                                                    :seq (c/RClass-of clojure.lang.ISeq [r/-any] opts)
-                                                    :list (c/RClass-of clojure.lang.IPersistentList [r/-any] opts)
-                                                    :sequential
-                                                    (c/In [(c/RClass-of clojure.lang.Sequential opts)
-                                                           (c/RClass-of clojure.lang.IPersistentCollection [r/-any] opts)]
-                                                          opts))
+      (seq (set/intersection V latent-proposition-vs))
+      #?(:scittle (err/nyi-error "promote HSequential with latent propositions under Scittle" opts)
+         :default (case (:kind T)
+                    :vector (c/RClass-of clojure.lang.IPersistentVector [r/-any] opts)
+                    :seq (c/RClass-of clojure.lang.ISeq [r/-any] opts)
+                    :list (c/RClass-of clojure.lang.IPersistentList [r/-any] opts)
+                    :sequential
+                    (c/In [(c/RClass-of clojure.lang.Sequential opts)
+                           (c/RClass-of clojure.lang.IPersistentCollection [r/-any] opts)]
+                          opts)))
 
       ;if dotted bound is in V, transfer to rest args
       (and (:drest T) (V (-> T :drest :name)))

@@ -89,6 +89,8 @@ script/test-scittle \
   typed/clj.checker/src/typed/cljc/checker/frees.cljc \
   typed/clj.checker/src/typed/clj/checker/subtype.cljc \
   typed/clj.checker/src/typed/cljc/checker/remove.cljc \
+  typed/clj.checker/src/typed/cljc/checker/promote_demote.cljc \
+  typed/clj.checker/src/typed/cljc/checker/subst.cljc \
   typed/clj.checker/src/typed/cljc/checker/check/seq_ops.cljc \
   typed/clj.checker/src/typed/cljc/checker/check/recur_utils.cljc \
   -- typed/clj.checker/test/typed_test/cljc/checker/utils.cljc \
@@ -120,4 +122,6 @@ script/test-scittle \
   typed/clj.checker/test/typed_test/cljc/checker/check/multi.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/check/seq_ops.cljc \
   typed/clj.checker/test/typed_test/cljc/checker/check/recur_utils.cljc \
+  typed/clj.checker/test/typed_test/cljc/checker/subst.cljc \
+  typed/clj.checker/test/typed_test/cljc/checker/promote_demote.cljc \
   typed/clj.checker/test-scittle
