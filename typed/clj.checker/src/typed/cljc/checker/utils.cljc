@@ -15,8 +15,8 @@
             [clojure.set :as set]))
 
 #?(:clj (t/ann cs-gen-exn Exception))
-#?(:clj (def cs-gen-exn (Exception. "Constraint generation failed.")))
-#?(:scittle (def cs-gen-exn (js/Error. "Constraint generation failed.")))
+#?(:scittle (def cs-gen-exn (js/Error. "Constraint generation failed."))
+   :default (def cs-gen-exn (Exception. "Constraint generation failed.")))
 
 (defmacro handle-cs-gen-failure [& body]
   `(try
@@ -296,15 +296,6 @@
             ~@assertions
             (~->ctor ~@fields nil meta#)))))))
 
-(defmacro mk [original-ns def-kind name-sym fields invariants & {:keys [methods computed-fields maker-name] :as opts}]
-  (when-not (resolve name-sym)
-    (let [unannotated-fields (unannotated-field-names fields)]
-      `(t/tc-ignore
-         (ann-record ~name-sym ~fields
-                     ~@(when maker-name [:maker-name maker-name]))
-         (env-utils/invalidate-parsed-types!)
-         ~(emit-deftype original-ns def-kind name-sym unannotated-fields invariants opts)))))
-
 ))
 
 #?(:scittle (do
@@ -388,14 +379,22 @@
             ~@assertions
             (~->ctor ~@fields meta#)))))))
 
+))
+
 (defmacro mk
-  "The Scittle counterpart of `mk`: defines the type `name-sym` unless it is already defined."
+  "Defines the type `name-sym` of kind `def-kind` unless it is already defined. The
+  JVM expansion is a deftype with its annotations; the Scittle expansion is a
+  deftype implementing the ClojureScript protocols."
   [original-ns def-kind name-sym fields invariants & {:keys [methods computed-fields maker-name] :as opts}]
   (when-not (resolve name-sym)
     (let [unannotated-fields (unannotated-field-names fields)]
-      (emit-deftype-scittle original-ns def-kind name-sym unannotated-fields invariants opts))))
+      #?(:scittle (emit-deftype-scittle original-ns def-kind name-sym unannotated-fields invariants opts)
+         :default `(t/tc-ignore
+                    (ann-record ~name-sym ~fields
+                                ~@(when maker-name [:maker-name maker-name]))
+                    (env-utils/invalidate-parsed-types!)
+                    ~(emit-deftype original-ns def-kind name-sym unannotated-fields invariants opts))))))
 
-))
 
 (defmacro defspecial [name]
   (let [all-entries (symbol (str "all-" name "s"))]
@@ -426,10 +425,10 @@
   (-> ns meta :core.typed))
 
 #?(:clj (t/ann demunge-ns [(t/U t/Sym t/Str) -> t/Sym]))
-#?(:clj (defn demunge-ns [nsym]
-  (symbol (repl/demunge (str nsym)))))
 #?(:scittle (defn demunge-ns [nsym]
-  (symbol (str nsym))))
+  (symbol (str nsym)))
+   :default (defn demunge-ns [nsym]
+  (symbol (repl/demunge (str nsym)))))
 
 #?(:clj (t/tc-ignore
 ;; multimethods for dispatching on special forms like (do ::special-form ::foobar ...)
