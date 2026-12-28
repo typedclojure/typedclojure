@@ -653,7 +653,7 @@
                         (Un (concat outer-union-elements intersect-union-ts) opts))))]
     res))
 
-(declare TypeFn* instantiate-typefn abstract-many instantiate-many)
+(declare TypeFn* instantiate-typefn abstract-many instantiate-many instantiate-many-scopes instantiate-many-open)
 
 ;; JS Nominal
 
@@ -1293,8 +1293,7 @@
          (r/TypeFn? typefn)]
    :post [(every? r/Kind? %)]}
   (assert (= (:nbound typefn) (count names)) "Wrong number of names")
-  (mapv #(instantiate-many names % opts)
-        (:bbnds typefn)))
+  (instantiate-many-scopes names (:bbnds typefn) opts))
 
 (t/ann ^:no-check TypeFn-free-names* [TypeFn -> (t/Seqable t/Sym)])
 (defn ^:private TypeFn-free-names* [tfn]
@@ -1373,8 +1372,7 @@
   {:pre [(every? symbol? names)
          (r/Poly? poly)]}
   (assert (= (:nbound poly) (count names)) "Wrong number of names")
-  (mapv #(instantiate-many names % opts)
-        (:bbnds poly)))
+  (instantiate-many-scopes names (:bbnds poly) opts))
 
 ;smart destructor
 (t/ann ^:no-check Poly-body* [(t/Seqable t/Sym) Poly t/Any -> r/Type])
@@ -1401,11 +1399,14 @@
 (defn Poly-open* [poly opts]
   {:pre [(r/Poly? poly)]}
   (let [names (Poly-fresh-symbols* poly)
-        bbnds (Poly-bbnds* names poly opts)
+        _ (assert (= (:nbound poly) (count names)) "Wrong number of names")
+        ;; one traversal instantiates the body and the bounds together
+        {:keys [body bbnds]} (instantiate-many-open names (:scope poly) (:bbnds poly) opts)
         opts (free-ops/with-bounded-frees opts names bbnds)]
+    (u/trace-event {:event ::Poly-open* :names names :bbnds bbnds :body body} opts)
     {:names names
      :bbnds bbnds
-     :body (instantiate-many names (:scope poly) opts)
+     :body body
      :opts opts}))
 
 ;; PolyDots
@@ -1453,8 +1454,7 @@
          (r/PolyDots? poly)]
    :post [(vector? %)]}
   (assert (= (:nbound poly) (count names)) "Wrong number of names")
-  (mapv #(instantiate-many names % opts)
-        (:bbnds poly)))
+  (instantiate-many-scopes names (:bbnds poly) opts))
 
 (t/ann ^:no-check PolyDots-free-names* [Poly -> (t/Seqable t/Sym)])
 (defn ^:private PolyDots-free-names* [poly]
@@ -1480,11 +1480,14 @@
 (defn PolyDots-open* [poly opts]
   {:pre [(r/PolyDots? poly)]}
   (let [names (PolyDots-fresh-symbols* poly)
-        bbnds (PolyDots-bbnds* names poly opts)
+        _ (assert (= (:nbound poly) (count names)) "Wrong number of names")
+        ;; one traversal instantiates the body and the bounds together
+        {:keys [body bbnds]} (instantiate-many-open names (:scope poly) (:bbnds poly) opts)
         opts (free-ops/with-bounded-frees opts names bbnds)]
+    (u/trace-event {:event ::PolyDots-open* :names names :bbnds bbnds :body body} opts)
     {:names names
      :bbnds bbnds
-     :body (instantiate-many names (:scope poly) opts)
+     :body body
      :opts opts}))
 
 ;; Instantiate ops
@@ -2249,6 +2252,12 @@
 
 (f/add-fold-case
   IInstantiateMany instantiate-many*
+  clojure.lang.IPersistentVector
+  (fn [v b->f outer sb replace]
+    (mapv sb v)))
+
+(f/add-fold-case
+  IInstantiateMany instantiate-many*
   B
   (fn [{:keys [idx] :as t} b->f outer sb replace]
     (if-some [image (lookup-b->f' idx b->f outer)]
@@ -2366,15 +2375,10 @@
                       (meta t)))))
 )
 
-(t/ann ^:no-check instantiate-many [(t/Seqable t/Sym) p/IScope t/Any -> r/Type])
-(defn instantiate-many
-  "instantiate-many : List[Symbols] Scope^n -> Type
-  Instantiate de Bruijn indices in sc to frees named by
-  images, preserving upper/lower bounds"
-  [images sc opts]
-  {:pre [(or (r/Scope? sc)
-             (empty? images))]
-   :post [((some-fn r/Type? r/TypeFn? r/Kind?) %)]}
+(defn- instantiate-unwrapped
+  "Replace the de Bruijn indices in t, which is already unwrapped from its scopes, with the
+  free names images. t may be a Type, a Kind, or a vector of them, which is traversed in one pass."
+  [images t opts]
   (letfn [(replace [t b->f outer opts]
             (letfn [(sb
                       ([t] (sb t opts))
@@ -2389,12 +2393,54 @@
                    :b->f b->f
                    :sb sb
                    :replace replace}))))]
-    (let [opts (r/under-scope opts)
-          images (vec images)
-          n (count images)]
-      (if (zero? n)
-        sc
-        (replace (r/remove-scopes n sc) (object-array (rseq images)) 0 opts)))))
+    (replace t (object-array (rseq (vec images))) 0 (r/under-scope opts))))
+
+(t/ann ^:no-check instantiate-many [(t/Seqable t/Sym) p/IScope t/Any -> r/Type])
+(defn instantiate-many
+  "instantiate-many : List[Symbols] Scope^n -> Type
+  Instantiate de Bruijn indices in sc to frees named by
+  images, preserving upper/lower bounds"
+  [images sc opts]
+  {:pre [(or (r/Scope? sc)
+             (empty? images))]
+   :post [((some-fn r/Type? r/TypeFn? r/Kind?) %)]}
+  (let [n (count images)]
+    (if (zero? n)
+      sc
+      (instantiate-unwrapped images (r/remove-scopes n sc) opts))))
+
+(defn instantiate-many-scopes
+  "Like instantiate-many, for a vector of scopes that each bind the same names.
+  Instantiates all of them in one traversal, and returns a vector of the results."
+  [images scs opts]
+  {:pre [(vector? scs)
+         (every? r/Scope? scs)]
+   :post [(vector? %)]}
+  (let [n (count images)]
+    (if (zero? n)
+      scs
+      (let [res (instantiate-unwrapped images (mapv #(r/remove-scopes n %) scs) opts)]
+        (u/trace-event {:event ::instantiate-many-scopes :names images :results res} opts)
+        res))))
+
+(defn instantiate-many-open
+  "Instantiate the scope sc and the vector of scopes bbnd-scs, which all bind the same names,
+  in one traversal that shares a single substitution. Returns {:body :bbnds}."
+  [images sc bbnd-scs opts]
+  {:pre [(vector? bbnd-scs)
+         (every? r/Scope? bbnd-scs)]
+   :post [(r/Type? (:body %))
+          (vector? (:bbnds %))]}
+  (let [n (count images)
+        res (instantiate-unwrapped images
+                                   (into [(r/remove-scopes n sc)]
+                                         (map #(r/remove-scopes n %))
+                                         bbnd-scs)
+                                   opts)]
+    (u/trace-event {:event ::instantiate-many-open :names images
+                    :body (first res) :bbnds (vec (rest res))} opts)
+    {:body (first res)
+     :bbnds (vec (rest res))}))
 
 (t/ann abstract [t/Sym r/Type t/Any -> Scope])
 (defn abstract

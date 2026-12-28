@@ -176,6 +176,16 @@
       (assoc :typed.clj.checker.parse-unparse/parse-type-in-ns (ns-name *ns*))
       (prs/with-unparse-ns (ns-name *ns*))))
 
+(defn add-trace-fn
+  "Returns opts that calls f with each trace context, as well as any trace-fn already in opts.
+  The existing trace-fn, if any, is called first."
+  [opts f]
+  (let [k :typed.cljc.checker.utils/trace-fn
+        prev (get opts k)]
+    (assoc opts k (if prev
+                    (fn [ctx] (prev ctx) (f ctx))
+                    f))))
+
 (defn subtype? [s t]
   (sub/subtype? s t (clj-opts)))
 

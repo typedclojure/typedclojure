@@ -373,6 +373,18 @@
            (get-in opts# [::uvs/current-env :line])
            ~ss)))))
 
+;; Structured tracing. Register a callback in opts under :typed.cljc.checker.utils/trace-fn;
+;; trace-event calls it with a map of context. Like the macros above, trace-event expands
+;; to nil unless the system property typed.cljc.checker.utils.trace is "true" at compile
+;; time, so production builds do not include it.
+(defmacro trace-event
+  "If tracing is enabled, and opts has a callback at :typed.cljc.checker.utils/trace-fn,
+  call it with the map ctx. ctx is only evaluated when there is a callback."
+  [ctx opts]
+  (when (trace?)
+    `(when-some [f# (:typed.cljc.checker.utils/trace-fn ~opts)]
+       (f# ~ctx))))
+
 (defmacro trace-when [p ss opts]
   (when (trace?)
     `(let [opts# ~opts]

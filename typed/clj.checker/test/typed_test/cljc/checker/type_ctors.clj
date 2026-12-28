@@ -5,7 +5,8 @@
             [typed.clj.checker.parse-unparse :as prs]
             [typed.clj.checker.subtype :as sub]
             [typed.cljc.checker.type-rep :as r]
-            [typed.cljc.checker.type-ctors :as c]))
+            [typed.cljc.checker.type-ctors :as c]
+            [typed.cljc.checker.free-ops :as free-ops]))
 
 (deftest RClass-of-with-unknown-params-test
   (is-clj (r/Instance?
@@ -99,3 +100,77 @@
           t2 (prs/parse-type `(t/All [[x# :< t/Num]] (t/U x# t/Str)) opts)
           res (c/restrict t1 t2 opts)]
       (is (both-subtype? res t1)))))
+
+(deftest instantiate-many-scopes-test
+  (let [o (clj-opts)
+        p (prs/parse-clj `(t/All [[x# :< t/Num] [y# :< (t/U x# t/Str)]] [x# y# :-> t/Any]))
+        q (prs/parse-clj `(t/All [[x# :< t/Num] b# :..] [x# :.. b# :-> x#]))
+        names '[a b]]
+    (testing "bounds of a Poly are instantiated together, the same as one at a time"
+      (is (= (c/Poly-bbnds* names p o)
+             (mapv #(c/instantiate-many names % o) (:bbnds p))))
+      (is (= (c/instantiate-many-scopes names (:bbnds p) o)
+             (mapv #(c/instantiate-many names % o) (:bbnds p)))))
+    (testing "bounds of a PolyDots are instantiated together, the same as one at a time"
+      (is (= (c/PolyDots-bbnds* names q o)
+             (mapv #(c/instantiate-many names % o) (:bbnds q)))))
+    (testing "no names: the scopes are returned unchanged"
+      (is (= (:bbnds p) (c/instantiate-many-scopes [] (:bbnds p) o))))))
+
+(deftest open-single-traversal-test
+  (let [o (clj-opts)
+        p (prs/parse-clj `(t/All [[x# :< Number] [y# :< (t/U x# String)]] [x# y# ~'-> t/Any]))
+        q (prs/parse-clj `(t/All [[x# :< (t/U String Integer)] b# :..] [x# :.. b# ~'-> x#]))]
+    (testing "Poly-open* gives the same body and bounds as instantiating them separately"
+      (let [{:keys [names bbnds body opts]} (c/Poly-open* p o)]
+        (is (= bbnds (c/Poly-bbnds* names p o)))
+        (is (= body (c/instantiate-many names (:scope p) (free-ops/with-bounded-frees o names bbnds))))))
+    (testing "PolyDots-open* gives the same body and bounds as instantiating them separately"
+      (let [{:keys [names bbnds body]} (c/PolyDots-open* q o)]
+        (is (= bbnds (c/PolyDots-bbnds* names q o)))
+        (is (= body (c/instantiate-many names (:scope q) (free-ops/with-bounded-frees o names bbnds))))))))
+
+(deftest open-trace-test
+  (let [p (prs/parse-clj `(t/All [[x# :< Number] [y# :< (t/U x# String)]] [x# y# ~'-> t/Any]))
+        q (prs/parse-clj `(t/All [[x# :< (t/U String Integer)] b# :..] [x# :.. b# ~'-> x#]))
+        ;; a thunk: each call returns fresh opts with a callback that records into a fresh atom
+        o (fn []
+            (let [events (atom [])]
+              {:opts (add-trace-fn (clj-opts) #(swap! events conj %))
+               :events events}))
+        open-events (fn [events kind] (filter #(= kind (:event %)) @events))]
+    (testing "Poly-open* reports a poly-open event with the fresh names, bounds and body"
+      (let [{o :opts events :events} (o)
+            {:keys [names bbnds body]} (c/Poly-open* p o)
+            [e :as evs] (open-events events ::c/Poly-open*)]
+        (is (= 1 (count evs)))
+        (is (= names (:names e)))
+        (is (= bbnds (:bbnds e)))
+        (is (= body (:body e)))))
+    (testing "PolyDots-open* reports a polydots-open event"
+      (let [{o :opts events :events} (o)]
+        (c/PolyDots-open* q o)
+        (is (= 1 (count (open-events events ::c/PolyDots-open*))))))
+    (testing "the one-traversal helper reports its own event"
+      (let [{o :opts events :events} (o)]
+        (c/Poly-open* p o)
+        (is (= 1 (count (open-events events ::c/instantiate-many-open))))))
+    (testing "without a callback, nothing is reported"
+      (let [{events :events} (o)]
+        (c/Poly-open* p (clj-opts))
+        (c/PolyDots-open* q (clj-opts))
+        (is (empty? @events))))))
+
+(deftest add-trace-fn-test
+  (let [calls (atom [])
+        o1 (add-trace-fn (clj-opts) #(swap! calls conj [:a %]))
+        o2 (add-trace-fn o1 #(swap! calls conj [:b %]))]
+    (testing "a new trace-fn is registered when there is none"
+      (reset! calls [])
+      (let [o (add-trace-fn (clj-opts) #(swap! calls conj [:only %]))]
+        ((:typed.cljc.checker.utils/trace-fn o) {:event :x})
+        (is (= [[:only {:event :x}]] @calls))))
+    (testing "an existing trace-fn is kept and called first"
+      (reset! calls [])
+      ((:typed.cljc.checker.utils/trace-fn o2) {:event :y})
+      (is (= [[:a {:event :y}] [:b {:event :y}]] @calls)))))
