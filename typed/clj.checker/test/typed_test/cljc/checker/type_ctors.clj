@@ -92,10 +92,10 @@
     c/PolyDots-body*
     c/PolyDots-bbnds*))
 
-(deftest restrict-poly-test
-  (testing "restrict of a type with a bounded Poly does not call infer with the wrong number of args"
+(deftest restrict-poly-bounds-test
+  (testing "restrict uses the bounds of a Poly's fresh names when it infers against the body"
     (let [opts (clj-opts)
           t1 (prs/parse-type `t/Num opts)
           t2 (prs/parse-type `(t/All [[x# :< t/Num]] (t/U x# t/Str)) opts)
           res (c/restrict t1 t2 opts)]
-      (is (sub/subtype? res t1 opts)))))
+      (is (both-subtype? res t1)))))
