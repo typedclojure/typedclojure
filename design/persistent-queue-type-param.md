@@ -24,33 +24,33 @@ queue is not registered with a type argument.
             `(every? ~a? ~this))}
    ```
 
-   and an alias `t/PersistentQueue` for `(t/TFn [[x :variance :covariant]] clojure.lang.PersistentQueue ...)`,
-   so that users can write `(t/PersistentQueue Byte)`.
+   and an alias `t/Queue` for `(t/TFn [[x :variance :covariant]] clojure.lang.PersistentQueue ...)`,
+   so that users can write `(t/Queue Byte)`.
 
 2. **Annotate the operations** that the queue shares with other stacks, so the element type flows
    through them:
 
    ```clojure
-   cc/peek  (t/All [x] (t/IFn [(t/I t/NonEmptyCount (t/PersistentQueue x)) :-> x]
-                              [(t/PersistentQueue x) :-> (t/Nilable x)]))
-   cc/pop   (t/All [x] [(t/PersistentQueue x) :-> (t/PersistentQueue x)])
+   cc/peek  (t/All [x] (t/IFn [(t/I t/NonEmptyCount (t/Queue x)) :-> x]
+                              [(t/Queue x) :-> (t/Nilable x)]))
+   cc/pop   (t/All [x] [(t/Queue x) :-> (t/Queue x)])
    ```
 
    `peek` and `pop` on a plain `t/Stack` keep their existing overloads, so vectors and lists are
    unaffected.
 
 3. **Empty queue constant.** `clojure.lang.PersistentQueue/EMPTY` is annotated
-   `(t/PersistentQueue t/Nothing)`, so `(atom PersistentQueue/EMPTY)` can be widened to
-   `(t/Atom1 (t/PersistentQueue Byte))` by annotation.
+   `(t/Queue t/Nothing)`, so `(atom PersistentQueue/EMPTY)` can be widened to
+   `(t/Atom1 (t/Queue Byte))` by annotation.
 
 ## Expected effect on `lti-model.repl.keys`
 
-With `(t/ann pending (t/Atom1 (t/PersistentQueue Tok)))` the `peek`/`pop` calls in `take-raw`
+With `(t/ann pending (t/Atom1 (t/Queue Tok)))` the `peek`/`pop` calls in `take-raw`
 and `poll-ms` check with element type `Tok`, and `ann-form` casts are not needed.
 
 ## Tests to add
 
-- Checking `(peek q)` with `q : (t/PersistentQueue Long)` gives `Long`, and `(t/Nilable Long)` for the
+- Checking `(peek q)` with `q : (t/Queue Long)` gives `Long`, and `(t/Nilable Long)` for the
   unguarded overload.
 - `pop` keeps the element type.
 - `(t/Stack ...)` behaviour for vectors and lists is unchanged (existing tests).

@@ -4,3 +4,4 @@
 - `emit-form` keeps the order of the entries of a map literal, so evaluating the emitted form runs their side effects in the order of the source
 - Fix internal error on unannotated `letfn` with no body statements (`Assert failed: (:op ast)`); it now reports the delayed `letfn requires annotation` error
 - Fix internal errors `No bounds for x...` when reporting type errors for polymorphic applications
+- Add `clojure.lang.PersistentQueue` annotation with an element type parameter and alias `t/Queue`; `peek` and `pop` keep the element type of a queue

@@ -315,12 +315,35 @@
   (is-tc-e (number? [1 2]) t/Bool))
 
 (deftest peek-test
-  (is-tc-e (peek [{:foo "bar" :baz "zot"} {:foo "bar"}]) (t/Map t/Kw t/Str)))
+  (is-tc-e (peek [{:foo "bar" :baz "zot"} {:foo "bar"}]) (t/Map t/Kw t/Str))
+  (without-cljs
+    (is-tc-e (fn [q :- (t/Queue Long)] (peek q)) [(t/Queue Long) :-> (t/Nilable Long)])
+    (is-tc-e (fn [q :- (t/I t/NonEmptyCount (t/Queue Long))] (peek q)) [(t/I t/NonEmptyCount (t/Queue Long)) :-> Long]))
+  #?(:clj
+     (let [q (conj clojure.lang.PersistentQueue/EMPTY 1 2 3)]
+       (is (= 1 (peek q)) "peek returns the front (first conj'd) element")
+       (is (= 2 (peek (pop q))))
+       (is (nil? (peek clojure.lang.PersistentQueue/EMPTY)) "peek of an empty queue is nil"))))
 
 (deftest pop-test
   ;;FIXME
   (without-cljs
-    (is-tc-e (pop [1 2 3]) (t/Vec t/Num))))
+    (is-tc-e (pop [1 2 3]) (t/Vec t/Num))
+    (is-tc-e (fn [q :- (t/Queue Long)] (pop q)) [(t/Queue Long) :-> (t/Queue Long)]))
+  #?(:clj
+     (let [q (conj clojure.lang.PersistentQueue/EMPTY 1 2 3)
+           p (pop q)]
+       (is (= [1 2 3] (vec (seq q))) "conj appends to the back, preserving order")
+       (is (= [2 3] (vec (seq p))) "pop removes the front element")
+       (is (= 1 (peek q)) "pop does not mutate the original queue")
+       (is (empty? (pop (pop (pop q)))) "popping every element leaves an empty queue")
+       (is (instance? clojure.lang.PersistentQueue (pop q)) "pop keeps the queue type")
+       ;; unlike vectors, pop of an empty queue returns an empty queue rather than throwing
+       (is (instance? clojure.lang.PersistentQueue (pop clojure.lang.PersistentQueue/EMPTY)))
+       (is (= 0 (count (pop clojure.lang.PersistentQueue/EMPTY))))
+       (is (= 0 (count (pop (pop clojure.lang.PersistentQueue/EMPTY)))))
+       (is (nil? (peek (pop clojure.lang.PersistentQueue/EMPTY))))
+       (is (= [] (vec (seq (pop clojure.lang.PersistentQueue/EMPTY))))))))
 
 (deftest rand-int-test
   (is-tc-e (rand-int 1)    t/Int)

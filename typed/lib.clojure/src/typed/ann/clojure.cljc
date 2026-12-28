@@ -856,6 +856,14 @@
             :default t/UnsupportedPlatform)))
 
 (t/defalias
+  ^{:doc "A Clojure persistent queue with element type x."
+    :forms '[(Queue x)]}
+  t/Queue
+  (t/TFn [[x :variance :covariant]]
+         #?(:clj (clojure.lang.PersistentQueue x)
+            :default t/UnsupportedPlatform)))
+
+(t/defalias
   ^{:doc "A sequential collection."
     :forms '[Sequential]}
   t/Sequential
@@ -2429,10 +2437,13 @@ clojure.math/PI #?(:clj Double :cljs t/Num :default t/UnsupportedPlatform)
 cc/even? [t/AnyInteger :-> t/Bool]
 cc/odd? [t/AnyInteger :-> t/Bool]
 
-cc/peek (t/All [x] (t/IFn [(t/I t/NonEmptyCount (t/Stack x)) :-> x]
+cc/peek (t/All [x] (t/IFn [(t/I t/NonEmptyCount (t/Queue x)) :-> x]
+                          [(t/Queue x) :-> (t/Nilable x)]
+                          [(t/I t/NonEmptyCount (t/Stack x)) :-> x]
                           [(t/Stack x) :-> (t/Nilable x)]))
-;;TODO assert non-empty arg
-cc/pop (t/All [x] (t/IFn [(t/List x) :-> (t/List x)]
+;;TODO assert non-empty arg (except queues)
+cc/pop (t/All [x] (t/IFn [(t/Queue x) :-> (t/Queue x)]
+                         [(t/List x) :-> (t/List x)]
                          [(t/Vec x) :-> (t/Vec x)]
                          [(t/Stack x) :-> (t/Stack x)]))
 

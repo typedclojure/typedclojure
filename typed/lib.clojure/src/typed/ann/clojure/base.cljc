@@ -17,7 +17,7 @@
                          LazySeq PersistentHashSet PersistentTreeSet PersistentTreeMap PersistentList APersistentVector
                          APersistentSet IPersistentSet IPersistentMap IPersistentVector
                          APersistentMap IDeref ISeq IPersistentCollection
-                         ILookup Indexed Associative IPersistentStack PersistentVector Cons
+                         ILookup Indexed Associative IPersistentStack PersistentVector PersistentQueue Cons
                          IPersistentList IRef ARef Reversible
                          ITransientCollection ITransientSet ITransientAssociative ITransientMap
                          ITransientVector PersistentHashMap Reduced MultiFn Sorted)
@@ -424,6 +424,11 @@ PersistentList [[[a :variance :covariant]]
                  ;IPersistentStack (IPersistentStack a)
                  }]
 
+PersistentQueue [[[a :variance :covariant]]
+                 :replace
+                 {Collection (Collection a)
+                  IPersistentList (IPersistentList a)}]
+
 clojure.lang.Keyword [[]
                       :replace
                       {#?(:clj Comparable :cljr System.IComparable) (#?(:clj Comparable :cljr System.IComparable) clojure.lang.Keyword)}
@@ -686,6 +691,10 @@ MultiFn [[[f :variance :covariant :> EveryIFn :< AnyIFn]
    :pred (fn [this a?] 
            `(every? ~a? ~this))}
   clojure.lang.PersistentVector
+  {:args #{1}
+   :pred (fn [this a?] 
+           `(every? ~a? ~this))}
+  clojure.lang.PersistentQueue
   {:args #{1}
    :pred (fn [this a?] 
            `(every? ~a? ~this))}
