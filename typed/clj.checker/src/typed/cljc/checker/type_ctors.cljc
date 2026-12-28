@@ -1293,7 +1293,9 @@
          (r/TypeFn? typefn)]
    :post [(every? r/Kind? %)]}
   (assert (= (:nbound typefn) (count names)) "Wrong number of names")
-  (instantiate-many-scopes names (:bbnds typefn) opts))
+  (let [res (instantiate-many-scopes names (:bbnds typefn) opts)]
+    (u/trace-event {:event ::TypeFn-bbnds* :names names :bbnds res} opts)
+    res))
 
 (t/ann ^:no-check TypeFn-free-names* [TypeFn -> (t/Seqable t/Sym)])
 (defn ^:private TypeFn-free-names* [tfn]
@@ -1372,7 +1374,9 @@
   {:pre [(every? symbol? names)
          (r/Poly? poly)]}
   (assert (= (:nbound poly) (count names)) "Wrong number of names")
-  (instantiate-many-scopes names (:bbnds poly) opts))
+  (let [res (instantiate-many-scopes names (:bbnds poly) opts)]
+    (u/trace-event {:event ::Poly-bbnds* :names names :bbnds res} opts)
+    res))
 
 ;smart destructor
 (t/ann ^:no-check Poly-body* [(t/Seqable t/Sym) Poly t/Any -> r/Type])
@@ -1454,7 +1458,9 @@
          (r/PolyDots? poly)]
    :post [(vector? %)]}
   (assert (= (:nbound poly) (count names)) "Wrong number of names")
-  (instantiate-many-scopes names (:bbnds poly) opts))
+  (let [res (instantiate-many-scopes names (:bbnds poly) opts)]
+    (u/trace-event {:event ::PolyDots-bbnds* :names names :bbnds res} opts)
+    res))
 
 (t/ann ^:no-check PolyDots-free-names* [Poly -> (t/Seqable t/Sym)])
 (defn ^:private PolyDots-free-names* [poly]

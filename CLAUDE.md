@@ -21,11 +21,19 @@ Pick the lightest step that works, and move to the next only if it fails:
 
 Whichever step you use, do the same for every namespace that depends on the changed one, so they pick up the new vars. Otherwise two versions of the same namespace exist, and the dependents keep the old vars. Reload dependents in dependency order, or re-require them after `remove-ns`.
 
-Rarely, a dependent namespace must also be removed before requiring, for example when it has a `defonce` that won't pick up the new vars. Do this only when you notice that reloading is not enough, not as a default.
-
 Check the cause before changing state: is the namespace in the REPL (`find-ns`), and is it still in `*loaded-libs*`? Run the failing tests alone, to see whether the failure depends on earlier runs.
 
-**Restart the REPL** only when the steps above don't fix the problem, or when you change a Maven or git dependency. Restarts are slow. To restart, call `./script/restart-repls`, then wait for `.nrepl-port` to reappear, polling for no more than 30 seconds.
+**Stabilize REPL state without restarting.** If the REPL gives odd results, such as errors in unrelated tests or missing namespaces, clear every Typed Clojure namespace and load the namespaces you need again:
+
+```
+(doseq [n (filter #(re-find #"^(typed|typed-test|clojure\.core\.typed)\." (str (ns-name %))) (all-ns))]
+  (remove-ns (ns-name n)))
+(dosync (alter @#'clojure.core/*loaded-libs* (fn [libs] (into #{} (remove #(re-find #"^(typed|typed-test|clojure\.core\.typed)\." (str %)) libs)))))
+```
+
+Then `require` the namespaces under test. Do not restart the REPL to fix state.
+
+**Restart the REPL** only when a Maven or git dependency changes, or when you add a new submodule that must be on the classpath, since those are not on the classpath until the REPL starts. Restarts are slow. To restart, call `./script/restart-repls`, then wait for `.nrepl-port` to reappear, polling for no more than 30 seconds.
 
 ## Tracing
 

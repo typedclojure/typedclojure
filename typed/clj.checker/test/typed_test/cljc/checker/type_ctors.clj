@@ -119,8 +119,8 @@
 
 (deftest open-single-traversal-test
   (let [o (clj-opts)
-        p (prs/parse-clj `(t/All [[x# :< Number] [y# :< (t/U x# String)]] [x# y# ~'-> t/Any]))
-        q (prs/parse-clj `(t/All [[x# :< (t/U String Integer)] b# :..] [x# :.. b# ~'-> x#]))]
+        p (prs/parse-clj `(t/All [[x# :< Number] [y# :< (t/U x# String)]] [x# y# :-> t/Any]))
+        q (prs/parse-clj `(t/All [[x# :< (t/U String Integer)] b# :..] [x# :.. b# :-> x#]))]
     (testing "Poly-open* gives the same body and bounds as instantiating them separately"
       (let [{:keys [names bbnds body opts]} (c/Poly-open* p o)]
         (is (= bbnds (c/Poly-bbnds* names p o)))
@@ -130,33 +130,108 @@
         (is (= bbnds (c/PolyDots-bbnds* names q o)))
         (is (= body (c/instantiate-many names (:scope q) (free-ops/with-bounded-frees o names bbnds))))))))
 
+(defn- traced-opts
+  "Opts with a trace-fn that records the trace events for which pred is true.
+  Returns {:opts opts :events atom-of-recorded-events}."
+  [pred]
+  (let [events (atom [])]
+    {:opts (add-trace-fn (clj-opts) #(when (pred %) (swap! events conj %)))
+     :events events}))
+
+(defn- event-is [kind]
+  #(= kind (:event %)))
+
 (deftest open-trace-test
   (let [p (prs/parse-clj `(t/All [[x# :< Number] [y# :< (t/U x# String)]] [x# y# :-> t/Any]))
-        q (prs/parse-clj `(t/All [[x# :< (t/U String Integer)] b# :..] [x# :.. b# :-> x#]))
-        ;; a thunk: each call returns fresh opts with a callback that records into a fresh atom
-        o (fn []
-            (let [events (atom [])]
-              {:opts (add-trace-fn (clj-opts) #(swap! events conj %))
-               :events events}))
-        open-events (fn [events kind] (filter #(= kind (:event %)) @events))]
+        q (prs/parse-clj `(t/All [[x# :< (t/U String Integer)] b# :..] [x# :.. b# :-> x#]))]
     (testing "Poly-open* reports a poly-open event with the fresh names, bounds and body"
-      (let [{o :opts events :events} (o)
+      (let [{o :opts events :events} (traced-opts (event-is ::c/Poly-open*))
             {:keys [names bbnds body]} (c/Poly-open* p o)
-            [e :as evs] (open-events events ::c/Poly-open*)]
+            [e :as evs] @events]
         (is (= 1 (count evs)))
         (is (= names (:names e)))
         (is (= bbnds (:bbnds e)))
         (is (= body (:body e)))))
     (testing "PolyDots-open* reports a polydots-open event"
-      (let [{o :opts events :events} (o)]
+      (let [{o :opts events :events} (traced-opts (event-is ::c/PolyDots-open*))]
         (c/PolyDots-open* q o)
-        (is (= 1 (count (open-events events ::c/PolyDots-open*))))))
+        (is (= 1 (count @events)))))
     (testing "the one-traversal helper reports its own event"
-      (let [{o :opts events :events} (o)]
+      (let [{o :opts events :events} (traced-opts (event-is ::c/instantiate-many-open))]
         (c/Poly-open* p o)
-        (is (= 1 (count (open-events events ::c/instantiate-many-open))))))
+        (is (= 1 (count @events)))))
     (testing "without a callback, nothing is reported"
-      (let [{events :events} (o)]
+      (let [{events :events} (traced-opts (constantly true))]
         (c/Poly-open* p (clj-opts))
         (c/PolyDots-open* q (clj-opts))
         (is (empty? @events))))))
+
+(deftest instantiate-many-test
+  (let [p (prs/parse-clj `(t/All [[x# :< Number]] [x# :-> x#]))
+        sc (:scope p)
+        o (clj-opts)]
+    (testing "one name replaces the de Bruijn index with that free name"
+      (let [{o :opts events :events} (traced-opts (event-is ::c/instantiate-many))
+            t (c/instantiate-many '[a] sc o)]
+        (is (= '[a :-> a] (prs/unparse-type t o)))
+        (is (= 1 (count @events)))
+        (is (= '[a] (:names (first @events))))))
+    (testing "a name that is not in the scope is left as a free variable of that name"
+      (is (= '[b :-> b] (prs/unparse-type (c/instantiate-many '[b] sc o) o))))))
+
+(deftest instantiate-many-scopes-test
+  (let [p (prs/parse-clj `(t/All [[x# :< Number] [y# :< (t/U x# String)]] [x# y# :-> t/Any]))
+        names '[a b]
+        {o :opts events :events} (traced-opts (event-is ::c/instantiate-many-scopes))
+        res (c/instantiate-many-scopes names (:bbnds p) o)]
+    (testing "all the scopes are instantiated, in order"
+      (is (= (mapv #(c/instantiate-many names % (clj-opts)) (:bbnds p)) res)))
+    (testing "traces one event with the results"
+      (let [[e :as evs] @events]
+        (is (= 1 (count evs)))
+        (is (= names (:names e)))
+        (is (= res (:results e)))))
+    (testing "a wrong number of names is rejected"
+      (is (thrown? AssertionError (c/Poly-bbnds* '[a] p (clj-opts)))))))
+
+(deftest poly-bbnds-test
+  (let [p (prs/parse-clj `(t/All [[x# :< Number] [y# :< (t/U x# String)]] [x# y# :-> t/Any]))
+        names '[a b]
+        {o :opts events :events} (traced-opts (event-is ::c/Poly-bbnds*))
+        bbnds (c/Poly-bbnds* names p o)]
+    (testing "each bound is instantiated the same as one at a time"
+      (is (= (mapv #(c/instantiate-many names % (clj-opts)) (:bbnds p)) bbnds)))
+    (testing "the upper bound of y refers to the fresh name for x"
+      (is (= (prs/unparse-type (:upper-bound (second bbnds)) o)
+             '(typed.clojure/U a String))))
+    (testing "traces a Poly-bbnds* event with the bounds"
+      (let [[e :as evs] @events]
+        (is (= 1 (count evs)))
+        (is (= bbnds (:bbnds e)))))))
+
+(deftest polydots-bbnds-test
+  (let [q (prs/parse-clj `(t/All [[x# :< (t/U String Integer)] b# :..] [x# :.. b# :-> x#]))
+        names '[a b]
+        {o :opts events :events} (traced-opts (event-is ::c/PolyDots-bbnds*))
+        bbnds (c/PolyDots-bbnds* names q o)]
+    (testing "each bound is instantiated the same as one at a time"
+      (is (= (mapv #(c/instantiate-many names % (clj-opts)) (:bbnds q)) bbnds)))
+    (testing "traces a PolyDots-bbnds* event with the bounds"
+      (let [[e :as evs] @events]
+        (is (= 1 (count evs)))
+        (is (= bbnds (:bbnds e)))))))
+
+(deftest typefn-bbnds-test
+  (let [tf (prs/parse-clj `(t/TFn [[x# :< Number] [y# :< (t/U x# String)]] (t/U x# y#)))
+        names '[a b]
+        {o :opts events :events} (traced-opts (event-is ::c/TypeFn-bbnds*))
+        bbnds (c/TypeFn-bbnds* names tf o)]
+    (is (r/TypeFn? tf))
+    (testing "each bound is instantiated the same as one at a time"
+      (is (= (mapv #(c/instantiate-many names % (clj-opts)) (:bbnds tf)) bbnds)))
+    (testing "traces a TypeFn-bbnds* event with the bounds"
+      (let [[e :as evs] @events]
+        (is (= 1 (count evs)))
+        (is (= bbnds (:bbnds e)))))
+    (testing "a wrong number of names is rejected"
+      (is (thrown? AssertionError (c/TypeFn-bbnds* '[a] tf (clj-opts)))))))
