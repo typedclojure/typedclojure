@@ -68,7 +68,7 @@
 ;       (Seqable (U TypeProposition NotTypeProposition))]]
 (defn combine-props [new-props old-props flag opts]
   {:pre [(every? fl/Proposition? (concat new-props old-props))
-         (con/volatile-instance? flag)
+         (con/volatile? flag)
          (boolean? @flag)]
    :post [(let [[derived-props derived-atoms] %]
             (and (every? (some-fn fl/ImpProposition? fl/OrProposition? fl/AndProposition?) derived-props)
@@ -487,7 +487,7 @@
   {:pre [(lex/PropEnv? env)
          (every? (every-pred fl/Proposition? (complement fl/NoProposition?)) 
                  fs)
-         (con/volatile-instance? flag)
+         (con/volatile? flag)
          (boolean? @flag)]
    :post [(lex/PropEnv? %)
           ; flag should be updated by the time this function exits

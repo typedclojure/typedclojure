@@ -10,16 +10,17 @@
 ;; via ./script/regen-kondo.sh
 ;; the canonical version is in the src folder
 (ns ^:typed.clojure ^:no-doc clojure.core.typed.contract-utils
+  (:refer-clojure :exclude [volatile?])
   #?@(:scittle [] :default [(:require [typed.cljc.runtime.perf-utils :as perf])]))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Constraint shorthands
 
-(defn volatile-instance?
+(defn volatile?
   "True when x is a volatile: a clojure.lang.Volatile on the JVM."
   [x]
   #?(:clj (instance? clojure.lang.Volatile x)
-     :default (volatile? x)))
+     :default (clojure.core/volatile? x)))
 
 (defn every-c? [c]
   #(every? c %))

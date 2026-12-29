@@ -33,7 +33,7 @@
   {:pre [(lex/PropEnv? env)
          (simple-symbol? sym)
          (r/TCResult? r)
-         (con/volatile-instance? is-reachable)]
+         (con/volatile? is-reachable)]
    :post [(lex/PropEnv? %)]}
   (let [{:keys [then else]} fl
         p* (cond
