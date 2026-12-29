@@ -15,7 +15,7 @@
             [typed.cljc.analyzer.utils :as cu]
             [typed.clj.analyzer.utils :as ju]))
 
-#?(:clj (do
+#?(:cljs nil :default (do
 #?(
 :cljr
 

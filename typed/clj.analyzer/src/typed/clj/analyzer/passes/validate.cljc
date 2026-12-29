@@ -21,10 +21,10 @@
             [typed.clj.analyzer.passes.analyze-host-expr :as analyze-host-expr]
             [typed.clj.analyzer.passes.infer-tag :as infer-tag]
             [typed.clj.analyzer.utils :as ju])
-  #?(:clj (:import (clojure.lang IFn))))
+  #?@(:cljs [] :default [(:import (clojure.lang IFn))]))
 
 #?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
-#?(:clj (do
+#?(:cljs nil :default (do
 (defmulti -validate (fn [ast opts] (:op ast)))
 
 (defmethod -validate :maybe-class

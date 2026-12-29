@@ -2,8 +2,52 @@
   (:refer-clojure :exclude [every? some repeatedly reduce]))
 
 
-#?(:scittle nil
-   :default (do
+#?(:cljs (do
+
+(defn some
+  "Like `clojure.core/some`, but returns nil for a nil `lst`."
+  [f lst]
+  (when (some? lst)
+    (clojure.core/some f lst)))
+
+(defn every?
+  "Like `clojure.core/every?`, but true for a nil `lst`."
+  [f lst]
+  (if (some? lst)
+    (clojure.core/every? f lst)
+    true))
+
+(defn vrepeatedly
+  "Like `clojure.core/repeatedly`, but eager."
+  [n f]
+  (vec (clojure.core/repeatedly n f)))
+
+(defn reduce
+  "Like `clojure.core/reduce`, but over two or three collections at once."
+  ([f init coll1 coll2]
+   (loop [res init
+          s1 (seq coll1)
+          s2 (seq coll2)]
+     (if (and s1 s2)
+       (let [res (f res (first s1) (first s2))]
+         (if (reduced? res)
+           @res
+           (recur res (next s1) (next s2))))
+       res)))
+  ([f init coll1 coll2 coll3]
+   (loop [res init
+          s1 (seq coll1)
+          s2 (seq coll2)
+          s3 (seq coll3)]
+     (if (and s1 s2 s3)
+       (let [res (f res (first s1) (first s2) (first s3))]
+         (if (reduced? res)
+           @res
+           (recur res (next s1) (next s2) (next s3))))
+       res)))))
+
+:default (do
+
 (defn some
   "Like `clojure.core/some`, but uses an iterator over `lst`."
   [f lst]
@@ -128,48 +172,3 @@
                (recur res)))
            res))))))
 ))
-
-;; Scittle has no Java iterators, so these use the clojure.core functions.
-#?(:scittle
-(do
-(defn some
-  "Like `clojure.core/some`, but returns nil for a nil `lst`."
-  [f lst]
-  (when (some? lst)
-    (clojure.core/some f lst)))
-
-(defn every?
-  "Like `clojure.core/every?`, but true for a nil `lst`."
-  [f lst]
-  (if (some? lst)
-    (clojure.core/every? f lst)
-    true))
-
-(defn vrepeatedly
-  "Like `clojure.core/repeatedly`, but eager."
-  [n f]
-  (vec (clojure.core/repeatedly n f)))
-
-(defn reduce
-  "Like `clojure.core/reduce`, but over two or three collections at once."
-  ([f init coll1 coll2]
-   (loop [res init
-          s1 (seq coll1)
-          s2 (seq coll2)]
-     (if (and s1 s2)
-       (let [res (f res (first s1) (first s2))]
-         (if (reduced? res)
-           @res
-           (recur res (next s1) (next s2))))
-       res)))
-  ([f init coll1 coll2 coll3]
-   (loop [res init
-          s1 (seq coll1)
-          s2 (seq coll2)
-          s3 (seq coll3)]
-     (if (and s1 s2 s3)
-       (let [res (f res (first s1) (first s2) (first s3))]
-         (if (reduced? res)
-           @res
-           (recur res (next s1) (next s2) (next s3))))
-       res))))))
