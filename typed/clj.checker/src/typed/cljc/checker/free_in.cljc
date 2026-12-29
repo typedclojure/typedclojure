@@ -58,7 +58,7 @@
     {:pre [(#{:fixed :rest :drest :prest :pdot :kws} (:kind ty))]}
     ;; here we have to increment the count for the domain, where the new bindings are in scope
     (let [arg-count (+ (count dom) (if rest 1 0) (if drest 1 0) (count (:mandatory kws)) (count (:optional kws)))
-          st* (fn [t] (index-free-in? (if (number? k) (+ arg-count k) k) t))]
+          st* (fn [t] (index-free-in? (if (number? k) (+ arg-count k) k) t opts))]
       (doseq [d dom]
         (for-type d))
       (st* rng)
