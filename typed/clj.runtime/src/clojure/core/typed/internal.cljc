@@ -11,8 +11,7 @@
 ;; the canonical version is in the src folder
 (ns ^:typed.clojure ^:no-doc clojure.core.typed.internal
   #?(:clj (:refer-clojure :exclude [requiring-resolve]))
-  (:require [clojure.walk :as walk]
-            #?@(:clj [[io.github.frenchy64.fully-satisfies.requiring-resolve :refer [requiring-resolve]]])))
+  #?(:clj (:require [io.github.frenchy64.fully-satisfies.requiring-resolve :refer [requiring-resolve]])))
 
 (defn take-when
   "When pred is true of the head of seq, return [head tail]. Otherwise
@@ -152,49 +151,26 @@
                  (with-meta (meta form)))]
     form))
 
-(defn- blame-able?
-  "Can destructuring form x carry metadata?"
-  [x]
-  #?(:cljs (satisfies? IWithMeta x)
-     :default (instance? clojure.lang.IObj x)))
-
-(defn- add-destructure-blame-form-portable
-  "Recursively annotate destructuring form dform with blame form. The JVM version,
-  in clojure.core.typed.internal.add-destructure-blame-form, uses IObj, which Scittle
-  and ClojureScript do not have, so this one tests for IWithMeta."
-  [dform blame-form]
-  (walk/postwalk (fn [dform]
-                   (cond-> dform
-                     (blame-able? dform)
-                     (vary-meta update ::destructure-blame-form #(or % blame-form))))
-                 dform))
-
-(defn- add-destructure-blame-form
-  "The blame form annotator for the platform: the JVM namespace, or the portable one."
-  [dform blame-form]
-  #?(:clj ((requiring-resolve 'clojure.core.typed.internal.add-destructure-blame-form/add-destructure-blame-form) dform blame-form)
-     :default (add-destructure-blame-form-portable dform blame-form)))
-
 (defn add-fn-destructure-blame-form
   "Add destructuring blame forms to the provided clojure.core/fn form."
   ([fn-form] (add-fn-destructure-blame-form fn-form fn-form))
   ([fn-form blame-form]
    (-> fn-form
-       (visit-fn-destructuring #(add-destructure-blame-form % blame-form)))))
+       (visit-fn-destructuring #((requiring-resolve 'clojure.core.typed.internal.add-destructure-blame-form/add-destructure-blame-form) % blame-form)))))
 
 (defn add-defn-destructure-blame-form
   "Add destructuring blame forms to the provided clojure.core/defn form."
   ([defn-form] (add-defn-destructure-blame-form defn-form defn-form))
   ([defn-form blame-form]
    (-> defn-form
-       (visit-defn-destructuring #(add-destructure-blame-form % blame-form)))))
+       (visit-defn-destructuring #((requiring-resolve 'clojure.core.typed.internal.add-destructure-blame-form/add-destructure-blame-form) % blame-form)))))
 
 (defn add-defmethod-destructure-blame-form
   "Add destructuring blame forms to the provided clojure.core/defmethod form."
   ([defmethod-form] (add-defmethod-destructure-blame-form defmethod-form defmethod-form))
   ([defmethod-form blame-form]
    (-> defmethod-form
-       (visit-defmethod-destructuring #(add-destructure-blame-form % blame-form)))))
+       (visit-defmethod-destructuring #((requiring-resolve 'clojure.core.typed.internal.add-destructure-blame-form/add-destructure-blame-form) % blame-form)))))
 
 (defn- reassembled-fn-type [{:keys [parsed-methods name poly ann]}]
   (let [reassembled-fn-type `(typed.clojure/IFn
