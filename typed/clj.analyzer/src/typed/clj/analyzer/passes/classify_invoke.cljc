@@ -10,9 +10,11 @@
 (ns ^:typed.clojure typed.clj.analyzer.passes.classify-invoke
   (:require [typed.cljc.analyzer :as common]
             [typed.cljc.analyzer.utils :as cu]
-            [typed.clj.analyzer :as-alias jvm]
             [typed.clj.analyzer.utils :as ju]
             [typed.clj.analyzer.passes.validate :as validate]))
+
+(create-ns 'typed.clj.analyzer)
+(alias 'jvm 'typed.clj.analyzer)
 
 #?(:cljs nil :default (do
 ;;important that this pass depends our `uniquify-locals`
