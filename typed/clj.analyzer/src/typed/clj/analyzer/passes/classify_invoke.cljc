@@ -13,7 +13,7 @@
             [typed.clj.analyzer.utils :as ju]
             [typed.clj.analyzer.passes.validate :as validate]))
 
-#?(:clj (do
+#?(:cljs nil :default (do
 (create-ns 'typed.clj.analyzer)
 (alias 'jvm 'typed.clj.analyzer)
 

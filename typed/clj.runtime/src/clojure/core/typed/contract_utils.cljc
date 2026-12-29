@@ -53,9 +53,6 @@
 
 (defrecord OptionalKey [k])
 
-;; the record's class, tested with instance? on both platforms
-(def ^:private optional-key-type (type (->OptionalKey nil)))
-
 (defn optional [k]
   (->OptionalKey k))
 
@@ -72,7 +69,7 @@
                   (every? identity 
                     (for [[k vc] (partition 2 key-vals)]
                       (cond
-                        (instance? optional-key-type k) (optional-check m (:k k) vc)
+                        (instance? OptionalKey k) (optional-check m (:k k) vc)
                         :else (mandatory-check m k vc))))))))
 
 (defn hash-c? [ks-c? vs-c?]

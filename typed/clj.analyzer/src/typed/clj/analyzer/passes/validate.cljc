@@ -24,7 +24,7 @@
   #?(:clj (:import (clojure.lang IFn))))
 
 #?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
-#?(:clj (do
+#?(:cljs nil :default (do
 (defmulti -validate (fn [ast opts] (:op ast)))
 
 (defmethod -validate :maybe-class

@@ -12,7 +12,7 @@
             [typed.clj.analyzer.passes.constant-lifter :as constant-lift :refer [constant-lift]])
   #?(:clj (:import (clojure.lang ISeq Var AFunction))))
 
-#?(:clj (do
+#?(:cljs nil :default (do
 (defmulti -annotate-tag :op)
 
 (defmethod -annotate-tag :default [ast] ast)

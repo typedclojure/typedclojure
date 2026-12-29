@@ -11,7 +11,7 @@
   (:require [typed.cljc.analyzer.passes.emit-form :as default]
             [typed.cljc.analyzer.passes.uniquify :refer [uniquify-locals]]))
 
-#?(:clj (do
+#?(:cljs nil :default (do
 (defmulti -emit-form (fn [{:keys [op]} _] op))
 
 (defn -emit-form*

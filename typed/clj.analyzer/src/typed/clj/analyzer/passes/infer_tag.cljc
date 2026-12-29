@@ -19,7 +19,7 @@
             [typed.clj.analyzer.utils :as ju]
             [clojure.set :as set]))
 
-#?(:clj (do
+#?(:cljs nil :default (do
 (defmulti -infer-tag (fn [ast opts] (:op ast)))
 (defmethod -infer-tag :default [ast opts] ast)
 
