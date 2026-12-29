@@ -8,16 +8,24 @@
 
 ;; moved outside clojure.core.typed.internal so we can make another version of this for
 ;; clj-kondo hooks, which doesn't recognize .cljc files and doesn't have IObj.
+;; This is .cljc so ClojureScript and Scittle can load the portable version too: those
+;; platforms have no IObj, so they test for IWithMeta instead.
 (ns ^:typed.clojure ^:no-doc clojure.core.typed.internal.add-destructure-blame-form
   (:require [clojure.walk :as walk])
-  (:import [clojure.lang IObj]))
+  #?(:clj (:import [clojure.lang IObj])))
+
+(defn- blame-able?
+  "Can destructuring form x carry metadata?"
+  [x]
+  #?(:clj (instance? IObj x)
+     :default (satisfies? IWithMeta x)))
 
 (defn add-destructure-blame-form
   "Recursively annotate destructuring form dform with blame form."
   [dform blame-form]
   (walk/postwalk (fn [dform]
                    (cond-> dform
-                     (instance? IObj dform)
+                     (blame-able? dform)
                      (vary-meta update :clojure.core.typed.internal/destructure-blame-form
                                 #(or % blame-form))))
                  dform))
