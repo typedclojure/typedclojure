@@ -13,11 +13,10 @@
   check-form returns {:type T}, the type of the form. With an expected type syntax, the
   form is checked with check-below, and a mismatch adds :error with the message.
   An unsupported form throws, and check-form returns {:error msg}."
-  (:require [typed.scittle.analyzer :as an]
+  (:require [typed.scittle.checker.base-env :as base-env]
             [typed.scittle.checker.check :as chk]
             [clojure.core.typed.current-impl :as impl]
             [clojure.core.typed.util-vars :as vs]
-            [typed.cljc.checker.check :as check]
             [typed.cljc.checker.lex-env :as lex-env]
             [typed.cljc.checker.type-rep :as r]
             [typed.cljc.checker.utils :as u]
@@ -25,16 +24,18 @@
             [typed.clj.checker.parse-unparse :as prs]))
 
 (defn default-opts
-  "Options for a fresh checker state. The current impl is ClojureScript."
+  "Options for a fresh checker state, with the aliases registered under Scittle. The
+  current impl is ClojureScript."
   []
-  {impl/current-impl-kw impl/clojurescript
-   ::env/checker (env/init-checker)
-   ::prs/unparse-type-in-ns 'typed.scittle.checker
-   ::vs/lexical-env (lex-env/init-lexical-env)
-   ::vs/already-checked (atom #{})
-   ::vs/type-errors (atom [])
-   ::vs/can-rewrite true
-   ::vs/in-check-form true})
+  (let [opts {impl/current-impl-kw impl/clojurescript
+              ::env/checker (env/init-checker)
+              ::prs/unparse-type-in-ns 'typed.scittle.checker
+              ::vs/lexical-env (lex-env/init-lexical-env)
+              ::vs/already-checked (atom #{})
+              ::vs/type-errors (atom [])
+              ::vs/can-rewrite true
+              ::vs/in-check-form true}]
+    (base-env/populate! opts)))
 
 (defn unparse
   "The type syntax of the type t."
@@ -51,10 +52,9 @@
   ([form expected opts]
    (try
      (let [opts (assoc opts ::vs/type-errors (atom []))
-           opts (assoc opts ::check/check-expr (check/->check-expr chk/-check opts))
            expected-tr (when (some? expected)
                          (r/ret (prs/parse-type expected (assoc opts ::prs/parse-type-in-ns 'typed.scittle.checker))))
-           checked (chk/-check (an/analyze form) expected-tr opts)
+           checked (chk/check-top-level form expected-tr opts)
            errors @(::vs/type-errors opts)]
        (cond-> {:type (r/ret-t (u/expr-type checked))}
          (seq errors) (assoc :error (:message (first errors)))))

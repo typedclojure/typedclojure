@@ -571,7 +571,11 @@
 (t/ann ^:no-check In [(t/Seqable r/Type) t/Any :-> r/Type])
 (defn In [types opts]
   {:post [(r/Type? %)]}
-  (let [res (let [ts (flatten-intersections (eduction (map (comp #(fully-resolve-type % opts) r/assert-Type)) types))]
+  (let [res (let [ts (flatten-intersections
+                       (eduction (map (comp #?(:scittle identity ; members of the base env's intersections refer back to them, see requires-resolving?
+                                               :default #(fully-resolve-type % opts))
+                                            r/assert-Type))
+                                 types))]
               (cond
                 ; empty intersection is Top
                 (empty? ts) r/-any
@@ -1657,7 +1661,7 @@
   (p/-requires-resolving? ty opts))
 
 (t/ann ^:no-check resolve-Name [Name t/Any -> r/Type])
-(let [resolve-name* (delay (requiring-resolve 'typed.cljc.checker.name-env/resolve-name*))]
+(let [resolve-name* (delay (requiring-resolve 'typed.cljc.checker.name-env/resolve-name-now))]
   (defn resolve-Name [nme opts]
     {:pre [(r/Name? nme)]
      :post [(r/Type? %)]}
@@ -2808,7 +2812,12 @@
         F (fn [_ _] false)]
     (extend Name p/IRequiresResolving {:-requires-resolving? T})
     (extend TApp p/IRequiresResolving {:-requires-resolving? (fn [ty opts]
-                                                               (not (r/F? (fully-resolve-type (:rator ty) opts))))})
+                                                               (let [rator (fully-resolve-type (:rator ty) opts)]
+                                                                 (not (or (r/F? rator)
+                                                                          ;; under Scittle, applications of protocols stay nominal:
+                                                                          ;; the base annotations' protocols refer back to the aliases
+                                                                          ;; that apply them, which would never resolve
+                                                                          #?(:scittle (r/Protocol? rator) :default false)))))})
     (extend GetType p/IRequiresResolving {:-requires-resolving? Get-requires-resolving?})
     (extend MergeType p/IRequiresResolving {:-requires-resolving? Merge-requires-resolving?})
     (extend Mu p/IRequiresResolving {:-requires-resolving? T})

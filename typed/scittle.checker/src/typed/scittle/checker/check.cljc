@@ -7,19 +7,27 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns typed.scittle.checker.check
-  "Checks an analyzed Scittle form. -check is this namespace's own multimethod. Its
-  default method calls the shared typed.cljc.checker.check-impl/-check, so every op the
-  shared checker supports is checked by its typed.cljc.checker.check.<op> namespace.
-  Ops that differ under Scittle are overridden in this namespace's own dispatch table,
-  and no method of check-impl/-check is redefined here.
+  "Checks an analyzed Scittle form, with the same public vars as typed.clj.checker.check:
+
+  - check-expr: type checks an analyzed expression at an optional expected TCResult.
+  - check-top-level: type checks a top-level form, analyzing it first.
+  - -check: this namespace's own multimethod, which check-expr calls. Its default method
+    calls the shared typed.cljc.checker.check-impl/-check, so every op the shared checker
+    supports is checked by its typed.cljc.checker.check.<op> namespace. Ops that differ
+    under Scittle are overridden in this namespace's own dispatch table, and no method of
+    check-impl/-check is redefined here.
 
   Scittle's var op: a var's type is its annotation, parsed in the var's namespace."
   (:require [typed.scittle.runtime :as rt]
+            [typed.scittle.analyzer :as an]
+            [typed.cljc.checker.check :as check]
             [typed.cljc.checker.check-below :as below]
             [typed.cljc.checker.check-impl :as check-impl]
+            [typed.cljc.checker.lex-env :as lex-env]
             [typed.cljc.checker.type-rep :as r]
             [typed.cljc.checker.utils :as u]
             [typed.cljc.analyzer :as ana2]
+            [clojure.core.typed.util-vars :as vs]
             [typed.clj.checker.parse-unparse :as prs]))
 
 (defmulti -check
@@ -39,3 +47,24 @@
       (let [t (prs/parse-type syn (assoc opts ::prs/parse-type-in-ns (symbol (namespace v))))]
         (assoc expr u/expr-type (below/maybe-check-below (r/ret t) expected opts)))
       (throw (ex-info (str "No annotation for " v) {:var v})))))
+
+(defn check-expr
+  "Type checks expr at optional expected type. expr must not have a u/expr-type entry.
+
+  The returned expr has a u/expr-type entry giving the TCResult of the whole expression."
+  [expr expected opts]
+  {:pre [(map? expr)
+         ((some-fn nil? r/TCResult?) expected)]
+   :post [(r/TCResult? (u/expr-type %))]}
+  (assert (not (u/expr-type expr))
+          "Expression already has type information when passed to check-expr")
+  (-check expr expected opts))
+
+(defn check-top-level
+  "Type checks a top-level form at an expected TCResult, returning its analyzed expression
+  with a u/expr-type entry giving its TCResult."
+  [form expected opts]
+  (let [opts (-> opts
+                 (assoc ::check/check-expr check-expr)
+                 (assoc ::vs/lexical-env (lex-env/init-lexical-env)))]
+    (check-expr (an/analyze form) expected opts)))

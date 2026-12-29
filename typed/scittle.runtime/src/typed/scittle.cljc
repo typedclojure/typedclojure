@@ -29,7 +29,40 @@
   [name & args]
   (let [type (last args)
         qsym ((requiring-resolve 'typed.scittle.runtime/qualify-sym) *ns* (ns-aliases *ns*) (symbol (str name)))]
-    `((requiring-resolve 'typed.scittle.runtime/register-alias!) '~qsym '~type)))
+    `((requiring-resolve 'typed.scittle.runtime/register-alias!) '~qsym '~type '~(ns-name *ns*))))
+
+(defmacro anns
+  "Annotates each var in the pairs `name type ...`, as typed.clojure's anns does. The
+  names must be qualified. The types are not evaluated."
+  [& body]
+  (assert (even? (count body)) "Uneven arguments to anns")
+  `(do ~@(for [[n t] (partition 2 body)]
+           `(ann ~n ~t))))
+
+(defmacro ann-protocol
+  "Annotates the protocol `varsym` with its method types, as clojure.core.typed/ann-protocol
+  does. An optional binder vector comes first. The method types are a map from method
+  name to type syntax, given as pairs. Nothing is evaluated, and the checker parses the
+  types when it first uses the protocol."
+  [& args]
+  (let [binder? (vector? (first args))
+        binder (when binder? (first args))
+        [varsym & methods] (if binder? (rest args) args)
+        qsym ((requiring-resolve 'typed.scittle.runtime/qualify-sym) *ns* (ns-aliases *ns*) varsym)]
+    `((requiring-resolve 'typed.scittle.runtime/register-protocol!)
+      '~qsym '~(ns-name *ns*) '~binder '~(apply array-map methods))))
+
+(defmacro ann-datatype
+  "Declares the datatype `varsym`, with an optional binder vector first, as
+  clojure.core.typed/ann-datatype does. Only the name and binder are recorded, so the
+  datatype has no fields. Nothing is evaluated."
+  [& args]
+  (let [binder? (vector? (first args))
+        binder (when binder? (first args))
+        [varsym] (if binder? (rest args) args)
+        qsym ((requiring-resolve 'typed.scittle.runtime/qualify-sym) *ns* (ns-aliases *ns*) varsym)]
+    `((requiring-resolve 'typed.scittle.runtime/register-datatype!)
+      '~qsym '~(ns-name *ns*) '~binder)))
 
 (defmacro ann-many
   "Annotates each of the vars `varsyms` with the type `type`, as `ann` does."

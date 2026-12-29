@@ -114,7 +114,9 @@
   (= impl/datatype-name-type (get-type-name sym opts)))
 
 (t/ann ^:no-check resolve-name* [t/Sym t/Any -> r/Type])
-(defn resolve-name* [sym opts]
+(defn resolve-name-now
+  "Resolves the type name sym: the type it names, expanded if it is an alias."
+  [sym opts]
   {:pre [(symbol? sym)]
    :post [(r/Type? %)]}
   (let [checker (env/checker opts)
@@ -126,7 +128,9 @@
                       :default (or (rcls/get-rclass checker sym opts)
                                    (when (class? (resolve sym))
                                      (c/RClass-of-with-unknown-params sym opts))))
-          :cljs ((requiring-resolve 'typed.cljs.checker.jsnominal-env/get-jsnominal) sym opts))
+          ;; there are no JS nominals under Scittle: typed.cljs.checker.jsnominal-env is not loaded
+          :cljs #?(:scittle nil
+                   :default ((requiring-resolve 'typed.cljs.checker.jsnominal-env/get-jsnominal) sym opts)))
         ; during the definition of RClass's that reference
         ; themselves in their definition, a temporary TFn is
         ; added to the declared kind env which is enough to determine
@@ -143,3 +147,13 @@
                                     (when t
                                       (str " (Resolved to instance of)" (pr-str #?(:scittle (type t) :default (class t))))))
                                opts)))))
+
+(defn resolve-name*
+  "Resolves the type name sym, as resolve-name-now does. Under Scittle, an alias that has
+  not been parsed yet is returned as a name, and is expanded when it is used, since the
+  aliases of the Scittle base environment refer to each other through protocols."
+  [sym opts]
+  {:pre [(symbol? sym)]
+   :post [(r/Type? %)]}
+  (or #?(:scittle (when (fn? (get-type-name* sym opts)) (c/-name sym)))
+      (resolve-name-now sym opts)))

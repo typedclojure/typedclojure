@@ -8,10 +8,10 @@
 
 (ns ^:typed.clojure ^:no-doc typed.ann.clojure
   "Type annotations for the base Clojure distribution."
-  #?(:cljs (:require-macros [typed.ann-macros.clojure :as macros]))
+  #?@(:scittle [] :cljs [(:require-macros [typed.ann-macros.clojure :as macros])])
   (:require [clojure.core :as cc]
-            [typed.clojure :as t]
-            #?@(:cljs [] :default [[typed.ann-macros.clojure :as macros]])
+            #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
+            #?@(:scittle [[typed.scittle :as macros]] :cljs [] :default [[typed.ann-macros.clojure :as macros]])
             #?@(:cljs [] :default [typed.ann.clojure.base]) ;; base annotations
             #?(:clj clojure.core.typed))
   #?(:clj

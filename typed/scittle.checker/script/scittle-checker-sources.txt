@@ -6,6 +6,7 @@ typed/scittle.runtime/src/typed/scittle/runtime/env.cljc
 typed/scittle.runtime/src/typed/scittle/runtime.cljc
 typed/clj.runtime/src/clojure/core/typed/internal.cljc
 typed/scittle.runtime/src/typed/scittle.cljc
+typed/lib.clojure/src/typed/ann/clojure.cljc
 typed/clj.runtime/src/typed/cljc/runtime/env_utils.cljc
 typed/clj.runtime/src/clojure/core/typed/contract_utils.cljc
 typed/clj.runtime/src/clojure/core/typed/contract_utils_platform_specific.cljc
@@ -147,5 +148,8 @@ typed/clj.checker/src/typed/cljc/checker/check/try.cljc
 typed/clj.checker/src/typed/cljc/checker/check/vector.cljc
 typed/clj.checker/src/typed/cljc/checker/check_impl.cljc
 typed/scittle.checker/src/typed/scittle/checker/check.cljc
+typed/scittle.checker/src/typed/scittle/checker/base_env.cljc
 typed/scittle.checker/src/typed/scittle/checker/check_form.cljc
+typed/clj.checker/src/typed/cljc/checker/test_utils.cljc
 typed/scittle.checker/src/typed/scittle/checker.cljc
+typed/scittle.checker/src/typed/scittle/checker/test_utils.cljc

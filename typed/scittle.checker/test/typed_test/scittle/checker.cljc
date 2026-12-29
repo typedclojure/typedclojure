@@ -7,10 +7,10 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns typed-test.scittle.checker
-  (:require [clojure.walk :as walk]
-            [scittle.testing :refer [deftest is testing]]
+  (:require [scittle.testing :refer [deftest is testing]]
             [typed.scittle :as t]
-            [typed.scittle.checker :as c]))
+            [typed.scittle.checker :as c]
+            [typed.scittle.checker.test-utils :as tu]))
 
 ;; Annotations are registered when this namespace loads.
 (t/ann typed-test.scittle.checker/an-int Long)
@@ -19,23 +19,7 @@
 
 (def ^:private opts (c/default-opts))
 
-(defn- bare
-  "`x` with the namespaces of its symbols removed. The namespace of a type name
-  depends on the platform's unparser, so the tests compare bare names."
-  [x]
-  (walk/postwalk #(if (and (symbol? %) (namespace %)) (symbol (name %)) %) x))
-
-(defn- ty
-  "The type of `form`, unparsed with bare names, or the error. The annotations
-  that follow a heterogeneous vector's element types are not part of its type."
-  [form]
-  (let [r (c/check-form form nil opts)]
-    (if (:error r)
-      r
-      (let [t (bare (c/unparse (:type r) opts))]
-        (if (and (seq? t) (= 'HVec (first t)))
-          (take-while (complement keyword?) t)
-          t)))))
+(defn- ty [form] (tu/ty opts form))
 
 (deftest check-constant-test
   (testing "the type of a constant is its value type"
@@ -112,3 +96,95 @@
 (deftest check-unsupported-fn-test
   (testing "a fn is not supported yet, and is an error, not a crash"
     (is (string? (:error (c/check-form '(fn [x] x) nil opts))))))
+
+(deftest is-tc-e-test
+  (testing "is-tc-e passes when the form type checks, against the expected type if given"
+    (tu/is-tc-e (let [x 1] x))
+    (tu/is-tc-e 1 Long)
+    (tu/is-tc-e typed-test.scittle.checker/an-int Long)))
+
+(deftest is-tc-err-test
+  (testing "is-tc-err passes when the form does not type check, against the expected type"
+    (tu/is-tc-err 1 String)
+    (tu/is-tc-err (let [x 1] (if x x 2)) String))
+  (testing "is-tc-err-messages returns the error, with its message"
+    (is (re-find #"Actual" (:message (:ex (tu/is-tc-err-messages 1 String)))))))
+
+(deftest tc-t-test
+  (testing "tc-t returns the inferred type of the form"
+    (is (= '(Val 1) (tu/bare (c/unparse (tu/tc-t 1) opts))))))
+
+;; One group of tests per kind of expression the checker supports.
+
+(deftest check-nil-const-test
+  (testing "nil is JSnull, and checks against Nil-like and Any types"
+    (is (= 'JSnull (ty nil)))
+    (tu/is-tc-e nil Any)
+    (tu/is-tc-err nil String)))
+
+(deftest check-boolean-const-test
+  (testing "true and false are Boolean constants"
+    (tu/is-tc-e true Any)
+    (tu/is-tc-e false Any)
+    (tu/is-tc-err true String)))
+
+(deftest check-keyword-const-test
+  (testing "a keyword constant is its value type"
+    (is (= '(Val :k) (ty :k)))
+    (tu/is-tc-e :k Any)
+    (tu/is-tc-err :k String)))
+
+(deftest check-string-const-test
+  (testing "a string constant is its value type"
+    (is (= '(Val "a") (ty "a")))
+    (tu/is-tc-e "a" String)))
+
+(deftest check-map-test
+  (testing "a map literal is a heterogeneous map of its entries"
+    (tu/is-tc-e {:a 1} Any)
+    (tu/is-tc-err {:a 1} String)))
+
+(deftest check-set-test
+  (testing "a set literal is a heterogeneous set"
+    (tu/is-tc-e #{1} Any)
+    (tu/is-tc-err #{1} String)))
+
+(deftest check-quote-test
+  (testing "a quoted symbol is its value type"
+    (is (= '(Val x) (ty '(quote x)))))
+  (testing "a quoted list is a heterogeneous list of its elements"
+    (tu/is-tc-e '(1 2) Any)))
+
+(deftest check-loop-test
+  (testing "a loop has the type of its body"
+    (is (= '(Val 1) (ty '(loop [x 1] x))))
+    (tu/is-tc-e (loop [x 1] x) Long)))
+
+(deftest check-or-and-when-cond-test
+  (testing "macros that expand to if and let check"
+    (is (= '(Val 3) (ty '(or nil 3))))
+    (is (= '(Val 2) (ty '(and 1 2))))
+    (is (= '(Val 1) (ty '(when true 1))))
+    (is (= '(Val 1) (ty '(cond true 1 :else 2))))))
+
+(deftest check-if-local-test
+  (testing "a local in an if test is refined in its branches"
+    (is (= '(Val 1) (ty '(let [x 1] (if x x 2)))))
+    (is (= '(Val 1) (ty '(let [a 1] (do a)))))))
+
+(deftest check-empty-let-test
+  (testing "a let with no bindings has the type of its body"
+    (is (= '(Val 1) (ty '(let [] 1))))))
+
+(deftest check-recur-test
+  (testing "recur outside tail position is an error"
+    (is (re-find #"tail position" (:error (c/check-form '(recur 1) nil opts))))))
+
+(deftest check-unsupported-forms-test
+  (testing "forms the checker does not support are errors, not crashes"
+    (is (string? (:error (c/check-form '(try 1 (catch :default e 2)) nil opts))))
+    (is (string? (:error (c/check-form '(set! x 1) nil opts))))
+    (is (string? (:error (c/check-form '(def x 1) nil opts))))
+    (is (string? (:error (c/check-form '(new Object) nil opts))))
+    (is (string? (:error (c/check-form '(var inc) nil opts))))
+    (is (string? (:error (c/check-form '(inc 1) nil opts))))))

@@ -271,7 +271,7 @@
                          (prs-error (str "Type variable must be a symbol, given: " (pr-str s)) opts))
                        (when (namespace s)
                          (prs-error (str "Type variable must not be namespace qualified: " (pr-str s)) opts))
-                       (when (.contains (name s) ".")
+                       (when (re-find #"\." (name s))
                          (prs-error (str "Type variable must not contain dots (.): " (pr-str s)) opts))
                        (when (#{"true" "nil" "false"} (name s))
                          (prs-error (str "Type variable must not be named true, false, or nil: " (pr-str s)) opts)))]
