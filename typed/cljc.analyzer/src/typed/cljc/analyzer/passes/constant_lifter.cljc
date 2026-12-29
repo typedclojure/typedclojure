@@ -37,7 +37,7 @@
     (let [c (into (empty form)
                   (zipmap (mapv const-val keys)
                           (mapv const-val vals)))
-          c (if (= (class c) (class form))
+          c (if (= (#?(:scittle type :default class) c) (#?(:scittle type :default class) form))
               c
               (apply array-map (mapcat identity c)))]
       (merge (dissoc ast :keys :vals :children)

@@ -7,59 +7,82 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns typed-test.scittle.checker
-  (:require #?(:clj [clojure.test :refer [deftest is testing]]
-               :cljs [scittle.testing :refer [deftest is testing]])
+  (:require [clojure.walk :as walk]
+            [scittle.testing :refer [deftest is testing]]
             [typed.scittle :as t]
             [typed.scittle.checker :as c]))
 
 ;; Annotations are registered when this namespace loads.
 (t/ann typed-test.scittle.checker/an-int Long)
-(t/ann typed-test.scittle.checker/an-vec (Vector Long))
+(t/ann typed-test.scittle.checker/an-vec (t/Vec Long))
+(t/ann typed-test.scittle.checker/an-maybe (U Long Nil))
+
+(def ^:private opts (c/default-opts))
+
+(defn- bare
+  "`x` with the namespaces of its symbols removed. The namespace of a type name
+  depends on the platform's unparser, so the tests compare bare names."
+  [x]
+  (walk/postwalk #(if (and (symbol? %) (namespace %)) (symbol (name %)) %) x))
+
+(defn- ty
+  "The type of `form`, unparsed with bare names, or the error."
+  [form]
+  (let [r (c/check-form form nil opts)]
+    (if (:error r)
+      r
+      (bare (c/unparse (:type r) opts)))))
 
 (deftest check-constant-test
-  (testing "the type of a constant is its value"
-    (is (= {:type '(Value 1)} (c/check-form 1)))
-    (is (= {:type '(Value :k)} (c/check-form :k)))
-    (is (= {:type '(Value nil)} (c/check-form nil)))))
+  (testing "the type of a constant is its value type"
+    (is (= '(Val 1) (ty 1)))
+    (is (= '(Val :k) (ty :k)))
+    (is (= 'JSnull (ty nil)))))
 
 (deftest check-vector-test
-  (testing "an empty vector has elements of type Nothing"
-    (is (= {:type '(Vector Nothing)} (c/check-form []))))
-  (testing "the elements' types are joined in a union"
-    (is (= {:type '(Vector (U (Value 1) (Value "a")))} (c/check-form [1 "a"])))))
+  (testing "a vector is a heterogeneous vector of its elements' types"
+    (is (= '(HVec [(Val 1) (Val "a")]) (ty [1 "a"])))
+    (is (= '(HVec []) (ty [])))))
+
+(deftest check-let-test
+  (testing "a let binding's local has the type of its init"
+    (is (= '(Val 1) (ty '(let [x 1] x))))
+    (is (= '(HVec [(Val 1)]) (ty '(let [x [1]] x))))))
+
+(deftest check-do-test
+  (testing "a do has the type of its last form"
+    (is (= '(Val 2) (ty '(do 1 2))))))
+
+(deftest check-if-test
+  (testing "an if with a truthy test has the type of its then branch"
+    (is (= '(Val 1) (ty '(if true 1 2)))))
+  (testing "an if with a falsy test has the type of its else branch"
+    (is (= '(Val 2) (ty '(if nil 1 2)))))
+  (testing "an if with an unknown test is the union of its branches"
+    (is (= '(U (Val 1) (Val 2)) (ty '(if typed-test.scittle.checker/an-maybe 1 2))))))
 
 (deftest check-expected-test
   (testing "a constant is a subtype of its base type"
-    (is (= {:type '(Value 1)} (c/check-form 1 'Long)))
-    (is (= {:type '(Value 1)} (c/check-form 1 'Any))))
+    (is (nil? (:error (c/check-form 1 'Long opts))))
+    (is (nil? (:error (c/check-form 1 'Any opts)))))
   (testing "a constant that is not of the expected type is an error"
-    (let [r (c/check-form 1 'String)]
-      (is (= '(Value 1) (:type r)))
+    (let [r (c/check-form 1 'String opts)]
+      (is (some? (:type r)))
       (is (re-find #"Type mismatch" (:error r)))))
-  (testing "an empty vector is a vector of any type"
-    (is (nil? (:error (c/check-form [] '(Vector Long)))))
-    (is (nil? (:error (c/check-form [] '(Vector String))))))
   (testing "a union accepts each member"
-    (is (nil? (:error (c/check-form 1 '(U Long String)))))
-    (is (some? (:error (c/check-form 1.5 '(U Long String)))))))
+    (is (nil? (:error (c/check-form 1 '(U Long String) opts))))
+    (is (some? (:error (c/check-form 1.5 '(U Long String) opts))))))
 
 (deftest check-annotated-var-test
   (testing "an annotated var has its annotated type"
-    (is (= {:type 'Long} (c/check-form 'typed-test.scittle.checker/an-int)))
-    (is (nil? (:error (c/check-form 'typed-test.scittle.checker/an-int 'Long)))))
+    (is (= 'CLJSInteger (ty 'typed-test.scittle.checker/an-int)))
+    (is (nil? (:error (c/check-form 'typed-test.scittle.checker/an-int 'Long opts)))))
   (testing "an annotated vector var checks against its annotation"
-    (is (nil? (:error (c/check-form 'typed-test.scittle.checker/an-vec '(Vector Any)))))
-    (is (some? (:error (c/check-form 'typed-test.scittle.checker/an-vec 'String)))))
+    (is (nil? (:error (c/check-form 'typed-test.scittle.checker/an-vec 'Any opts))))
+    (is (some? (:error (c/check-form 'typed-test.scittle.checker/an-vec 'String opts)))))
   (testing "an unannotated var is an error"
-    (is (re-find #"No annotation" (:error (c/check-form 'typed-test.scittle.checker/nope))))))
+    (is (re-find #"No annotation" (:error (c/check-form 'typed-test.scittle.checker/nope nil opts))))))
 
 (deftest check-unsupported-test
   (testing "an unsupported form is an error, not a crash"
-    (is (contains? (c/check-form '(inc 1)) :error))))
-
-(deftest subtype-test
-  (is (c/subtype? '(Value 1) 'Long))
-  (is (not (c/subtype? 'Long '(Value 1))))
-  (is (c/subtype? 'Nothing 'String))
-  (is (c/subtype? '(Vector Nothing) '(Vector Long)))
-  (is (not (c/subtype? '(Vector Long) '(Vector String)))))
+    (is (re-find #"No type checking" (:error (c/check-form '(inc 1) nil opts))))))

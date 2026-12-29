@@ -7,128 +7,124 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns typed.scittle.checker
-  "A type checker for Scittle forms. MVP: it infers the types of constants,
-  vectors and annotated symbols, and checks them against an expected type.
+  "A type checker for Scittle forms, built on the platform-neutral type
+  representation, constructors, subtyping and parser of typed.clj.checker.
 
-  Types are plain data:
-    Any, Nothing, Nil, Boolean, Long, Double, String, Keyword, Symbol  symbols
-    (Value v)     the singleton type of the constant v
-    (Vector t)    a vector whose elements all have type t
-    (U t ...)     a union
+  Supported forms are the non-interop special forms: constants, vectors,
+  annotated vars, let bindings, locals, do and if. Other forms are reported as
+  errors.
 
-  Type syntax, as written in `ann`, uses the same forms without `Value`'s
-  quoting: (Value 1), (Vector Long), (U Long String)."
+  Types are the type representations of typed.cljc.checker.type-rep. Use
+  unparse to print them.
+
+  check-form returns {:type T}, the type of the form, or {:error msg}. With an
+  expected type syntax, it returns {:type T} when T is a subtype of the expected
+  type, and otherwise {:type T :error msg}."
   (:require [typed.scittle.analyzer :as an]
-            [typed.scittle.runtime :as rt]))
+            [typed.scittle.runtime :as rt]
+            [clojure.core.typed.current-impl :as impl]
+            [typed.cljc.checker.constant-type :as const]
+            [typed.cljc.checker.type-ctors :as c]
+            [typed.cljc.checker.type-rep :as r]
+            [typed.cljc.runtime.env :as env]
+            [typed.clj.checker.parse-unparse :as prs]
+            [typed.clj.checker.subtype :as sub]))
 
-(def ^:private atomic-types
-  '#{Any Nothing Nil Boolean Long Double String Keyword Symbol})
+(defn default-opts
+  "Options for a fresh checker state. The current impl is ClojureScript."
+  []
+  {impl/current-impl-kw impl/clojurescript
+   ::env/checker (env/init-checker)
+   ::prs/unparse-type-in-ns 'typed.scittle.checker})
 
-(defn- parse-type
-  "Parses the type syntax `syn` into a type. Throws an ex-info for unknown syntax."
-  [syn]
-  (cond
-    (contains? atomic-types syn) syn
+(defn- parse-in
+  "Parses the type syntax `syn`, with symbols resolved in the namespace `ns-sym`."
+  [syn ns-sym opts]
+  (prs/parse-type syn (assoc opts ::prs/parse-type-in-ns ns-sym)))
 
-    (and (seq? syn) (= 'Value (first syn)) (= 2 (count syn)))
-    (list 'Value (second syn))
-
-    (and (seq? syn) (= 'Vector (first syn)) (= 2 (count syn)))
-    (list 'Vector (parse-type (second syn)))
-
-    (and (seq? syn) (= 'U (first syn)))
-    (apply list 'U (map parse-type (rest syn)))
-
-    :else
-    (throw (ex-info (str "Unsupported type syntax: " (pr-str syn)) {:syntax syn}))))
-
-(defn- ctor
-  "The constructor of the type `t` (Value, Vector or U), or nil for an atomic type."
-  [t]
-  (when (seq? t) (first t)))
-
-(defn- base-type
-  "The atomic type of the constant `v`."
-  [v]
-  (cond
-    (nil? v) 'Nil
-    (boolean? v) 'Boolean
-    (integer? v) 'Long
-    (number? v) 'Double
-    (string? v) 'String
-    (keyword? v) 'Keyword
-    (symbol? v) 'Symbol
-    :else 'Any))
-
-(defn- union
-  "The union of the types `ts`, without Nothing or duplicates."
-  [ts]
-  (let [ts (distinct (remove #{'Nothing} ts))]
-    (case (count ts)
-      0 'Nothing
-      1 (first ts)
-      (apply list 'U ts))))
-
-(defn subtype?
-  "True when the type `s` is a subtype of `t`."
-  [s t]
-  (cond
-    (= t 'Any) true
-    (= s 'Nothing) true
-    (= s t) true
-    (= 'U (ctor s)) (every? #(subtype? % t) (rest s))
-    (= 'U (ctor t)) (boolean (some #(subtype? s %) (rest t)))
-    (= 'Value (ctor s)) (if (= 'Value (ctor t))
-                          (= (second s) (second t))
-                          (subtype? (base-type (second s)) t))
-    (and (= 'Vector (ctor s)) (= 'Vector (ctor t))) (subtype? (second s) (second t))
-    :else false))
+(defn unparse
+  "The type syntax of the type `t`."
+  [t opts]
+  (prs/unparse-type t opts))
 
 (defmulti infer
-  "Infers the type of an AST node from an/analyze, dispatching on its ::op
-  (eg :typed.cljc.analyzer/const), as typed.cljc.analyzer's nodes do. Each
-  method returns a type."
-  :typed.cljc.analyzer/op)
+  "Infers the type of the analyzed node `ast`, in the lexical environment `env`
+  (a map of local names to types). Dispatches on ::op, as typed.cljc.analyzer's
+  nodes do. Returns a type."
+  (fn [ast _env _opts] (:typed.cljc.analyzer/op ast)))
 
-(defmethod infer :typed.cljc.analyzer/const [{:keys [val]}]
-  (list 'Value val))
+(defmethod infer :typed.cljc.analyzer/const [{:keys [val]} _env opts]
+  (const/constant-type val opts))
 
-(defmethod infer :typed.cljc.analyzer/vector [{:keys [items]}]
-  (list 'Vector (union (map infer items))))
+(defmethod infer :typed.cljc.analyzer/vector [{:keys [items]} env opts]
+  (r/-hvec (mapv #(infer % env opts) items) {} opts))
 
-(defmethod infer :typed.cljc.analyzer/var [{:keys [var]}]
-  (if-let [syn (rt/annotation var)]
-    (parse-type syn)
+(defmethod infer :typed.cljc.analyzer/var [{:keys [var]} _env opts]
+  (if-some [syn (rt/annotation var)]
+    (parse-in syn (symbol (namespace var)) opts)
     (throw (ex-info (str "No annotation for " var) {:var var}))))
 
-(defmethod infer :default [{:keys [op form]}]
+(defmethod infer :typed.cljc.analyzer/local [{:keys [name]} env _opts]
+  (if (contains? env name)
+    (get env name)
+    (throw (ex-info (str "No type for local " name) {:local name}))))
+
+(defmethod infer :typed.cljc.analyzer/let [{:keys [bindings body]} env opts]
+  (let [env (reduce (fn [env {:keys [name init]}]
+                      (assoc env name (infer init env opts)))
+                    env bindings)]
+    (infer body env opts)))
+
+(defmethod infer :typed.cljc.analyzer/do [{:keys [statements ret]} env opts]
+  (doseq [s statements]
+    (infer s env opts))
+  (infer ret env opts))
+
+(defn- falsy-type
+  "The types of the values that are falsy."
+  [opts]
+  (c/Un [r/-nil r/-false (r/JSNull-maker) (r/JSUndefined-maker)] opts))
+
+(defn- certainly-truthy?
+  "True when no value of the type `t` can be falsy: each member of a union is
+  disjoint from the falsy types, so it is neither a subtype of them nor a
+  supertype of them."
+  [t opts]
+  (let [falsy (falsy-type opts)
+        members (if (r/Union? t) (:types t) [t])]
+    (every? (fn [m]
+              (and (not (sub/subtype? m falsy opts))
+                   (not (sub/subtype? falsy m opts))))
+            members)))
+
+(defmethod infer :typed.cljc.analyzer/if [{:keys [test then else]} env opts]
+  (let [test-t (infer test env opts)]
+    (cond
+      (sub/subtype? test-t (falsy-type opts) opts) (infer else env opts)
+      (certainly-truthy? test-t opts) (infer then env opts)
+      :else (c/Un [(infer then env opts) (infer else env opts)] opts))))
+
+(defmethod infer :default [{:keys [op form]} _env _opts]
   (throw (ex-info (str "No type checking for " op " in " (pr-str form)) {:op op})))
 
 (defn- error-message [e]
   (or (ex-message e) (str e)))
 
 (defn check-form
-  "Type checks `form`.
-
-  With one argument, returns {:type T}, the type of the form.
-
-  With `expected`, the type syntax of the expected type, returns {:type T} when
-  T is a subtype of expected, and otherwise {:type T :error msg}. Any analysis
-  or checking failure returns {:error msg}."
-  ([form]
+  "Type checks `form`. See the namespace docstring for the result."
+  ([form] (check-form form nil (default-opts)))
+  ([form expected] (check-form form expected (default-opts)))
+  ([form expected opts]
    (try
-     {:type (infer (an/analyze form))}
-     (catch #?(:clj Exception :cljs :default) e
-       {:error (error-message e)})))
-  ([form expected]
-   (try
-     (let [{:keys [type] :as result} (check-form form)
-           expected-type (parse-type expected)]
-       (cond
-         (:error result) result
-         (subtype? type expected-type) result
-         :else {:type type
-                :error (str "Type mismatch: expected " (pr-str expected-type)
-                            ", got " (pr-str type))}))
+     (let [t (infer (an/analyze form) {} opts)
+           result {:type t}]
+       (if (nil? expected)
+         result
+         (let [expected-t (parse-in expected (symbol (str *ns*)) opts)]
+           (if (sub/subtype? t expected-t opts)
+             result
+             (assoc result :error
+                    (str "Type mismatch: expected " (pr-str (unparse expected-t opts))
+                         ", got " (pr-str (unparse t opts))))))))
      (catch #?(:clj Exception :cljs :default) e
        {:error (error-message e)}))))

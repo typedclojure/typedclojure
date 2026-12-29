@@ -18,6 +18,13 @@
             #?(:scittle [typed.scittle :as t])
             #?(:scittle [typed.scittle.runtime :as rt])))
 
+(def ^:private this-ns (ns-name *ns*))
+
+(defn- in-this-ns
+  "Options that parse in this namespace, which has the aliases required above."
+  []
+  (assoc (tu/fresh-opts) :typed.clj.checker.parse-unparse/parse-type-in-ns this-ns))
+
 (deftest parse-singleton-test
   (testing "nil, true and false are singleton types"
     (is (= {:op :singleton :val nil :form nil} (pa/parse nil (tu/fresh-opts))))
@@ -31,13 +38,6 @@
   (testing "with-dfrees adds the dotted free variables to the dotted scope"
     (let [opts (pa/with-dfrees (tu/fresh-opts) {'b :b-free})]
       (is (= {'b :b-free} (get opts ::pa/dotted-scope))))))
-
-(def ^:private this-ns (ns-name *ns*))
-
-(defn- in-this-ns
-  "Options that parse in this namespace, which has the aliases required above."
-  []
-  (assoc (tu/fresh-opts) :typed.clj.checker.parse-unparse/parse-type-in-ns this-ns))
 
 #?(:scittle
    (deftest parse-scittle-symbol-test

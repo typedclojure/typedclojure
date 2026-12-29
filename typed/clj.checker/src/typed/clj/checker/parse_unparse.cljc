@@ -1417,9 +1417,23 @@
         :as opts}]
   (parse-type-symbol-default sym opts))
 
+#?(:scittle
+   (defn- scittle-atomic-type
+     "The type of the atomic Scittle type name `sym`, as the ClojureScript types it
+     corresponds to. Nil otherwise."
+     [sym]
+     (case sym
+       Nil r/-nil
+       Boolean (r/JSBoolean-maker)
+       Long (r/CLJSInteger-maker)
+       Double (r/JSNumber-maker)
+       String (r/JSString-maker)
+       nil)))
+
 (defmethod parse-type-symbol :default
   [sym opts]
-  nil)
+  #?(:scittle (scittle-atomic-type sym)
+     :default nil))
 
 (declare parse-path-elem parse-proposition*)
 

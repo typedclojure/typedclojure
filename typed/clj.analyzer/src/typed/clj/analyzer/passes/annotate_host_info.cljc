@@ -15,6 +15,7 @@
             [typed.cljc.analyzer.utils :as cu]
             [typed.clj.analyzer.utils :as ju]))
 
+#?(:clj (do
 #?(
 :cljr
 
@@ -121,3 +122,4 @@
                                      (cu/source-info env)))))))
         ast))
     ast))
+))

@@ -12,18 +12,18 @@
   (:require [typed.cljc.analyzer.utils :as u]
             [typed.cljc.analyzer :as ana2]
             [clojure.set :as set]
-            [clojure.reflect :as reflect]
+            #?(:clj [clojure.reflect :as reflect])
             [clojure.string :as s]
             #?@(:bb []
                 :clj [[clojure.core.memoize :refer [lru]]])
             #?(:cljr [clojure.clr.io]
-               :default [clojure.java.io :as io])
+               :clj [clojure.java.io :as io])
             #?(:clj [io.github.frenchy64.fully-satisfies.safe-locals-clearing :refer [delay]]))
-  (:import (clojure.lang RT Symbol Var)
-           #?@(:bb []
-               :clj [org.objectweb.asm.Type])))
+  #?(:clj (:import (clojure.lang RT Symbol Var)
+                       #?@(:bb []
+                           :clj [org.objectweb.asm.Type]))))
 
-(set! *warn-on-reflection* true)
+#?(:scittle nil :default (set! *warn-on-reflection* true))
 
 (defn resolve-sym
   "Resolves the value mapped by the given sym in the global env
@@ -33,6 +33,11 @@
     (ns-resolve ns locals sym)))
 
 #?(
+:scittle
+(defn ^:private type-reflect
+  [typeref & options]
+  (throw (ex-info "Reflection is not supported under Scittle" {})))
+
 :bb 
 
 (defn ^:private type-reflect
@@ -46,7 +51,7 @@
   (apply reflect/type-reflect typeref
          options))
 
-:default
+:clj
 
 (defn ^:private type-reflect
   [typeref & options]
@@ -95,7 +100,7 @@
     "ulong"   UInt64       ;;; DM: Added
     nil))
 
-:default
+:clj
 
 (defn specials [c]
   (case c
@@ -134,7 +139,7 @@
 	"decimals" |System.Decimal[]|          ;;;  DM: Added
     nil))
 
-:default
+:clj
 
 (defn special-arrays [c]
   (case c
@@ -151,6 +156,7 @@
 )
 
 
+#?(:clj (do
 (defmulti ^#?(:cljr Type :default Class) maybe-class
   "Takes a Symbol, String or Class and tries to resolve to a matching Class"
   class)
@@ -272,7 +278,7 @@
   [c]
    c)
 
-:default
+:clj
 
 (do (def ^:private unboxed->boxed
       (into {Integer/TYPE   Integer
@@ -302,7 +308,7 @@
   [c]
    c)
 
-:default
+:clj
 
 (do (def ^:private boxed->unboxed
       (set/map-invert unboxed->boxed))
@@ -535,7 +541,7 @@
     (let [sig (apply str (mapv #(get {Object "O" Int64 "L" Double "D"} % "x") tags))]
 	  (maybe-class (str "clojure.lang.primifs." sig)))))
 
-:default 
+:clj 
 
 (defn prim-interface [tags]
   (when (some primitive? tags)
@@ -588,6 +594,7 @@
                    (conj p next)))) [] methods)
       methods)))
 
+))
 (defn ns->relpath [s]
   (-> s str (s/replace \. \/) (s/replace \- \_) (str ".clj")))
 
@@ -599,7 +606,7 @@
 (defn ns-url [ns]
   (ns->relpath ns))
 
-:default
+:clj
 (defn ns-url [ns]
   (let [f (ns->relpath ns)]
     (or (io/resource f)
