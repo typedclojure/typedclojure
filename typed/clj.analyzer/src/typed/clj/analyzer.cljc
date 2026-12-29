@@ -29,6 +29,7 @@
             #?(:clj [io.github.frenchy64.fully-satisfies.safe-locals-clearing :refer [delay]]))
   (:import [clojure.lang IObj RT Var Compiler]))
 
+#?(:clj (do
 (set! *warn-on-reflection* true)
 
 (def specials
@@ -707,3 +708,4 @@
    ::ana/var->sym var->sym
    ::ana/resolve-sym resolve-sym
    })
+))

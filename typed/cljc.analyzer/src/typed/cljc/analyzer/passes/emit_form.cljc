@@ -17,7 +17,8 @@
    to a multimethod with custom emit-form :opts."
   [{:keys [form] :as ast} opts]
   (let [expr (-emit-form ast opts)]
-    (if-let [m (and (instance? clojure.lang.IObj expr)
+    (if-let [m (and #?(:clj (instance? clojure.lang.IObj expr)
+                       :scittle (or (coll? expr) (symbol? expr) (seq? expr)))
                     (meta form))]
       (with-meta expr (merge m (meta expr)))
       expr)))
