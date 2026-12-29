@@ -10,7 +10,7 @@
 (ns ^:typed.clojure typed.clj.analyzer.passes.annotate-tag
   (:require [typed.clj.analyzer.utils :as ju]
             [typed.clj.analyzer.passes.constant-lifter :as constant-lift :refer [constant-lift]])
-  #?(:clj (:import (clojure.lang ISeq Var AFunction))))
+  #?@(:cljs [] :default [(:import (clojure.lang ISeq Var AFunction))]))
 
 #?(:cljs nil :default (do
 (defmulti -annotate-tag :op)

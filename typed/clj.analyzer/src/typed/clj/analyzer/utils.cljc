@@ -12,16 +12,15 @@
   (:require [typed.cljc.analyzer.utils :as u]
             [typed.cljc.analyzer :as ana2]
             [clojure.set :as set]
-            #?(:clj [clojure.reflect :as reflect])
+            #?@(:cljs [] :default [[clojure.reflect :as reflect]])
             [clojure.string :as s]
-            #?@(:bb []
-                :clj [[clojure.core.memoize :refer [lru]]])
+            #?@(:bb [] :clj [[clojure.core.memoize :refer [lru]]])
             #?(:cljr [clojure.clr.io]
                :clj [clojure.java.io :as io])
             #?(:clj [io.github.frenchy64.fully-satisfies.safe-locals-clearing :refer [delay]]))
-  #?(:clj (:import (clojure.lang RT Symbol Var)
-                       #?@(:bb []
-                           :clj [org.objectweb.asm.Type]))))
+  #?@(:cljs [] :default [(:import (clojure.lang RT Symbol Var)
+                                  #?@(:bb []
+                                          :clj [org.objectweb.asm.Type]))]))
 
 #?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
 #?(:scittle nil :default (set! *warn-on-reflection* true))
@@ -34,7 +33,7 @@
     (ns-resolve ns locals sym)))
 
 #?(
-:scittle
+:cljs
 (defn ^:private type-reflect
   [typeref & options]
   (throw (ex-info "Reflection is not supported under Scittle" {})))
@@ -52,7 +51,7 @@
   (apply reflect/type-reflect typeref
          options))
 
-:clj
+:default
 
 (defn ^:private type-reflect
   [typeref & options]
