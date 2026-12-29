@@ -16,9 +16,9 @@
   
   malli does not run on clr so we only track configs on jvm."
   (:refer-clojure :exclude [#?(:clj requiring-resolve) #?(:clj delay)])
-  (:require [clojure.tools.reader :as rdr]
+  (:require #?@(:cljs [] :default [[clojure.tools.reader :as rdr]])
             #?(:cljr [clojure.clr.io :as io]
-               :default [clojure.java.io :as io])
+               :clj [clojure.java.io :as io])
             [clojure.string :as str]
             #?(:clj [io.github.frenchy64.fully-satisfies.requiring-resolve :refer [requiring-resolve]])
             #?(:clj [io.github.frenchy64.fully-satisfies.safe-locals-clearing :refer [delay]]))
@@ -31,6 +31,7 @@
               [System.IO StreamReader]
               [System Uri])))
 
+#?(:cljs nil :default (do
 (defn- config-urls [features]
   (let [#?@(:cljr []
             :default [cl (.. Thread currentThread getContextClassLoader)])
@@ -110,3 +111,4 @@
              (clj-require %))
         (mapcat :malli-extensions configs)))
 #?(:clj (defn register-clj-malli-extensions [] (register-malli-extensions @*clj-configs)))
+))

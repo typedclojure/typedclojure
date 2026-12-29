@@ -95,7 +95,7 @@
                      (or line "<NO LINE>")
                      (when column (str ":" column)))]
       (ex-info (str "Internal Error (" where ") while checking top-level form "
-                    (form-label form) ": " (or (ex-message e) (.getName (class e))))
+                    (form-label form) ": " (or (ex-message e) #?(:cljs (str e) :default (.getName (class e)))))
                {:type-error int-error-kw
                 :env {:file file :line line :column column}
                 :form form}
@@ -120,15 +120,15 @@
      false)))
 
 (defn tc-error? [exdata]
-  (assert (not (instance? clojure.lang.ExceptionInfo exdata)))
+  (assert (not (instance? #?(:cljs js/Error :default clojure.lang.ExceptionInfo) exdata)))
   (isa? (:type-error exdata) tc-error-parent))
 
 (defn type-error? [exdata]
-  (assert (not (instance? clojure.lang.ExceptionInfo exdata)))
+  (assert (not (instance? #?(:cljs js/Error :default clojure.lang.ExceptionInfo) exdata)))
   (isa? (:type-error exdata) type-error-kw))
 
 (defn any-tc-error? [exdata]
-  (assert (not (instance? clojure.lang.ExceptionInfo exdata)))
+  (assert (not (instance? #?(:cljs js/Error :default clojure.lang.ExceptionInfo) exdata)))
   (keyword? (:type-error exdata)))
 
 (defn msg-fn-opts []
@@ -236,7 +236,7 @@
   [handlers & body]
   `(try
      (do ~@body)
-     (catch clojure.lang.ExceptionInfo e#
+     (catch #?(:cljs js/Error :default clojure.lang.ExceptionInfo) e#
        (let [found?# (atom false)
              result# (reduce (fn [_# [h?# hfn#]]
                                (when (h?# (ex-data e#))
@@ -268,7 +268,7 @@
   "Returns a string to print to stderr if you can't throw it in an exception."
   [errors opts]
   {:pre [(seq errors)
-         (every? (every-pred map? (complement #(instance? clojure.lang.ExceptionInfo %)))
+         (every? (every-pred map? (complement #(instance? #?(:cljs js/Error :default clojure.lang.ExceptionInfo) %)))
                  errors)]
    :post [(string? %)]}
   (binding [*out* *err*]
@@ -323,5 +323,5 @@
   (atom [] :validator #(and (vector? %)
                             (every? (fn [a] 
                                       (and (map? a)
-                                           (not (instance? clojure.lang.ExceptionInfo a))))
+                                           (not (instance? #?(:cljs js/Error :default clojure.lang.ExceptionInfo) a))))
                                     %))))

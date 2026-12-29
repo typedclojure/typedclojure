@@ -18,7 +18,7 @@
    :all can be used to indicate what should be elided for every node with
    metadata.
    Defaults to {:all (set (:elide-meta *compiler-options*))}"
-  {:all (set (:elide-meta *compiler-options*))})
+  {:all (set (:elide-meta #?(:scittle nil :default *compiler-options*)))})
 
 (defn replace-meta [meta new-meta]
   (if (= :const (:op meta))

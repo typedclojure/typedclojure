@@ -16,6 +16,7 @@
 (create-ns 'typed.clj.analyzer)
 (alias 'jvm 'typed.clj.analyzer)
 
+#?(:cljs nil :default (do
 ;;important that this pass depends our `uniquify-locals`
 ;; (typed.cljc.analyzer.passes.uniquify), not the taj pass
 (defn classify-invoke
@@ -100,3 +101,4 @@
                    :o-tag          ret-tag
                    :tag            (or tag ret-tag)})
            ast))))))
+))

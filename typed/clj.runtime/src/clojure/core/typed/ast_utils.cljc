@@ -18,6 +18,7 @@
 
 ;AnalysisExpr -> Form
 ;(ann emit-form-fn [Any -> Any])
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
 (defn emit-form-fn [expr opts]
   (impl/impl-case opts
     :clojure ((requiring-resolve 'typed.clj.analyzer.passes.emit-form/emit-form) expr opts)
@@ -167,12 +168,12 @@
 (defn new-op-class [expr]
   {:pre [(#{:new} (:op expr))
          (#{:const} (:op (:class expr)))]
-   :post [(class? %)]}
+   :post #?(:scittle [] :default [(class? %)])}
   (-> expr :class :val))
 
 (defn catch-op-class [expr]
   {:pre [(#{:catch} (:op expr))]
-   :post [(class? %)]}
+   :post #?(:scittle [] :default [(class? %)])}
   ; future tools.analyzer
   (-> expr :class :val))
 

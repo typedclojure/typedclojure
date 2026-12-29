@@ -7,12 +7,19 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure ^:no-doc clojure.core.typed.coerce-utils
-  (:require [typed.clojure :as t]
+  (:require #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
             [clojure.string :as str]
-            #?(:cljr [clojure.clr.io] :default [clojure.java.io :as io])
-            [clojure.core.typed.current-impl :as impl])
-  (:import (clojure.lang RT Var)))
+            #?@(:cljs [] :cljr [[clojure.clr.io]] :default [[clojure.java.io :as io]])
+            #?@(:cljs [] :default [[clojure.core.typed.current-impl :as impl]]))
+  #?@(:cljs [] :default [(:import (clojure.lang RT Var))]))
 
+
+#?(:cljs (do
+(defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {})))
+(defn symbol->Class [_] (throw (ex-info "symbol->Class is not supported under Scittle" {})))
+(defn Class->symbol [_] (throw (ex-info "Class->symbol is not supported under Scittle" {})))
+)
+  :default (do
 (t/ann symbol->Class [t/Sym -> #?(:cljr Type :default Class)])
 (defn symbol->Class 
   "Returns the Class represented by the symbol. Works for
@@ -54,6 +61,7 @@
   #_{:pre [(class? cls)]
      :post [(symbol? %)]}
   (symbol (#?(:cljr .FullName :default .getName) cls)))
+))
 
 (t/ann var->symbol [t/AnyVar -> t/Sym])
 (defn var->symbol [^Var var]
@@ -68,6 +76,7 @@
    :post [(symbol? %)]}
   (symbol kw))
 
+#?(:cljs nil :default (do
 (t/ann ns->file [t/Sym t/Any -> t/Str])
 (defn ns->file [nsym opts]
   {:pre [(symbol? nsym)]
@@ -88,9 +97,10 @@
               (str f ".cljc"))]
     (cond-> p
       (str/starts-with? p "/") (subs 1))))
+))
 
 ;; no equivalent of io/resource for CLR 
-#?(:cljr nil :default (do
+#?(:cljr nil :cljs nil :default (do
 (t/ann ns->URL [t/Sym t/Any -> (t/Nilable java.net.URL)])
 
 (defn ns->URL ^java.net.URL [nsym opts]
