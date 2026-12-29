@@ -40,13 +40,13 @@
   {:post [(-> % u/expr-type r/TCResult?)
           (vector? (:statements %))]}
   (enforce-do-folding expr spec/special-form opts)
-  (let [internal-special-form
-        (impl/impl-case opts
-          :clojure (requiring-resolve 'typed.clj.checker.check/internal-special-form)
-          :cljs (requiring-resolve 'typed.cljs.checker.check/internal-special-form))]
+  (let []
     (cond
       (internal-form? expr)
-      (internal-special-form expr expected opts)
+      ((impl/impl-case opts
+         :clojure (requiring-resolve 'typed.clj.checker.check/internal-special-form)
+         :cljs (requiring-resolve 'typed.cljs.checker.check/internal-special-form))
+       expr expected opts)
 
       :else
       (let [exprs (conj (vec (:statements expr)) (:ret expr))

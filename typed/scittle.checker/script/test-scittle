@@ -102,5 +102,64 @@ script/test-scittle \
   typed/clj.runtime/src/clojure/core/typed/ast_ops.cljc \
   typed/clj.runtime/src/typed/cljc/runtime/env_utils_annotations.cljc \
   typed/scittle.analyzer/src/typed/scittle/analyzer.cljc \
+  typed/clj.runtime/src/clojure/core/typed/special_form.cljc \
+  typed/cljc.analyzer/src/typed/cljc/analyzer/passes/constant_lifter.cljc \
+  typed/cljc.analyzer/src/typed/cljc/analyzer/passes/source_info.cljc \
+  typed/cljc.analyzer/src/typed/cljc/analyzer/passes/elide_meta.cljc \
+  typed/clj.analyzer/src/typed/clj/analyzer/utils.cljc \
+  typed/clj.analyzer/src/typed/clj/analyzer/passes/analyze_host_expr.cljc \
+  typed/cljc.analyzer/src/typed/cljc/analyzer/passes/cleanup.cljc \
+  typed/clj.analyzer/src/typed/clj/analyzer/passes/annotate_host_info.cljc \
+  typed/clj.analyzer/src/typed/clj/analyzer/passes/constant_lifter.cljc \
+  typed/clj.analyzer/src/typed/clj/analyzer/passes/annotate_tag.cljc \
+  typed/cljc.analyzer/src/typed/cljc/analyzer/passes/add_binding_atom.cljc \
+  typed/clj.analyzer/src/typed/clj/analyzer/passes/fix_case_test.cljc \
+  typed/clj.analyzer/src/typed/clj/analyzer/passes/infer_tag.cljc \
+  typed/clj.analyzer/src/typed/clj/analyzer/passes/validate.cljc \
+  typed/clj.analyzer/src/typed/clj/analyzer/passes/classify_invoke.cljc \
+  typed/cljc.analyzer/src/typed/cljc/analyzer/passes/emit_form.cljc \
+  typed/clj.analyzer/src/typed/clj/analyzer/passes/emit_form.cljc \
+  typed/clj.analyzer/src/typed/clj/analyzer.cljc \
+  typed/clj.checker/src/typed/clj/checker/analyze_clj.cljc \
+  typed/clj.checker/src/typed/cljc/checker/ns_deps_utils.cljc \
+  typed/clj.checker/src/typed/clj/checker/reflect_utils.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/utils.cljc \
+  typed/clj.checker/src/typed/clj/checker/path_type.cljc \
+  typed/clj.checker/src/typed/cljc/checker/lex_env.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/catch.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check_below.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/const.cljc \
+  typed/clj.checker/src/typed/cljc/checker/update.cljc \
+  typed/clj.runtime/src/clojure/core/typed/runtime/configs.cljc \
+  typed/clj.checker/src/typed/cljc/checker/var_env.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/do.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/fn_method_utils.cljc \
+  typed/clj.checker/src/typed/clj/checker/utils.cljc \
+  typed/clj.checker/src/typed/clj/checker/experimental/infer_vars.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/app_error.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/funapp_one.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/invoke_kw.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/funapp.cljc \
+  typed/clj.checker/src/typed/clj/checker/tc_equiv.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/isa.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/fn_method_one.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/fn_methods.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/fn.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/if.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/invoke.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/print_env.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/let.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/letfn.cljc \
+  typed/clj.checker/src/typed/cljc/checker/local_result.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/local.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/loop.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/map.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/quote.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/recur.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/set.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/throw.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/try.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check/vector.cljc \
+  typed/clj.checker/src/typed/cljc/checker/check_impl.cljc \
   typed/scittle.checker/src/typed/scittle/checker.cljc \
   -- typed/scittle.checker/test
