@@ -8,7 +8,7 @@
 
 (ns ^:typed.clojure typed.cljc.checker.update
   (:refer-clojure :exclude [#?(:clj requiring-resolve)])
-  (:require [typed.clojure :as t]
+  (:require #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
             [typed.cljc.checker.proposition-rep :as fl]
             [typed.cljc.checker.path-rep :as pe]
             [typed.cljc.checker.utils :as u]
@@ -27,7 +27,7 @@
             [typed.clj.checker.subtype :as sub]
             [typed.cljc.checker.remove :as remove]
             [clojure.set :as set])
-  (:import (clojure.lang IPersistentMap Keyword)))
+  #?(:clj (:import (clojure.lang IPersistentMap Keyword))))
 
 ;[(Seqable Proposition) Proposition -> Proposition]
 (defn resolve* [atoms prop opts]
@@ -65,7 +65,7 @@
 ;       (Seqable (U TypeProposition NotTypeProposition))]]
 (defn combine-props [new-props old-props flag opts]
   {:pre [(every? fl/Proposition? (concat new-props old-props))
-         (instance? clojure.lang.Volatile flag)
+         #?(:clj (instance? clojure.lang.Volatile flag) :scittle (volatile? flag))
          (boolean? @flag)]
    :post [(let [[derived-props derived-atoms] %]
             (and (every? (some-fn fl/ImpProposition? fl/OrProposition? fl/AndProposition?) derived-props)
@@ -453,7 +453,7 @@
                  (sub/subtype? ft (c/RClass-of Keyword opts) opts)
                  (c/Un [(c/RClass-of Keyword opts)
                         (c/RClass-of String opts)
-                        (c/RClass-of clojure.lang.Symbol opts)]
+                        (c/RClass-of #?(:clj clojure.lang.Symbol :scittle 'clojure.lang.Symbol) opts)]
                        opts)
 
                  ;; if the output of `keyword` is at best (U nil Kw), input could be anything
@@ -484,7 +484,7 @@
   {:pre [(lex/PropEnv? env)
          (every? (every-pred fl/Proposition? (complement fl/NoProposition?)) 
                  fs)
-         (instance? clojure.lang.Volatile flag)
+         #?(:clj (instance? clojure.lang.Volatile flag) :scittle (volatile? flag))
          (boolean? @flag)]
    :post [(lex/PropEnv? %)
           ; flag should be updated by the time this function exits

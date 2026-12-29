@@ -9,7 +9,7 @@
 (ns ^:typed.clojure ^:no-doc typed.clj.checker.analyze-clj
   (:refer-clojure :exclude [macroexpand-1 get-method eval #?(:clj delay)])
   (:require [clojure.core :as core]
-            [typed.clojure :as t]
+            #?(:clj [typed.clojure :as t])
             [clojure.core.typed.coerce-utils :as coerce]
             [clojure.core.typed.contract-utils :as con]
             [clojure.core.typed.contract-utils-platform-specific :as plat-con]
@@ -17,7 +17,7 @@
             [clojure.core.typed.special-form :as spec]
             [clojure.core.typed.util-vars :as vs]
             [clojure.pprint :as pp]
-            [clojure.reflect :as reflect]
+            #?(:clj [clojure.reflect :as reflect])
             [clojure.string :as str]
             [typed.clj.analyzer :as jana2]
             [typed.clj.analyzer :as taj]
@@ -35,6 +35,7 @@
 
 ; Updated for Clojure 1.8
 ;  https://github.com/clojure/clojure/commit/7f79ac9ee85fe305e4d9cbb76badf3a8bad24ea0
+#?(:clj (do
 (t/ann ^:no-check typed-macros (t/Map t/Any t/Any))
 (def ^:private typed-macros
   {;; add positional information for destructured bindings
@@ -333,3 +334,4 @@
         ;; TODO support `handle-evaluation-exception`
         result (eval' frm)]  ;; eval the emitted form rather than directly the form to avoid double macroexpansion
     (merge ast {:result result})))
+))

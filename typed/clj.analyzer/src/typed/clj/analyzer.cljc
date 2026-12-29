@@ -27,7 +27,7 @@
             [typed.clj.analyzer.utils :as ju]
             #?(:clj [io.github.frenchy64.fully-satisfies.requiring-resolve :refer [requiring-resolve]])
             #?(:clj [io.github.frenchy64.fully-satisfies.safe-locals-clearing :refer [delay]]))
-  (:import [clojure.lang IObj RT Var Compiler]))
+  #?(:clj (:import [clojure.lang IObj RT Var Compiler])))
 
 #?(:clj (do
 (set! *warn-on-reflection* true)

@@ -446,25 +446,6 @@
 
 (def expr-type ::expr-type)
 
-#?(:clj (t/tc-ignore
-;; multimethods for dispatching on special forms like (do ::special-form ::foobar ...)
-(defn internal-dispatch-val [expr]
-  (:form (second (:statements expr))))
-
-
-(defmacro special-do-op
-  "Define a multimethod that takes an expr and an expected type
-  and dispatches on the second statement"
-  [kw nme]
-  `(defmulti ~nme (fn [expr# _expected# _opts#] (internal-dispatch-val expr#))))
-
-(defn internal-form? [expr kw]
-  (= kw (:form (first (:statements expr)))))
-
-(defn ns? [n]
-  (instance? clojure.lang.Namespace n))
-
-(t/ann tc-warning [t/Any t/Any :-> nil])
 (defn tc-warning [msg opts]
   {:pre [(map? opts)]}
   (let [env (::uvs/current-env opts)]
@@ -475,6 +456,27 @@
                (str ":" col))
              "): " msg))
       (flush))))
+
+(defn internal-dispatch-val [expr]
+  (:form (second (:statements expr))))
+
+(defn internal-form? [expr kw]
+  (= kw (:form (first (:statements expr)))))
+
+#?(:clj (t/tc-ignore
+;; multimethods for dispatching on special forms like (do ::special-form ::foobar ...)
+
+
+(defmacro special-do-op
+  "Define a multimethod that takes an expr and an expected type
+  and dispatches on the second statement"
+  [kw nme]
+  `(defmulti ~nme (fn [expr# _expected# _opts#] (internal-dispatch-val expr#))))
+
+(defn ns? [n]
+  (instance? clojure.lang.Namespace n))
+
+(t/ann tc-warning [t/Any t/Any :-> nil])
 
 (defn- trace? [] (= "true" (#?(:cljr System.Environment/GetEnvironmentVariable :default System/getProperty) "typed.cljc.checker.utils.trace")))
 
