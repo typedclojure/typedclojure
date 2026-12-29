@@ -20,6 +20,7 @@
             [typed.clj.runtime.hmap-utils :as hmap-utils]
             clojure.core.typed.contract-ann))
 
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
 (t/defalias SeqNumber Long)
 
 (t/defalias ValidHMapKey

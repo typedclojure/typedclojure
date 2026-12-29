@@ -29,6 +29,7 @@
             #?(:clj [io.github.frenchy64.fully-satisfies.safe-locals-clearing :refer [delay]]))
   #?(:clj (:import [clojure.lang IObj RT Var Compiler])))
 
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
 #?(:clj (do
 (set! *warn-on-reflection* true)
 

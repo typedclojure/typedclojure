@@ -15,6 +15,12 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Constraint shorthands
 
+(defn volatile-instance?
+  "True when x is a volatile: a clojure.lang.Volatile on the JVM."
+  [x]
+  #?(:clj (instance? clojure.lang.Volatile x)
+     :default (volatile? x)))
+
 (defn every-c? [c]
   #(every? c %))
 

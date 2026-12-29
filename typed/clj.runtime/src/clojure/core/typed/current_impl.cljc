@@ -20,6 +20,7 @@
             [typed.cljs.runtime.env :as cljs-env]))
 
 ;; copied to typed.clj.runtime.env, clojure.core.typed.type-contract
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
 (def clojure :clojure.core.typed.current-impl/clojure)
 ;; copied to typed.cljs.runtime.env
 (def clojurescript ::clojurescript)

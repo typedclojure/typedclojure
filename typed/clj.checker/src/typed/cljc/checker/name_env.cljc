@@ -22,6 +22,7 @@
             [typed.cljc.checker.type-rep :as r]
             [typed.cljc.runtime.env :as env]))
 
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
 (t/defalias NameEnv
   "Environment mapping names to types. Keyword values are special."
   (t/Map t/Sym (t/U t/Kw r/Type)))

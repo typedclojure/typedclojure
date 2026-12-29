@@ -9,6 +9,7 @@
 (ns ^:typed.clojure typed.cljc.checker.update
   (:refer-clojure :exclude [#?(:clj requiring-resolve)])
   (:require #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
+            [clojure.core.typed.contract-utils :as con]
             [typed.cljc.checker.proposition-rep :as fl]
             [typed.cljc.checker.path-rep :as pe]
             [typed.cljc.checker.utils :as u]
@@ -28,6 +29,8 @@
             [typed.cljc.checker.remove :as remove]
             [clojure.set :as set])
   #?(:clj (:import (clojure.lang IPersistentMap Keyword))))
+
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
 
 ;[(Seqable Proposition) Proposition -> Proposition]
 (defn resolve* [atoms prop opts]
@@ -65,7 +68,7 @@
 ;       (Seqable (U TypeProposition NotTypeProposition))]]
 (defn combine-props [new-props old-props flag opts]
   {:pre [(every? fl/Proposition? (concat new-props old-props))
-         #?(:clj (instance? clojure.lang.Volatile flag) :scittle (volatile? flag))
+         (con/volatile-instance? flag)
          (boolean? @flag)]
    :post [(let [[derived-props derived-atoms] %]
             (and (every? (some-fn fl/ImpProposition? fl/OrProposition? fl/AndProposition?) derived-props)
@@ -330,8 +333,8 @@
           ;(update* t (c/RClass-of-with-unknown-params (:val u) opts) true (next lo) opts)
 
           (and pos?
-               (sub/subtype? u (c/RClass-of Object opts) opts))
-          (update* t (c/RClass-of Object opts) true (next lo) opts)
+               (sub/subtype? u (c/RClass-of 'java.lang.Object opts) opts))
+          (update* t (c/RClass-of 'java.lang.Object opts) true (next lo) opts)
 
           (and pos?
                (sub/subtype? u r/-nil opts))
@@ -339,12 +342,12 @@
 
           ;flip polarity in recursive calls
           (and (not pos?)
-               (sub/subtype? (c/RClass-of Object opts) u opts))
+               (sub/subtype? (c/RClass-of 'java.lang.Object opts) u opts))
           (update* t r/-nil true (next lo) opts)
 
           (and (not pos?)
                (sub/subtype? r/-nil u opts))
-          (update* t (c/RClass-of Object opts) true (next lo) opts)
+          (update* t (c/RClass-of 'java.lang.Object opts) true (next lo) opts)
 
           ;; t = Any
           :else t))
@@ -421,8 +424,8 @@
         (if pos?
           (update* t
                    (if (pe/KeysPE? fstpth)
-                     (c/RClass-of IPersistentMap [element-t r/-any] opts)
-                     (c/RClass-of IPersistentMap [r/-any element-t] opts))
+                     (c/RClass-of 'clojure.lang.IPersistentMap [element-t r/-any] opts)
+                     (c/RClass-of 'clojure.lang.IPersistentMap [r/-any element-t] opts))
                    pos? nil opts)
           ; can we do anything for a NotTypeProposition?
           t))))
@@ -450,14 +453,14 @@
                                    :else r/-nothing))
 
                  ;; if the new type is a keyword, old type must be a (U Str Sym Kw).
-                 (sub/subtype? ft (c/RClass-of Keyword opts) opts)
-                 (c/Un [(c/RClass-of Keyword opts)
-                        (c/RClass-of String opts)
-                        (c/RClass-of #?(:clj clojure.lang.Symbol :scittle 'clojure.lang.Symbol) opts)]
+                 (sub/subtype? ft (c/RClass-of 'clojure.lang.Keyword opts) opts)
+                 (c/Un [(c/RClass-of 'clojure.lang.Keyword opts)
+                        (c/RClass-of 'java.lang.String opts)
+                        (c/RClass-of 'clojure.lang.Symbol opts)]
                        opts)
 
                  ;; if the output of `keyword` is at best (U nil Kw), input could be anything
-                 (sub/subtype? ft (c/Un [r/-nil (c/RClass-of Keyword opts)] opts) opts)
+                 (sub/subtype? ft (c/Un [r/-nil (c/RClass-of 'clojure.lang.Keyword opts)] opts) opts)
                  r/-any
 
                  ;; impossible
@@ -484,7 +487,7 @@
   {:pre [(lex/PropEnv? env)
          (every? (every-pred fl/Proposition? (complement fl/NoProposition?)) 
                  fs)
-         #?(:clj (instance? clojure.lang.Volatile flag) :scittle (volatile? flag))
+         (con/volatile-instance? flag)
          (boolean? @flag)]
    :post [(lex/PropEnv? %)
           ; flag should be updated by the time this function exits

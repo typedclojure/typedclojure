@@ -457,6 +457,21 @@
              "): " msg))
       (flush))))
 
+(defn- trace? []
+  #?(:scittle false
+     :default (= "true" (#?(:cljr System.Environment/GetEnvironmentVariable :default System/getProperty) "typed.cljc.checker.utils.trace"))))
+
+(defmacro trace-when-let [p ss opts]
+  (when (trace?)
+    `(let [opts# ~opts]
+       (when (::uvs/trace opts#)
+         (when-let ~p
+           (println 
+             "TRACE: "
+             " "
+             (get-in opts# [::uvs/current-env :line])
+             ~ss))))))
+
 (defn internal-dispatch-val [expr]
   (:form (second (:statements expr))))
 
@@ -478,7 +493,6 @@
 
 (t/ann tc-warning [t/Any t/Any :-> nil])
 
-(defn- trace? [] (= "true" (#?(:cljr System.Environment/GetEnvironmentVariable :default System/getProperty) "typed.cljc.checker.utils.trace")))
 
 (defmacro trace [ss opts]
   (when (trace?)
@@ -497,17 +511,6 @@
          (when ~p
            (println 
              "TRACE: " 
-             " "
-             (get-in opts# [::uvs/current-env :line])
-             ~ss))))))
-
-(defmacro trace-when-let [p ss opts]
-  (when (trace?)
-    `(let [opts# ~opts]
-       (when (::uvs/trace opts#)
-         (when-let ~p
-           (println 
-             "TRACE: "
              " "
              (get-in opts# [::uvs/current-env :line])
              ~ss))))))

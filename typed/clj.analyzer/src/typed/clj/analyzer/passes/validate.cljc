@@ -23,6 +23,7 @@
             [typed.clj.analyzer.utils :as ju])
   #?(:clj (:import (clojure.lang IFn))))
 
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
 #?(:clj (do
 (defmulti -validate (fn [ast opts] (:op ast)))
 

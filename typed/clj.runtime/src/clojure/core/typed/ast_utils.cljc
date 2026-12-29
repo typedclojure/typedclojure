@@ -18,6 +18,7 @@
 
 ;AnalysisExpr -> Form
 ;(ann emit-form-fn [Any -> Any])
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
 (defn emit-form-fn [expr opts]
   (impl/impl-case opts
     :clojure ((requiring-resolve 'typed.clj.analyzer.passes.emit-form/emit-form) expr opts)

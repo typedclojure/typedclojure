@@ -22,6 +22,7 @@
             [typed.cljc.checker.type-ctors :as c]
             [typed.cljc.checker.type-rep :as r]))
 
+#?(:clj (do
 (defn normal-invoke [expr fexpr args expected {:keys [cfexpr cargs]}
                      {::vs/keys [#?(:cljr check-threadpool
                                     :default ^java.util.concurrent.ExecutorService check-threadpool)]
@@ -53,6 +54,7 @@
                   (let [fs (mapv #(fn [] (check-expr %1 %2 opts)) args (or expected-args (repeat nil)))]
                     (if (and check-threadpool (< 1 (count args)))
                       #?(:cljr (err/nyi-error "TODO CLR parallelism" opts)
+                         :scittle (err/nyi-error "Parallel checking is not supported under Scittle" opts)
                          :default
                          (let [bs (get-thread-bindings)]
                            (mapv (fn [^java.util.concurrent.Future future]
@@ -108,3 +110,4 @@
                                  expected
                                  opts)))
           (normal-invoke expr fexpr args expected nil opts)))))
+))

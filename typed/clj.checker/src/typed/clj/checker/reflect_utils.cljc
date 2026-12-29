@@ -11,6 +11,7 @@
             [clojure.string :as str])
   #?(:clj (:import (clojure.lang RT))))
 
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
 #?(:clj (do
 (defn reflect
   [obj & options]

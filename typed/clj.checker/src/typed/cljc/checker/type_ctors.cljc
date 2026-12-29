@@ -1186,7 +1186,7 @@
     (or (when supers-cache (@supers-cache cache-key))
         (let [cls (-> the-class coerce/symbol->Class)]
           (if (identical? #?(:scittle nil :default Object) cls)
-            (sorted-set (RClass-of #?(:scittle 'java.lang.Object :default Object) opts))
+            (sorted-set (RClass-of 'java.lang.Object opts))
             (let [replacements (if rclass?
                                  (RClass-replacements* rcls opts)
                                  {})
@@ -1209,7 +1209,7 @@
                                        (let [t (fully-resolve-type t opts)]
                                          (-> res (conj t) (into (RClass-supers* t opts))))))
                                    res replacements)
-                        (conj res (RClass-of #?(:scittle 'java.lang.Object :default Object) opts))
+                        (conj res (RClass-of 'java.lang.Object opts))
                         (into res (when rclass? (RClass-unchecked-ancestors* rcls opts))))
                   ;;FIXME just need to do this once generically at RClass declaration
                   _ (when-some [rclass-ancestor-groups (not-empty
@@ -2741,7 +2741,7 @@
                           (disj (RClass-supers* t opts)
                                 ;; stop at top of class hierarchy to prevent
                                 ;; infinite recursion
-                                (RClass-of #?(:scittle 'java.lang.Object :default Object) opts))))))
+                                (RClass-of 'java.lang.Object opts))))))
 
 (defn -tapp [op & rands]
   (r/TApp-maker op (seq rands)))

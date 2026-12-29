@@ -24,6 +24,7 @@
             [typed.cljc.checker.free-ops :as free-ops]
             [typed.cljc.checker.check.fn-method-one :as fn-method1]))
 
+#?(:clj (do
 (def function-type? (some-fn r/FnIntersection?
                              (every-pred r/Poly?
                                          (comp r/FnIntersection? r/Poly-body-unsafe*))
@@ -318,3 +319,4 @@
         {:methods mthods
          :ifn (c/Un (map (comp :ifn :res) method-returns+errors) opts)
          :cmethods (into [] (mapcat (comp :cmethods :res)) method-returns+errors)}))))
+))

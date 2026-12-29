@@ -35,6 +35,7 @@
            (typed.cljc.checker.object_rep Path EmptyObject NoObject)
            (typed.cljc.checker.path_rep NthPE NextPE ClassPE CountPE KeyPE KeysPE ValsPE KeywordPE SeqPE)))
 
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
 #?(:clj (set! *warn-on-reflection* true))
 
 ;; private to this namespace, for performance

@@ -23,6 +23,7 @@
                        #?@(:bb []
                            :clj [org.objectweb.asm.Type]))))
 
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
 #?(:scittle nil :default (set! *warn-on-reflection* true))
 
 (defn resolve-sym

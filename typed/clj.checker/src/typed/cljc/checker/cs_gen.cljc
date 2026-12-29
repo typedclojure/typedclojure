@@ -39,6 +39,7 @@
                                         Mu Name NotType Poly #?@(:clj [PrimitiveArray]) Protocol RClass Regex Result Satisfies Scope SymbolicClosure TApp
                                         TCError TCResult Top TopFunction TopHSequential TopKwArgsSeq TypeFn TypeOf Unchecked Union Value Wildcard)))
 
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
 (t/ann ^:no-check typed.clj.checker.subtype/subtype? [r/AnyType r/AnyType t/Any -> Boolean])
 (t/ann ^:no-check clojure.core.typed.current-impl/current-impl [t/Any -> t/Any])
 (t/ann ^:no-check clojure.core.typed.current-impl/checking-clojure? [t/Any -> t/Any])

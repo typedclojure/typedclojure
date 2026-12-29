@@ -10,13 +10,14 @@
   (:require 
     [clojure.core.typed.util-vars :as vs]
     [typed.clj.runtime.env :as clj-env]
-    [typed.clj.checker.utils :refer [->opts]]
+    #?(:clj [typed.clj.checker.utils :refer [->opts]])
     [typed.cljc.checker.type-rep :as r]
     [typed.cljc.checker.type-ctors :as c]
     [typed.clj.checker.parse-unparse :as prs]
     [clojure.core.typed.current-impl :as impl]
     [typed.cljc.runtime.env :as env]))
 
+#?(:clj (do
 (defn add-inferred-type
   "Add type t to the pool of inferred types of var vsym in namespace ns."
   [checker nsym vsym t opts]
@@ -66,3 +67,4 @@
   ([checker nsym opts]
    (mapv (fn [vsym] (prepare-inferred-untyped-var-expression checker nsym vsym opts))
          (keys (get-in (env/deref-checker checker) [:inferred-unchecked-vars nsym])))))
+))

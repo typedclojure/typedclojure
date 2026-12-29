@@ -14,6 +14,7 @@
       ; clj+cljr
       :default [(:import (clojure.lang IType IObj Var))]))
 
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
 (defn into!
   "Like into, but for transients"
   [to from]

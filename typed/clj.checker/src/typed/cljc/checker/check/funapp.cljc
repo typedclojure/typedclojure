@@ -8,7 +8,7 @@
 
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.check.funapp
   (:refer-clojure :exclude [#?(:clj requiring-resolve)])
-  (:require [typed.clojure :as t]
+  (:require #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
             [clojure.core.typed.coerce-utils :as coerce]
             [clojure.core.typed.contract-utils :as con]
             [clojure.core.typed.current-impl :as impl]
@@ -39,6 +39,7 @@
             [typed.cljc.checker.utils :as u]
             [typed.cljc.runtime.env :as env]))
 
+#?(:clj (do
 (def ^:private nth-type #((requiring-resolve 'typed.cljc.checker.check.nth/nth-type) %1 %2 %3 %4))
 
 ; Expr Expr^n TCResult TCResult^n (U nil TCResult) -> TCResult
@@ -504,3 +505,4 @@
          (err/tc-delayed-error (str "Cannot invoke type: " (pr-str (prs/unparse-type fexpr-type opts)))
                                {:return (or expected (r/ret (r/Bottom)))}
                                opts))))))
+))

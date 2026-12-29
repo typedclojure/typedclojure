@@ -13,6 +13,7 @@
             #?@(:scittle [] :default [[clojure.core.typed.current-impl :as impl]]))
   #?@(:scittle [] :default [(:import (clojure.lang RT Var))]))
 
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
 #?(:scittle nil :default (t/ann symbol->Class [t/Sym -> #?(:cljr Type :default Class)]))
 #?(:scittle nil :default (defn symbol->Class 
   "Returns the Class represented by the symbol. Works for

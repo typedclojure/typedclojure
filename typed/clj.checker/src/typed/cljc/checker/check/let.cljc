@@ -33,7 +33,7 @@
   {:pre [(lex/PropEnv? env)
          (simple-symbol? sym)
          (r/TCResult? r)
-         (instance? clojure.lang.Volatile is-reachable)]
+         (con/volatile-instance? is-reachable)]
    :post [(lex/PropEnv? %)]}
   (let [{:keys [then else]} fl
         p* (cond
@@ -86,9 +86,10 @@
    :post [(r/Type? %)]}
   (or (when (r/Value? t)
         (let [{:keys [val]} t]
-          (when (or (instance? Long val)
-                    (instance? Double val))
-            (c/RClass-of (class val) opts))))
+          #?(:clj (when (or (instance? Long val)
+                            (instance? Double val))
+                    (c/RClass-of (class val) opts))
+             :default nil)))
       t))
 
 (defn check-let

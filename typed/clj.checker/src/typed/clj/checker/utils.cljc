@@ -7,10 +7,10 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure ^:no-doc typed.clj.checker.utils
-  (:require [typed.clojure :as t]
+  (:require #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
             [typed.clj.runtime.env :as clj-env]
             [typed.clj.analyzer :as ana]))
 
-(defn ->opts []
+#?(:clj (defn ->opts []
   (into (clj-env/clj-opts)
-        (ana/default-opts)))
+        (ana/default-opts))))
