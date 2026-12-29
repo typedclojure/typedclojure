@@ -9,12 +9,12 @@
 (ns ^:typed.clojure ^:no-doc clojure.core.typed.coerce-utils
   (:require #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
             [clojure.string :as str]
-            #?@(:scittle [] :cljr [[clojure.clr.io]] :default [[clojure.java.io :as io]])
-            #?@(:scittle [] :default [[clojure.core.typed.current-impl :as impl]]))
-  #?@(:scittle [] :default [(:import (clojure.lang RT Var))]))
+            #?@(:cljs [] :cljr [[clojure.clr.io]] :default [[clojure.java.io :as io]])
+            #?@(:cljs [] :default [[clojure.core.typed.current-impl :as impl]]))
+  #?@(:cljs [] :default [(:import (clojure.lang RT Var))]))
 
 
-#?(:scittle (do
+#?(:cljs (do
 (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {})))
 (defn symbol->Class [_] (throw (ex-info "symbol->Class is not supported under Scittle" {})))
 (defn Class->symbol [_] (throw (ex-info "Class->symbol is not supported under Scittle" {})))
@@ -76,7 +76,7 @@
    :post [(symbol? %)]}
   (symbol kw))
 
-#?(:scittle nil :default (do
+#?(:cljs nil :default (do
 (t/ann ns->file [t/Sym t/Any -> t/Str])
 (defn ns->file [nsym opts]
   {:pre [(symbol? nsym)]
@@ -100,7 +100,7 @@
 ))
 
 ;; no equivalent of io/resource for CLR 
-#?(:cljr nil :scittle nil :default (do
+#?(:cljr nil :cljs nil :default (do
 (t/ann ns->URL [t/Sym t/Any -> (t/Nilable java.net.URL)])
 ))
 
