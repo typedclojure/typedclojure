@@ -13,7 +13,6 @@
             [typed.clj.analyzer.utils :as ju]
             [typed.clj.analyzer.passes.validate :as validate]))
 
-#?(:clj (do
 (create-ns 'typed.clj.analyzer)
 (alias 'jvm 'typed.clj.analyzer)
 
@@ -66,7 +65,7 @@
             (= :class (:type (first args))))
        (merge (dissoc ast :fn :args)
               {:op       :instance?
-               ::common/op :typed.clj.analyzer/keyword-invoke
+               ::common/op ::jvm/keyword-invoke
                :class    (:val (first args))
                :target   (second args)
                :form     form
@@ -96,7 +95,7 @@
          (if-let [prim-interface (ju/prim-interface (mapv #(if (nil? %) Object %) tags))]
            (merge ast
                   {:op             :prim-invoke
-                   ::common/op     :typed.clj.analyzer/protocol-invoke
+                   ::common/op     ::jvm/protocol-invoke
                    :prim-interface prim-interface
                    :args           (mapv (fn [arg tag] (assoc arg :tag tag)) args arg-tags)
                    :o-tag          ret-tag
