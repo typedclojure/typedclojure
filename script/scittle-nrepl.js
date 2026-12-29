@@ -1,5 +1,6 @@
 // A Scittle nREPL server in Node. Used by typed/*/script/repl (through
-// typed/*/script/repl). Usage: node script/scittle-nrepl.js <nrepl-port>
+// typed/*/script/repl). Usage: node script/scittle-nrepl.js <nrepl-port> [source-file...]
+// Source files are evaluated in the order given before the server starts.
 //
 // Loads Scittle from target/scittle/ (see script/test-scittle for the fetch) into
 // a VM with a stub DOM, then serves the nREPL protocol (bencode over TCP) on the
@@ -42,6 +43,17 @@ for (const f of ['scittle.js', 'scittle.pprint.js']) {
 }
 const evalString = ctx.scittle.core.eval_string;
 const prStr = evalString('pr-str');
+
+// Files given after the port are evaluated in order before the server listens, so
+// the REPL starts with those namespaces already loaded.
+for (const f of process.argv.slice(3)) {
+  try {
+    evalString(fs.readFileSync(path.resolve(f), 'utf8'));
+  } catch (e) {
+    console.error(`Failed to load ${f}: ${e && (e.message || e)}`);
+    process.exit(2);
+  }
+}
 
 // Runs f with Scittle's console output captured. Returns {result, out}.
 const capturingOutput = (f) => {

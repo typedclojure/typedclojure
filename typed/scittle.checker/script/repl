@@ -33,10 +33,25 @@ start() {
     fi
   )
 
+  # Load the checker and its dependencies, as script/test-scittle does (paths are
+  # from the repo root). math.combinatorics comes from the jar on the bb classpath.
+  local srcs=()
+  (
+    cd ../..
+    comb_jar=$(cd typed/clj.checker && bb print-deps --format classpath | tr ':' '\n' \
+      | grep '/org/clojure/math\.combinatorics/[^/]*/math\.combinatorics-[^/]*\.jar$' | head -1)
+    [ -n "$comb_jar" ] || { echo "math.combinatorics is not on the bb classpath (see typed/clj.checker/bb.edn)" >&2; exit 1; }
+    mkdir -p target/scittle-deps
+    unzip -o -q "$comb_jar" clojure/math/combinatorics.cljc -d target/scittle-deps
+  ) || return 1
+  while read -r f; do
+    srcs+=("$(cd ../.. && pwd)/$f")
+  done < script/scittle-checker-sources.txt
+
   trap 'rm -f .nrepl-port' EXIT
   echo "$nrepl_port" > .nrepl-port
   echo "Scittle nREPL on port $nrepl_port"
-  node ../../script/scittle-nrepl.js "$nrepl_port"
+  node ../../script/scittle-nrepl.js "$nrepl_port" "${srcs[@]}"
 }
 
 restart_loop start "$@"

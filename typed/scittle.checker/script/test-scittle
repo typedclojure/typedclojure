@@ -161,5 +161,7 @@ script/test-scittle \
   typed/clj.checker/src/typed/cljc/checker/check/try.cljc \
   typed/clj.checker/src/typed/cljc/checker/check/vector.cljc \
   typed/clj.checker/src/typed/cljc/checker/check_impl.cljc \
+  typed/scittle.checker/src/typed/scittle/checker/check.cljc \
+  typed/scittle.checker/src/typed/scittle/checker/check_form.cljc \
   typed/scittle.checker/src/typed/scittle/checker.cljc \
   -- typed/scittle.checker/test
