@@ -79,7 +79,7 @@
          (swap! all-extra-params assoc '~qpname '~extra-params)
          ~call-mname-defmacro
          (extend-protocol ~qpname
-           #?(:scittle ~'default :default Object) ;; TODO replace with AnyType
+           #?(:cljs ~'default :default Object) ;; TODO replace with AnyType
            (~qmname [ty# opts# ~@default-gs ~@extra-gs]
              (let [~default-f (fn rec#
                                 ([ty#] (rec# ty# opts#))

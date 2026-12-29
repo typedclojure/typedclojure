@@ -20,7 +20,6 @@
             [typed.clj.runtime.hmap-utils :as hmap-utils]
             clojure.core.typed.contract-ann))
 
-#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
 (t/defalias SeqNumber Long)
 
 (t/defalias ValidHMapKey
@@ -51,7 +50,7 @@
      :default (instance? typed.cljc.checker.impl_protocols.TCType a)))
 
 (defn assert-Type [t]
-  (assert (Type? t) [#?(:scittle (type t) :default (class t)) t])
+  (assert (Type? t) [(class t) t])
   t)
 
 ; similar for AnyType
@@ -335,12 +334,10 @@
   :compare-self
   {poly? vec})
 
-#?(:scittle nil :default (do
-(t/ann RClass->Class [(t/U RClass Instance) -> Class])
-(defn ^#?(:cljr Type :default Class) RClass->Class [rcls]
+#?(:clj (t/ann RClass->Class [(t/U RClass Instance) -> Class]))
+#?(:clj (defn ^#?(:cljr Type :default Class) RClass->Class [rcls]
   {:pre [((some-fn RClass? Instance?) rcls)]}
-  (coerce/symbol->Class (:the-class rcls)))
-))
+  (coerce/symbol->Class (:the-class rcls))))
 #?(:scittle (defn RClass->Class [_]
   (throw (ex-info "RClass->Class is not supported under Scittle" {}))))
 
@@ -391,11 +388,9 @@
   :methods
   [p/TCType])
 
-#?(:scittle nil :default (do
-(t/ann DataType->Class [DataType -> #?(:cljr Type :default Class)])
-(defn ^#?(:cljr Type :default Class) DataType->Class [dt]
-  (coerce/symbol->Class (:the-class dt)))
-))
+#?(:clj (t/ann DataType->Class [DataType -> #?(:cljr Type :default Class)]))
+#?(:clj (defn ^#?(:cljr Type :default Class) DataType->Class [dt]
+  (coerce/symbol->Class (:the-class dt))))
 #?(:scittle (defn DataType->Class [_]
   (throw (ex-info "DataType->Class is not supported under Scittle" {}))))
 
@@ -872,8 +867,7 @@
 (defn -hset [fixed & {:keys [complete?] :or {complete? true}}]
   (HSet-maker fixed complete?))
 
-#?(:scittle nil :default (do
-(u/def-type PrimitiveArray [jtype :- #?(:cljr Type :default Class),
+#?(:clj (u/def-type PrimitiveArray [jtype :- #?(:cljr Type :default Class),
                             input-type :- Type
                             output-type :- Type]
   "A Java Primitive array"
@@ -883,8 +877,7 @@
   :methods
   [p/TCType]
   :compare-self
-  {jtype #(.getName ^#?(:cljr Type :default Class) %)})
-))
+  {jtype #(.getName ^#?(:cljr Type :default Class) %)}))
 
 ;; Heterogeneous ops
 
@@ -1074,8 +1067,7 @@
      :pdot pdot
      :prest prest
      :regex regex
-     (throw #?(:scittle (js/Error. (str "Bad Function :kind " (pr-str kind)))
-               :default (Exception. (str "Bad Function :kind " (pr-str kind))))))
+     (throw (#?(:scittle js/Error. :default Exception.) (str "Bad Function :kind " (pr-str kind)))))
    (or (nil? rest)
        (Type? rest))
    (or (nil? drest)

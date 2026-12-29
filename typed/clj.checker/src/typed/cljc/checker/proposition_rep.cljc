@@ -15,7 +15,7 @@
             [typed.cljc.checker.type-rep :as r]
             [typed.cljc.checker.utils :as u])
   ;; FIXME should this import be a var, since IPathElem is a protocol?
-  #?(:clj (:import (typed.cljc.checker.path_rep IPathElem))))
+  (:import (typed.cljc.checker.path_rep IPathElem)))
 
 (t/defalias Proposition
   "A proposition"

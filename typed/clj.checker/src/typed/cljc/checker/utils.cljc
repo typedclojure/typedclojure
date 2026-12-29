@@ -15,8 +15,7 @@
             [clojure.set :as set]))
 
 (t/ann cs-gen-exn Exception)
-#?(:scittle (def cs-gen-exn (js/Error. "Constraint generation failed."))
-   :default (def cs-gen-exn (Exception. "Constraint generation failed.")))
+(def cs-gen-exn (#?(:scittle js/Error. :default Exception.) "Constraint generation failed."))
 
 (defmacro handle-cs-gen-failure [& body]
   `(try

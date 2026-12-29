@@ -35,7 +35,6 @@
            (typed.cljc.checker.object_rep Path EmptyObject NoObject)
            (typed.cljc.checker.path_rep NthPE NextPE ClassPE CountPE KeyPE KeysPE ValsPE KeywordPE SeqPE)))
 
-#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
 #?(:clj (set! *warn-on-reflection* true))
 
 ;; private to this namespace, for performance
@@ -148,7 +147,7 @@
   {:pre [(freesresult? fr)]
    :post [(freesresult? %)]}
   (->FreesResult (flip-variance-map (:frees fr))
-                (flip-variance-map (:idxs fr))))
+                 (flip-variance-map (:idxs fr))))
 
 (defn ^:private invariant-variances [fr]
   {:pre [(freesresult? fr)]
@@ -156,7 +155,7 @@
   (let [inv (fn [vs]
               (zipmap (keys vs) (repeat :invariant)))]
     (->FreesResult (inv (:frees fr))
-                  (inv (:idxs fr)))))
+                   (inv (:idxs fr)))))
 
 (t/ann combine-freesresults [FreesResult :* :-> FreesResult])
 (defn ^:private combine-freesresults [& frees]
@@ -164,7 +163,7 @@
   (reduce 
     (fn [r1 r2]
       (->FreesResult (combine-frees (:frees r1) (:frees r2))
-                    (combine-frees (:idxs r1) (:idxs r2))))
+                     (combine-frees (:idxs r1) (:idxs r2))))
     -empty-frees-result
     frees))
 
