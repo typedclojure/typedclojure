@@ -4,6 +4,8 @@
 - `emit-form` keeps the order of the entries of a map literal, so evaluating the emitted form runs their side effects in the order of the source
 - Fix internal error on unannotated `letfn` with no body statements (`Assert failed: (:op ast)`); it now reports the delayed `letfn requires annotation` error
 - Fix internal errors `No bounds for x...` throughout type checker
+- Fix internal error on every local variable in the experimental Scittle type checker, such as `(let [x 1] x)`
+- Fix the experimental Scittle type checker treating a `nil` test or `let` binding as unreachable, so `(or nil 3)` and `(if nil 1 3)` have type `3`, not `Nothing`
 - Add experimental Scittle type checker modules `typed.scittle.runtime` (`ann` records annotations at runtime), `typed.scittle.analyzer` and `typed.scittle.checker`, which check constants, vectors and annotated symbols
 - Add `clojure.lang.PersistentQueue` annotation with an element type parameter and alias `t/Queue`; `peek` and `pop` keep the element type of a queue
 - Fix internal error `ArityException` when checking free variables of a function type, such as while checking a polymorphic function application

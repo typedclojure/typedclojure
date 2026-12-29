@@ -323,16 +323,20 @@
         ay (gensym 'y)
         meta-field '_meta
         assertions (map #(do `(assert ~% [~@fields])) invariants)
+        ;; Scittle's deftype does not implement protocols for a type with a field named
+        ;; `type`, so such a field is named `type__` in the deftype. Keys and the
+        ;; maker's arguments keep the field's name.
+        slot (fn [fld] (if (= 'type fld) 'type__ fld))
         ;; The value of field fld of obj: the local when obj is this, a computed
         ;; lookup when there is one, and otherwise a field access.
         field-of (fn [obj fld]
                    (cond
                      (contains? compute-valAt (keyword fld)) ((eval (get compute-valAt (keyword fld))) obj)
-                     (= obj this) (symbol (str fld))
-                     :else (list '. obj (symbol (str "-" fld)))))]
+                     (= obj this) (symbol (str (slot fld)))
+                     :else (list '. obj (symbol (str "-" (slot fld))))))]
     `(do
        (declare ~maker)
-       (deftype ~name-sym [~@fields ~meta-field]
+       (deftype ~name-sym [~@(map slot fields) ~meta-field]
          ~'IEquiv
          (~'-equiv [~this ~that]
            (boolean (and (instance? ~name-sym ~that)

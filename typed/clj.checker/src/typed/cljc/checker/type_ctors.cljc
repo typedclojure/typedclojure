@@ -1978,6 +1978,17 @@
                        (r/JSUndefined? t1))))
          false
 
+         ;; under ClojureScript, nil is JSNull, but the falsy types are built
+         ;; from (Value nil), so they overlap
+         (and (impl/checking-clojurescript? opts)
+              (or (and (r/JSNull? t1)
+                       (r/Value? t2)
+                       (nil? (:val t2)))
+                  (and (r/JSNull? t2)
+                       (r/Value? t1)
+                       (nil? (:val t1)))))
+         true
+
         ;; already rules out free variables, so this is safe.
         ;; FIXME review this, I don't understand why it's a good idea, but
         ;; it fails tests if we remove it try something weaker like only put the

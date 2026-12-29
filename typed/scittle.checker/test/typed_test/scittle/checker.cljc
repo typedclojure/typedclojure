@@ -90,3 +90,25 @@
 (deftest check-unsupported-test
   (testing "an unsupported form is an error, not a crash"
     (is (re-find #"No type checking" (:error (c/check-form '(inc 1) nil opts))))))
+
+(deftest check-nil-test
+  (testing "a nil test is falsy, so an if has the type of its else branch"
+    (is (= '(Val 3) (ty '(if nil 1 3)))))
+  (testing "a let binding of nil does not make its body unreachable"
+    (is (= '(Val 3) (ty '(let [x nil] 3))))
+    (is (nil? (:error (c/check-form '(let [x nil] x) 'Nil opts)))))
+  (testing "or returns its first truthy argument, or its last argument"
+    (is (= '(Val 1) (ty '(or 1 3))))
+    (is (= '(Val 3) (ty '(or nil 3))))
+    (is (= 'JSnull (ty '(or false nil))))))
+
+(deftest check-local-test
+  (testing "a local of a local has the type of the first local"
+    (is (= '(Val 1) (ty '(let [x 1] (let [y x] y)))))
+    (is (= '(Val 2) (ty '(let [x 1 y 2] y)))))
+  (testing "a local is the type of its init in an if"
+    (is (= '(Val 1) (ty '(let [x 1] (if x x 2)))))))
+
+(deftest check-unsupported-fn-test
+  (testing "a fn is not supported yet, and is an error, not a crash"
+    (is (string? (:error (c/check-form '(fn [x] x) nil opts))))))
