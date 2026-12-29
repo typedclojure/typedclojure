@@ -868,8 +868,8 @@
   (HSet-maker fixed complete?))
 
 #?(:clj (u/def-type PrimitiveArray [jtype :- #?(:cljr Type :default Class),
-                            input-type :- Type
-                            output-type :- Type]
+                                    input-type :- Type
+                                    output-type :- Type]
   "A Java Primitive array"
   [(class? jtype)
    (Type? input-type)

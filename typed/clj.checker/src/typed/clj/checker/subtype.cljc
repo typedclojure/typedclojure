@@ -1055,7 +1055,7 @@
                     ; this is after the nil <: Protocol case, so just add non-protocol ancestors here
                     (subtypeA* A (r/make-ExactCountRange 0) t opts)
                     (subtypeA* A
-                               (c/In (cons (c/RClass-of #?(:scittle (type sval) :default (class sval)) opts)
+                               (c/In (cons (c/RClass-of (#?(:scittle type :default class) sval) opts)
                                            (cond
                                              ;keyword values are functions
                                              (keyword? sval) [(c/keyword->Fn sval opts)]
@@ -1216,6 +1216,11 @@
 
 ;;TODO replace hardcoding cases for unfolding Mu? etc. with a single case for unresolved types.
 ;;[(t/Set '[Type Type]) Type Type -> (t/Nilable (t/Set '[Type Type]))]
+(defn- obj-class
+  "The class of x, or its type under Scittle, which has no .getClass."
+  [^Object x]
+  (#?(:cljr .GetType :scittle type :default .getClass) x))
+
 (defn ^:private subtypeA* [A s t opts]
   {:pre [(r/AnyType? s)
          (r/AnyType? t)]
@@ -1237,7 +1242,7 @@
           (contains? A [s t]))
     A
     (let [A (conj A [s t])
-          short-circuit-same (if (identical? (#?(:cljr .GetType :scittle type :default .getClass) ^Object s) (#?(:cljr .GetType :scittle type :default .getClass) ^Object t))
+          short-circuit-same (if (identical? (obj-class s) (obj-class t))
                                (subtypeA*-same s t A opts)
                                unknown-result)]
       ;(prn "short-circuit-same" short-circuit-same)
@@ -1895,7 +1900,7 @@
                                                       (map coerce/Class->symbol)
                                                       (filter #{(:the-class s)}))
                                                 (c/Protocol-normal-extenders t opts))))
-                                 :cljs false)
+                                 :cljs (err/nyi-error "Protocol extenders under ClojureScript" opts))
         relevant-ancestor (some (fn [p] 
                                   (let [p (c/fully-resolve-type p opts)]
                                     (when (and ((some-fn r/Protocol? r/Satisfies?) p)
@@ -2011,7 +2016,7 @@
   (cond
     ; (U Integer Long) <: (U int long)
     (and 
-      (#{(c/RClass-of 'java.lang.Integer opts) (c/RClass-of 'java.lang.Long opts)} s)
+      (#{(c/RClass-of '#?(:cljr System.Int32 :default java.lang.Integer) opts) (c/RClass-of '#?(:cljr System.Int64 :default java.lang.Long) opts)} s)
       (#{(c/RClass-of 'int opts) (c/RClass-of 'long opts)} t))
     true
 

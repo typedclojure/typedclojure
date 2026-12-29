@@ -22,7 +22,7 @@
             [typed.cljc.checker.type-ctors :as c]
             [typed.cljc.checker.type-rep :as r]))
 
-#?(:clj (do
+#?(:cljs nil :default (do
 (defn normal-invoke [expr fexpr args expected {:keys [cfexpr cargs]}
                      {::vs/keys [#?(:cljr check-threadpool
                                     :default ^java.util.concurrent.ExecutorService check-threadpool)]
