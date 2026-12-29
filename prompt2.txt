@@ -1,0 +1,18 @@
+subtype:
+- fix reader cond whitespace
+- L1058: push in reader cond
+- L1240: factor out local helper to help readability
+- L1898 throw nyi error
+- 2014: add back cljr  support using qualified sym literal
+utils.cljc:
+- fix reader cond ws
+do.clj:
+- L49: revert if this does nothing
+invoke:
+- L25: use #?(:cljs nil :default...) order
+let.cljc
+- throw nyi isntead of nil default
+constant-type:
+- reader cond ws
+type-rep:
+- reader cond ws
