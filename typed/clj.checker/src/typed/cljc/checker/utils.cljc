@@ -442,10 +442,11 @@
   (-> ns meta :core.typed))
 
 (t/ann demunge-ns [(t/U t/Sym t/Str) -> t/Sym])
-#?(:scittle (defn demunge-ns [nsym]
-  (symbol (str nsym)))
-   :default (defn demunge-ns [nsym]
-  (symbol (repl/demunge (str nsym)))))
+(defn demunge-ns [nsym]
+  (-> nsym
+      str
+      #?@(:scittle [] :default [repl/demunge])
+      symbol))
 
 (def expr-type ::expr-type)
 

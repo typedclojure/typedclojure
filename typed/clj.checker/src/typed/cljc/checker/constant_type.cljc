@@ -51,7 +51,6 @@
                                        opts))
          :else (assert nil "TODO: base case of constant-type")))))
 
-
 #?(:clj (defn- Double->Type [^Double v opts]
   (ret
      (if (Double/isNaN v)

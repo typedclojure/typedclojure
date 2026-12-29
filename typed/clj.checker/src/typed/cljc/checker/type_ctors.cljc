@@ -876,7 +876,10 @@
 #?(:scittle (defn isa-DataType? [_] (throw (ex-info "isa-DataType? is not supported under Scittle" {}))))
 
 (t/ann ^:no-check isa-Record? [(t/U t/Sym Class) -> t/Any])
-#?(:clj (defn isa-Record? [sym-or-cls]
+#?(:scittle
+(defn isa-Record? [_] (throw (ex-info "isa-Record? is not supported under Scittle" {})))
+:default
+(defn isa-Record? [sym-or-cls]
   #_{:pre [((some-fn symbol? class?) sym-or-cls)]}
   (let [cls (if (symbol? sym-or-cls)
               (coerce/symbol->Class sym-or-cls)
@@ -885,8 +888,8 @@
     (if (identical? cls clojure.lang.IRecord)
       false
       #?(:cljr (.IsAssignableFrom clojure.lang.IRecord cls)
-         :default (.isAssignableFrom clojure.lang.IRecord cls))))))
-#?(:scittle (defn isa-Record? [_] (throw (ex-info "isa-Record? is not supported under Scittle" {}))))
+         :default (.isAssignableFrom clojure.lang.IRecord cls)))))
+)
 
 (t/ann ^:no-check Record->HMap [DataType t/Any -> r/Type])
 (defn Record->HMap [r opts]
@@ -2828,8 +2831,7 @@
             c))
     c))
 
-#?(:scittle
-(defn- mapv!= [coll f]
+#?(:scittle (defn- mapv!= [coll f]
   (when-not (nil? coll)
     (loop [i 0, s (seq coll), acc nil]
       (if s
