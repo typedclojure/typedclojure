@@ -142,9 +142,8 @@
                 (contains? (:opts expected) :blame-form) (-> expected :opts :blame-form)
                 (contains? opt :blame-form) (:blame-form opt)
                 (contains? opt :form) form
-                :else (if-some [f (some-> current-expr (ast-u/emit-form-fn opts))]
-                        f
-                        '<NO-FORM>))
+                :else (or (some-> current-expr (ast-u/emit-form-fn opts))
+                          '<NO-FORM>))
          msg (str (when-some [msg-fn (some-> (or (-> expected :opts :msg-fn)
                                                  (:msg-fn opt))
                                              eval)]
