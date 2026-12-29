@@ -19,8 +19,11 @@
             (alias 'host 'typed.clj.analyzer))
    :cljr (do (create-ns 'typed.cljr.analyzer)
              (alias 'host 'typed.cljr.analyzer))
+   :scittle (do (create-ns 'typed.scittle.analyzer)
+                (alias 'host 'typed.scittle.analyzer))
    :default (throw (ex-info "Unsupported platform" {})))
 
+#?(:clj (do
 (defn maybe-static-field [[_ class sym]]
   (when-let [{:keys [flags type name]} (u/static-field class sym)]
     {:op          :static-field
@@ -271,3 +274,4 @@
         ast))
 
     ast))
+))

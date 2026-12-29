@@ -29,7 +29,7 @@
   "Like typed.cljc.analyzer.passes.constant-lifter/constant-lift but
    transforms also :var nodes where the var has :const in the metadata
    into :const nodes and preserves tag info"
-  {:pass-info {:walk :post :depends #{} :after #{#'elide-meta/elide-meta #'analyze-host-expr/analyze-host-expr}}}
+  {:pass-info {:walk :post :depends #{} :after #{#'elide-meta/elide-meta #?@(:clj [#'analyze-host-expr/analyze-host-expr])}}}
   [ast opts]
   (merge (constant-lift* ast opts)
          (select-keys ast [:tag :o-tag :return-tag :arglists])))

@@ -10,10 +10,17 @@
 ;; via ./script/regen-kondo.sh
 ;; the canonical version is in the src folder
 (ns ^:typed.clojure ^:no-doc clojure.core.typed.contract-utils
-  (:require [typed.cljc.runtime.perf-utils :as perf]))
+  (:refer-clojure :exclude [volatile?])
+  #?@(:scittle [] :default [(:require [typed.cljc.runtime.perf-utils :as perf])]))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Constraint shorthands
+
+(defn volatile?
+  "True when x is a volatile: a clojure.lang.Volatile on the JVM."
+  [x]
+  #?(:clj (instance? clojure.lang.Volatile x)
+     :default (clojure.core/volatile? x)))
 
 (defn every-c? [c]
   #(every? c %))
@@ -26,11 +33,12 @@
 (defn hvector-c? [& ps]
   (every-pred vector?
               (fn [v]
-                (perf/reduce (fn [res p el]
-                               (if (p el)
-                                 res
-                                 (reduced false)))
-                             true ps v))))
+                #?(:scittle (every? identity (map (fn [p el] (p el)) ps v))
+                   :default (perf/reduce (fn [res p el]
+                                           (if (p el)
+                                             res
+                                             (reduced false)))
+                                         true ps v)))))
 
 (defn reduced-c? [c]
   (fn [r]
@@ -44,6 +52,9 @@
       (c r))))
 
 (defrecord OptionalKey [k])
+
+;; the record's class, tested with instance? on both platforms
+(def ^:private optional-key-type (type (->OptionalKey nil)))
 
 (defn optional [k]
   (->OptionalKey k))
@@ -61,7 +72,7 @@
                   (every? identity 
                     (for [[k vc] (partition 2 key-vals)]
                       (cond
-                        (instance? OptionalKey k) (optional-check m (:k k) vc)
+                        (instance? optional-key-type k) (optional-check m (:k k) vc)
                         :else (mandatory-check m k vc))))))))
 
 (defn hash-c? [ks-c? vs-c?]

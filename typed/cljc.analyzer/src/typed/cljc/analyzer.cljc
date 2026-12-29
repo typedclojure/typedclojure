@@ -18,6 +18,7 @@
       :default []))
 
 ;; clojure 1.9 compat
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
 #?(:clj (do (create-ns 'typed.clojure)
             (alias 't 'typed.clojure)))
 

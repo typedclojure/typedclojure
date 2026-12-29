@@ -21,8 +21,10 @@
             [typed.clj.analyzer.passes.analyze-host-expr :as analyze-host-expr]
             [typed.clj.analyzer.passes.infer-tag :as infer-tag]
             [typed.clj.analyzer.utils :as ju])
-  (:import (clojure.lang IFn)))
+  #?(:clj (:import (clojure.lang IFn))))
 
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
+#?(:clj (do
 (defmulti -validate (fn [ast opts] (:op ast)))
 
 (defmethod -validate :maybe-class
@@ -295,3 +297,4 @@
       tag (assoc :tag (validate-tag' :tag tag ast opts))
       o-tag (assoc :o-tag (validate-tag' :o-tag o-tag ast opts))
       return-tag (assoc :return-tag (validate-tag' :return-tag return-tag ast opts)))))
+))

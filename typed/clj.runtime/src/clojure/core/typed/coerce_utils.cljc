@@ -7,14 +7,15 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure ^:no-doc clojure.core.typed.coerce-utils
-  (:require [typed.clojure :as t]
+  (:require #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
             [clojure.string :as str]
-            #?(:cljr [clojure.clr.io] :default [clojure.java.io :as io])
-            [clojure.core.typed.current-impl :as impl])
-  (:import (clojure.lang RT Var)))
+            #?@(:scittle [] :cljr [[clojure.clr.io]] :default [[clojure.java.io :as io]])
+            #?@(:scittle [] :default [[clojure.core.typed.current-impl :as impl]]))
+  #?@(:scittle [] :default [(:import (clojure.lang RT Var))]))
 
-(t/ann symbol->Class [t/Sym -> #?(:cljr Type :default Class)])
-(defn symbol->Class 
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
+#?(:scittle nil :default (t/ann symbol->Class [t/Sym -> #?(:cljr Type :default Class)]))
+#?(:scittle nil :default (defn symbol->Class 
   "Returns the Class represented by the symbol. Works for
   primitives (eg. byte, int). Does not further resolve the symbol."
   [sym]
@@ -47,13 +48,19 @@
     boolean Boolean
     char Char
     ])
-    (RT/classForName (str sym))))
+    (RT/classForName (str sym)))))
 
-(t/ann Class->symbol [#?(:cljr Type :default Class) -> t/Sym])
-(defn Class->symbol [^#?(:cljr Type :default Class) cls]
+#?(:scittle nil :default (t/ann Class->symbol [#?(:cljr Type :default Class) -> t/Sym]))
+#?(:scittle nil :default (defn Class->symbol [^#?(:cljr Type :default Class) cls]
   #_{:pre [(class? cls)]
      :post [(symbol? %)]}
-  (symbol (#?(:cljr .FullName :default .getName) cls)))
+  (symbol (#?(:cljr .FullName :default .getName) cls))))
+
+;; Scittle has no Class objects, so these throw when the checker needs one.
+#?(:scittle (defn symbol->Class [_]
+  (throw (ex-info "symbol->Class is not supported under Scittle" {}))))
+#?(:scittle (defn Class->symbol [_]
+  (throw (ex-info "Class->symbol is not supported under Scittle" {}))))
 
 (t/ann var->symbol [t/AnyVar -> t/Sym])
 (defn var->symbol [^Var var]
@@ -68,8 +75,8 @@
    :post [(symbol? %)]}
   (symbol kw))
 
-(t/ann ns->file [t/Sym t/Any -> t/Str])
-(defn ns->file [nsym opts]
+#?(:scittle nil :default (t/ann ns->file [t/Sym t/Any -> t/Str]))
+#?(:scittle nil :default (defn ns->file [nsym opts]
   {:pre [(symbol? nsym)]
    :post [(string? %)]}
   ;copied basic approach from tools.emitter.jvm
@@ -87,10 +94,10 @@
                       :cljs [".cljs"]))
               (str f ".cljc"))]
     (cond-> p
-      (str/starts-with? p "/") (subs 1))))
+      (str/starts-with? p "/") (subs 1)))))
 
 ;; no equivalent of io/resource for CLR 
-#?(:cljr nil :default (do
+#?(:cljr nil :scittle nil :default (do
 (t/ann ns->URL [t/Sym t/Any -> (t/Nilable java.net.URL)])
 
 (defn ns->URL ^java.net.URL [nsym opts]
