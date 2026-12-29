@@ -651,7 +651,9 @@
     (boolean? v) [4 :boolean]
     (number? v) [5 :number]
     (char? v) [6 :char]
-    #?@(:clj [(class? v) [7 :class]])
+    #?@(:clj [
+    (class? v) [7 :class]
+    ])
     (map? v) [8 :map]
     (vector? v) [9 :vector]
     (seq? v) [10 :seq]

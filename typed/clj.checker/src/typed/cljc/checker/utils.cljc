@@ -53,7 +53,8 @@
 
 #?(:clj (t/def ^:const default-xor :- Long, 1))
 
-#?(:clj (t/tc-ignore
+#?(:clj
+(t/tc-ignore
 
 (defmacro or-non-zero
   ([] 0)
@@ -551,7 +552,4 @@
 (defn should-runtime-infer-ns?
   [ns]
   (ns-has-feature? ns :runtime-infer))
-
-(defn expr->checker [expr]
-  (get-in expr ))
 ))

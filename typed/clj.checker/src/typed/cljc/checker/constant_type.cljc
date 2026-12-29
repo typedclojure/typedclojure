@@ -156,4 +156,5 @@
       :clojure (ret (c/RClass-of-with-unknown-params (class bse) opts))
       :cljs (cond
               (number? bse) (ret (r/JSNumber-maker))
-              :else (assert nil "TODO: base case of constant-type")))))))
+              :else (assert nil "TODO: base case of constant-type"))))))
+)
