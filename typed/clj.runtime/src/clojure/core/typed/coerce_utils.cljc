@@ -102,7 +102,6 @@
 ;; no equivalent of io/resource for CLR 
 #?(:cljr nil :cljs nil :default (do
 (t/ann ns->URL [t/Sym t/Any -> (t/Nilable java.net.URL)])
-))
 
 (defn ns->URL ^java.net.URL [nsym opts]
   {:pre [(symbol? nsym)]
@@ -111,6 +110,7 @@
            %)]}
   (let [p (ns->file nsym opts)]
     (io/resource p)))
+))
 
 (t/ann sym->kw [t/Sym -> t/Kw])
 (defn sym->kw [sym]
