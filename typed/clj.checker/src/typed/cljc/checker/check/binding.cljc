@@ -7,7 +7,7 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure typed.cljc.checker.check.binding
-  (:require [clojure.core.typed.util-vars :as vs]
+  (:require [clojure.core.typed.util-vars #?(:scittle :as-alias :default :as) vs]
             [typed.cljc.checker.check :as check]
             [typed.cljc.checker.utils :as u]))
 

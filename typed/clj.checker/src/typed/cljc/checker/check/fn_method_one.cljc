@@ -50,6 +50,7 @@
 ;
 ;
 ;[MethodExpr Function -> {:ftype Function :cmethod Expr}]
+#?(:clj (do
 (defn check-fn-method1 [method {:keys [dom rest drest kws prest pdot] :as expected}
                         {:keys [recur-target-fn] :as opt}
                         {::check/keys [check-expr] :as opts}]
@@ -253,3 +254,4 @@
         _ (assert (every? (comp r/TCResult? u/expr-type) (:params cmethod)))]
      {:ftype ftype
       :cmethod cmethod}))
+))

@@ -1,5 +1,14 @@
 (ns ^:typed.clojure typed.cljc.checker.test-utils
-  (:require [clojure.core.typed.errors :as err]))
+  (:require [clojure.core.typed.current-impl :as impl]
+            [clojure.core.typed.errors :as err]
+            [typed.cljc.runtime.env :as env]))
+
+(defn fresh-opts
+  "Options for a fresh checker state, for tests. The current impl is ClojureScript
+  under Scittle and Clojure otherwise."
+  []
+  {impl/current-impl-kw #?(:scittle impl/clojurescript :default impl/clojure)
+   ::env/checker (env/init-checker)})
 
 (defn tc-e 
   "Type check an an expression in namespace that :refer's

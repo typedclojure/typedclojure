@@ -7,9 +7,10 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.type-ctors
-  (:refer-clojure :exclude [defrecord replace type #?(:clj requiring-resolve) repeatedly])
-  (:require [clojure.core.cache :as cache]
-            [typed.clojure :as t]
+  (:refer-clojure :exclude [defrecord replace type #?(:clj requiring-resolve) repeatedly
+                            #?@(:scittle [class? bases])])
+  (:require #?(:clj [clojure.core.cache :as cache])
+            #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
             [clojure.string :as str]
             [typed.cljc.runtime.env-utils :as env-utils]
             [typed.cljc.runtime.env :as env]
@@ -20,8 +21,8 @@
             [clojure.core.typed.current-impl :as impl]
             [clojure.core.typed.errors :as err]
             [clojure.core.typed.util-vars :as vs]
-            [clojure.reflect :as reflect]
-            [clojure.repl :as repl]
+            #?(:clj [clojure.reflect :as reflect])
+            #?(:clj [clojure.repl :as repl])
             [clojure.set :as set]
             [typed.cljc.runtime.perf-utils :as perf :refer [vrepeatedly]]
             [typed.clj.checker.rclass-env :as rcls]
@@ -40,29 +41,26 @@
             [typed.cljc.checker.utils :as u :refer [OR AND]]
             [typed.clj.runtime.hmap-utils :as hmap-utils]
             typed.cljc.checker.coerce-ann)
-  (:import (clojure.lang ASeq)
-           #?(:clj java.lang.reflect.Modifier)
-           (typed.cljc.checker.type_rep HeterogeneousMap Poly TypeFn TApp Value
-                                        Union Intersection F Function Mu B KwArgs KwArgsSeq KwArgsArray
-                                        RClass Bounds Name Scope CountRange Intersection DataType
-                                        JSNominal Protocol GetType HSequential
-                                        HSet AssocType TypeOf MergeType
-                                        NotType Intersection Union FnIntersection
-                                        DottedPretype Function JSNominal
-                                        PrimitiveArray DataType Satisfies Instance Poly
-                                        Mu HeterogeneousMap
-                                        CountRange Name Value Top Wildcard Unchecked TopFunction B F Result
-                                        TCResult TCError
-                                        JSNumber CLJSInteger JSObject JSString ArrayCLJS
-                                        JSBoolean AssocType GetType KwArgsSeq KwArgs HSequential HSet
-                                        JSUndefined JSNull JSSymbol JSObj TypeOf SymbolicClosure Regex
-                                        MatchType)
-           (typed.cljc.checker.proposition_rep NoProposition TopProposition BotProposition TypeProposition NotTypeProposition
-                                               ImpProposition AndProposition OrProposition PropositionSet)
-           (typed.cljc.checker.object_rep NoObject EmptyObject Path)
-           (typed.cljc.checker.path_rep KeyPE KeysPE ValsPE ClassPE NthPE CountPE KeywordPE SeqPE)))
+  (:import #?(:clj (clojure.lang ASeq))
+           #?(:clj (java.lang.reflect Modifier))
+           (typed.cljc.checker.type_rep ArrayCLJS AssocType B Bounds CLJSInteger CountRange
+                                        DataType DottedPretype F FnIntersection Function GetType HSequential HSet
+                                        HeterogeneousMap Instance Intersection JSBoolean JSNominal JSNull JSNumber
+                                        JSObj JSObject JSString JSSymbol JSUndefined KwArgs KwArgsArray KwArgsSeq
+                                        MatchType MergeType Mu Name NotType Poly Protocol RClass Regex Result Satisfies
+                                        Scope SymbolicClosure TApp TCError TCResult Top TopFunction TypeFn TypeOf
+                                        Unchecked Union Value Wildcard)
+           #?(:clj (typed.cljc.checker.type_rep PrimitiveArray))
+           (typed.cljc.checker.proposition_rep AndProposition BotProposition ImpProposition
+                                               NoProposition NotTypeProposition OrProposition PropositionSet TopProposition
+                                               TypeProposition)
+           (typed.cljc.checker.object_rep EmptyObject NoObject Path)
+           (typed.cljc.checker.path_rep ClassPE CountPE KeyPE KeysPE KeywordPE NthPE SeqPE ValsPE)))
 
-(set! *warn-on-reflection* true)
+#?(:scittle nil :default (set! *warn-on-reflection* true))
+
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
+#?(:scittle (defn- bases [_] (throw (ex-info "bases is not supported under Scittle" {}))))
 
 (t/ann ^:no-check with-original-names [r/Type (t/U t/Sym (t/Seqable t/Sym)) -> r/Type])
 (defn- with-original-names [t names]
@@ -79,12 +77,13 @@
               (string? s))]
     :post [(simple-symbol? %)]}
    (with-meta
-     (clojure.lang.Symbol/intern
-       nil
-       #?(:cljr (str (name s) (.ToString (clojure.lang.RT/nextID)))
-          :default (-> (clojure.lang.RT/nextID)
-                       (Integer/toString)
-                       (->> (str (name s))))))
+     #?(:scittle (symbol (str (name s) (str (gensym ""))))
+        :default (clojure.lang.Symbol/intern
+                   nil
+                   #?(:cljr (str (name s) (.ToString (clojure.lang.RT/nextID)))
+                      :default (-> (clojure.lang.RT/nextID)
+                                   (Integer/toString)
+                                   (->> (str (name s)))))))
      {:original-name s}))
   ([s hint]
    {:pre [(or (simple-symbol? s)
@@ -92,12 +91,13 @@
           (string? hint)]
     :post [(simple-symbol? %)]}
    (with-meta
-     (clojure.lang.Symbol/intern
-       nil
-       #?(:cljr (str (name s) hint (.ToString (clojure.lang.RT/nextID)))
-          :default (-> (clojure.lang.RT/nextID)
-                       (Integer/toString)
-                       (->> (str (name s) hint)))))
+     #?(:scittle (symbol (str (name s) hint (str (gensym ""))))
+        :default (clojure.lang.Symbol/intern
+                   nil
+                   #?(:cljr (str (name s) hint (.ToString (clojure.lang.RT/nextID)))
+                      :default (-> (clojure.lang.RT/nextID)
+                                   (Integer/toString)
+                                   (->> (str (name s) hint))))))
      {:original-name s})))
 
 (declare Un make-Union make-Intersection fully-resolve-type fully-resolve-non-rec-type flatten-unions)
@@ -152,7 +152,7 @@
     (r/Value? t) (when (hmap-utils/valid-hmap-key-value? (:val t)) t)
   ))
 (defn upcast-PrimitiveArray [^PrimitiveArray t opts]
-  (RClass-of clojure.lang.Seqable [(-name 'typed.clojure/NilableNonEmptySeq (.output-type t))] opts))
+  (RClass-of 'clojure.lang.Seqable [(-name 'typed.clojure/NilableNonEmptySeq (.output-type t))] opts))
 
 ; Partial HMaps do not record absence of fields, only subtype to (APersistentMap t/Any t/Any)
 (t/ann ^:no-check upcast-hmap* 
@@ -326,11 +326,11 @@
        (cond->
          [(impl/impl-case opts
             :clojure (case kind
-                       :vector (RClass-of clojure.lang.APersistentVector [tp] opts)
+                       :vector (RClass-of 'clojure.lang.APersistentVector [tp] opts)
                        :seq (-name 'typed.clojure/ASeq tp)
-                       :list (RClass-of clojure.lang.PersistentList [tp] opts)
-                       :sequential (In [(RClass-of clojure.lang.IPersistentCollection [tp] opts)
-                                        (RClass-of clojure.lang.Sequential opts)]
+                       :list (RClass-of 'clojure.lang.PersistentList [tp] opts)
+                       :sequential (In [(RClass-of 'clojure.lang.IPersistentCollection [tp] opts)
+                                        (RClass-of 'clojure.lang.Sequential opts)]
                                        opts))
             :cljs (case kind
                     :vector (-name 'typed.clojure/Vec tp)
@@ -367,7 +367,7 @@
       (assert (<= min-count max-count)))
     (In [(r/make-CountRange min-count max-count)
          (impl/impl-case opts
-           :clojure (RClass-of ASeq [ss] opts)
+           :clojure (RClass-of 'clojure.lang.ASeq [ss] opts)
            :cljs (Protocol-of 'cljs.core/ISeq [ss] opts))]
         opts)))
 
@@ -377,7 +377,10 @@
   (t/Map (t/Set r/Type) r/Type))
 
 (t/ann ^:no-check initial-Un-cache TypeCache)
-(def initial-Un-cache (cache/lu-cache-factory {} :threshold 256))
+(def initial-Un-cache
+  ;; Scittle has no clojure.core.cache, so its cache is an unbounded atom.
+  #?(:scittle (atom {})
+     :default (cache/lu-cache-factory {} :threshold 256)))
 
 (declare flatten-intersections)
 
@@ -568,7 +571,11 @@
 (t/ann ^:no-check In [(t/Seqable r/Type) t/Any :-> r/Type])
 (defn In [types opts]
   {:post [(r/Type? %)]}
-  (let [res (let [ts (flatten-intersections (eduction (map (comp #(fully-resolve-type % opts) r/assert-Type)) types))]
+  (let [res (let [ts (flatten-intersections
+                       (eduction (map (comp #?(:scittle identity ; members of the base env's intersections refer back to them, see requires-resolving?
+                                               :default #(fully-resolve-type % opts))
+                                            r/assert-Type))
+                                 types))]
               (cond
                 ; empty intersection is Top
                 (empty? ts) r/-any
@@ -774,7 +781,7 @@
   {:pre [(symbol? sym)]
    :post [((some-fn symbol? nil?) %)]}
   (impl/assert-clojure opts)
-  (let [clstr (repl/demunge (str sym))
+  (let [clstr #?(:scittle (str sym) :default (repl/demunge (str sym)))
         ;; replace final dot with /
         varstr (str/replace clstr #"\.([^.]+)$" "/$1")
         var-sym (symbol varstr)]
@@ -793,7 +800,8 @@
 
 (t/ann Protocol-normal-extenders [(t/U Satisfies Protocol) t/Any -> (t/Set (t/U nil Class))])
 (defn Protocol-normal-extenders [p opts]
-  (set (extenders @(resolve-Protocol p opts))))
+  #?(:scittle (throw (ex-info "Protocol-normal-extenders is not supported under Scittle" {}))
+     :default (set (extenders @(resolve-Protocol p opts)))))
 
 (t/ann ^:no-check Protocol-of [t/Sym (t/Seqable r/Type) :? t/Any -> r/Type])
 (defn Protocol-of
@@ -855,6 +863,8 @@
 
 (t/ann ^:no-check isa-DataType? [(t/U t/Sym Class) -> t/Any])
 (defn isa-DataType? [sym-or-cls]
+  #?(:scittle (throw (ex-info "isa-DataType? is not supported under Scittle" {}))
+     :default (do
   #_{:pre [((some-fn symbol? class?) sym-or-cls)]}
   (let [cls (if (symbol? sym-or-cls)
               (coerce/symbol->Class sym-or-cls)
@@ -862,10 +872,13 @@
                   sym-or-cls))]
     (if (identical? cls clojure.lang.IType)
       false
-      (#?(:cljr .IsAssignableFrom :default .isAssignableFrom) clojure.lang.IType cls))))
+      (#?(:cljr .IsAssignableFrom :default .isAssignableFrom) clojure.lang.IType cls)))
+)))
 
 (t/ann ^:no-check isa-Record? [(t/U t/Sym Class) -> t/Any])
 (defn isa-Record? [sym-or-cls]
+  #?(:scittle (throw (ex-info "isa-Record? is not supported under Scittle" {}))
+     :default (do
   #_{:pre [((some-fn symbol? class?) sym-or-cls)]}
   (let [cls (if (symbol? sym-or-cls)
               (coerce/symbol->Class sym-or-cls)
@@ -874,7 +887,8 @@
     (if (identical? cls clojure.lang.IRecord)
       false
       #?(:cljr (.IsAssignableFrom clojure.lang.IRecord cls)
-         :default (.isAssignableFrom clojure.lang.IRecord cls)))))
+         :default (.isAssignableFrom clojure.lang.IRecord cls))))
+)))
 
 (t/ann ^:no-check Record->HMap [DataType t/Any -> r/Type])
 (defn Record->HMap [r opts]
@@ -1175,8 +1189,8 @@
         cache-key rcls]
     (or (when supers-cache (@supers-cache cache-key))
         (let [cls (-> the-class coerce/symbol->Class)]
-          (if (identical? Object cls)
-            (sorted-set (RClass-of Object opts))
+          (if (identical? #?(:scittle nil :default Object) cls)
+            (sorted-set (RClass-of 'java.lang.Object opts))
             (let [replacements (if rclass?
                                  (RClass-replacements* rcls opts)
                                  {})
@@ -1199,7 +1213,7 @@
                                        (let [t (fully-resolve-type t opts)]
                                          (-> res (conj t) (into (RClass-supers* t opts))))))
                                    res replacements)
-                        (conj res (RClass-of Object opts))
+                        (conj res (RClass-of 'java.lang.Object opts))
                         (into res (when rclass? (RClass-unchecked-ancestors* rcls opts))))
                   ;;FIXME just need to do this once generically at RClass declaration
                   _ (when-some [rclass-ancestor-groups (not-empty
@@ -1647,7 +1661,7 @@
   (p/-requires-resolving? ty opts))
 
 (t/ann ^:no-check resolve-Name [Name t/Any -> r/Type])
-(let [resolve-name* (delay (requiring-resolve 'typed.cljc.checker.name-env/resolve-name*))]
+(let [resolve-name* (delay (requiring-resolve 'typed.cljc.checker.name-env/resolve-name-now))]
   (defn resolve-Name [nme opts]
     {:pre [(r/Name? nme)]
      :post [(r/Type? %)]}
@@ -1734,11 +1748,12 @@
 
 (t/ann ^:no-check Value->Class [Value -> (t/Option #?(:cljr Type :default Class))])
 (defn Value->Class ^#?(:cljr Type :default Class) [tval]
-  {:post [(t/tc-ignore
-            (or (class? %)
-                (nil? %)))]}
-  ;; workaround bug with paths
-  (class (:val tval)))
+  #?(:scittle {}
+     :default {:post [(t/tc-ignore
+                        (or (class? %)
+                            (nil? %)))]})
+  #?(:scittle (throw (ex-info "Value->Class is not supported under Scittle" {}))
+     :default (class (:val tval)))) ;; workaround bug with paths
 
 (t/ann keyword-value? [t/Any -> t/Any])
 (defn keyword-value? [val]
@@ -1868,7 +1883,7 @@
            record-and-iseq? (fn [r s]
                               (and (r/Record? r)
                                    (ind/subtype? s (impl/impl-case opts
-                                                     :clojure (RClass-of clojure.lang.ISeq [r/-any] opts)
+                                                     :clojure (RClass-of 'clojure.lang.ISeq [r/-any] opts)
                                                      :cljs (Protocol-of 'cljs.core/ISeq [r/-any] opts))
                                                  opts)))]
        (cond 
@@ -1923,6 +1938,7 @@
          ;             (some (complement :interface) [t1-flags t2-flags])))
          ;      (or (ind/subtype? t1 t2)
          ;          (ind/subtype? t2 t1))
+         #?@(:scittle [] :default [
          (and (r/RClass? t1)
               (r/RClass? t2))
          (if (= (:the-class t1)
@@ -1957,6 +1973,7 @@
                ; classes, there is no possibility of overlap
                (not (or c1-interface? c2-interface?)) false
                :else true)))
+         ])
 
          (and (impl/checking-clojurescript? opts)
               (or (and (r/JSNull? t1)
@@ -1964,6 +1981,17 @@
                   (and (r/JSNull? t2)
                        (r/JSUndefined? t1))))
          false
+
+         ;; under ClojureScript, nil is JSNull, but the falsy types are built
+         ;; from (Value nil), so they overlap
+         (and (impl/checking-clojurescript? opts)
+              (or (and (r/JSNull? t1)
+                       (r/Value? t2)
+                       (nil? (:val t2)))
+                  (and (r/JSNull? t2)
+                       (r/Value? t1)
+                       (nil? (:val t1)))))
+         true
 
         ;; already rules out free variables, so this is safe.
         ;; FIXME review this, I don't understand why it's a good idea, but
@@ -2728,7 +2756,7 @@
                           (disj (RClass-supers* t opts)
                                 ;; stop at top of class hierarchy to prevent
                                 ;; infinite recursion
-                                (RClass-of Object opts))))))
+                                (RClass-of 'java.lang.Object opts))))))
 
 (defn -tapp [op & rands]
   (r/TApp-maker op (seq rands)))
@@ -2776,20 +2804,27 @@
   (extend MergeType p/IResolve {:-resolve resolve-Merge})
   (extend TypeOf p/IResolve {:-resolve resolve-TypeOf})
   (extend MatchType p/IResolve {:-resolve resolve-Match})
-  (extend Object p/IResolve {:-resolve (fn [t opts] t)}))
+  #?(:scittle (extend-protocol p/IResolve default (-resolve [t opts] t))
+     :default (extend Object p/IResolve {:-resolve (fn [t opts] t)})))
 
 (t/tc-ignore
   (let [T (fn [_ _] true)
         F (fn [_ _] false)]
     (extend Name p/IRequiresResolving {:-requires-resolving? T})
     (extend TApp p/IRequiresResolving {:-requires-resolving? (fn [ty opts]
-                                                               (not (r/F? (fully-resolve-type (:rator ty) opts))))})
+                                                               (let [rator (fully-resolve-type (:rator ty) opts)]
+                                                                 (not (or (r/F? rator)
+                                                                          ;; under Scittle, applications of protocols stay nominal:
+                                                                          ;; the base annotations' protocols refer back to the aliases
+                                                                          ;; that apply them, which would never resolve
+                                                                          #?(:scittle (r/Protocol? rator) :default false)))))})
     (extend GetType p/IRequiresResolving {:-requires-resolving? Get-requires-resolving?})
     (extend MergeType p/IRequiresResolving {:-requires-resolving? Merge-requires-resolving?})
     (extend Mu p/IRequiresResolving {:-requires-resolving? T})
     (extend TypeOf p/IRequiresResolving {:-requires-resolving? T})
     (extend MatchType p/IRequiresResolving {:-requires-resolving? Match-can-resolve?})
-    (extend Object p/IRequiresResolving {:-requires-resolving? F})))
+    #?(:scittle (extend-protocol p/IRequiresResolving default (-requires-resolving? [t opts] (F t opts)))
+       :default (extend Object p/IRequiresResolving {:-requires-resolving? F}))))
 
 ;; =====================================================
 ;; Fold defaults
@@ -2818,24 +2853,21 @@
 
 (defn- mapv!= [coll f]
   (when-not (nil? coll)
-    (let [it #?(:cljr (.GetEnumerator ^System.Collections.IEnumerable coll)
-                :default (.iterator ^Iterable coll))]
-      (loop [i 0, acc nil]
-        (if #?(:cljr (.MoveNext it)
-               :default (.hasNext it))
-          (let [old #?(:cljr (.Current it)
-                       :default (.next it))
-                new (f old)]
-            (recur (inc i)
-                   (if (nil? acc)
-                     (if (identical? old new)
-                       acc
-                       (conj (if (vector? coll)
-                               (subvec coll 0 i)
-                               (into [] (take i) coll))
-                             new))
-                     (conj acc new))))
-          (or acc coll))))))
+    (loop [i 0, s (seq coll), acc nil]
+      (if s
+        (let [old (first s)
+              new (f old)]
+          (recur (inc i)
+                 (next s)
+                 (if (nil? acc)
+                   (if (identical? old new)
+                     acc
+                     (conj (if (vector? coll)
+                             (subvec coll 0 i)
+                             (into [] (take i) coll))
+                           new))
+                   (conj acc new))))
+        (or acc coll)))))
 
 (add-default-fold-case NotType
                        (fn [ty]
@@ -2908,11 +2940,11 @@
                            ;;TODO variance
                            [:rands mapv!= type-rec])))
 
-(add-default-fold-case PrimitiveArray
+#?(:clj (add-default-fold-case PrimitiveArray
                        (fn [ty]
                          (r/update-PrimitiveArray ty
                            [:input-type type-rec]
-                           [:output-type type-rec])))
+                           [:output-type type-rec]))))
 
 (defn visit-args+variances [args variances type-rec]
   (return-if-changed

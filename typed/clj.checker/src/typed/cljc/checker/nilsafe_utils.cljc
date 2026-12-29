@@ -8,7 +8,7 @@
 
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.nilsafe-utils
   (:require [clojure.set :as set]
-            [typed.clojure :as t]))
+            #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])))
 
 (t/ann ^:no-check set-union 
        (t/All [x]
