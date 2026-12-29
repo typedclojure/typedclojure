@@ -42,11 +42,12 @@
 ; idxs : VarianceMap
 (defrecord FreesResult [frees idxs])
 
-(defn- freesresult? [x] (instance? FreesResult x))
+(defn- FreesResult? [x] (instance? FreesResult x))
 
 (def ^:private -empty-frees-result (->FreesResult {} {}))
 
 (defn ^:private empty-frees-result? [fr]
+  {:pre [(FreesResult? fr)]}
   (and (empty? (:frees fr))
        (empty? (:idxs fr))))
 
@@ -83,14 +84,16 @@
 (defn fv-variances
   "Map of frees to their variances"
   [t opts]
-  {:post [(variance-map? %)]}
+  {:pre [(r/AnyType? t)]
+   :post [(variance-map? %)]}
   (:frees (frees t opts)))
 
 (t/ann idx-variances [r/AnyType -> VarianceMap])
 (defn idx-variances 
   "Map of indexes to their variances"
   [t opts]
-  {:post [(variance-map? %)]}
+  {:pre [(r/AnyType? t)]
+   :post [(variance-map? %)]}
   (:idxs (frees t opts)))
 
 (t/ann free-variances [r/AnyType t/Any -> '{:frees VarianceMap
@@ -98,7 +101,8 @@
 (defn free-variances
   "Variances of all type and index variables in type"
   [t opts]
-  {:post [((con/hmap-c? :frees variance-map? :idxs variance-map?) %)]}
+  {:pre [(r/AnyType? t)]
+   :post [((con/hmap-c? :frees variance-map? :idxs variance-map?) %)]}
   (let [f (frees t opts)]
     {:frees (:frees f) :idxs (:idxs f)}))
 
@@ -106,7 +110,8 @@
 (defn fv+idx-variances
   "Variances of all type and index variables in type"
   [t opts]
-  {:post [(variance-map? %)]}
+  {:pre [(r/AnyType? t)]
+   :post [(variance-map? %)]}
   (let [f (frees t opts)]
     (into (:frees f) (:idxs f))))
 
@@ -144,14 +149,14 @@
 
 (t/ann flip-variances [FreesResult -> FreesResult])
 (defn ^:private flip-variances [fr]
-  {:pre [(freesresult? fr)]
-   :post [(freesresult? %)]}
+  {:pre [(FreesResult? fr)]
+   :post [(FreesResult? %)]}
   (->FreesResult (flip-variance-map (:frees fr))
                  (flip-variance-map (:idxs fr))))
 
 (defn ^:private invariant-variances [fr]
-  {:pre [(freesresult? fr)]
-   :post [(freesresult? %)]}
+  {:pre [(FreesResult? fr)]
+   :post [(FreesResult? %)]}
   (let [inv (fn [vs]
               (zipmap (keys vs) (repeat :invariant)))]
     (->FreesResult (inv (:frees fr))
@@ -159,7 +164,8 @@
 
 (t/ann combine-freesresults [FreesResult :* :-> FreesResult])
 (defn ^:private combine-freesresults [& frees]
-  {:post [(freesresult? %)]}
+  {:pre [(every? FreesResult? frees)]
+   :post [(FreesResult? %)]}
   (reduce 
     (fn [r1 r2]
       (->FreesResult (combine-frees (:frees r1) (:frees r2))

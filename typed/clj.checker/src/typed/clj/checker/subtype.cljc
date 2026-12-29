@@ -589,6 +589,8 @@
                   (report-not-subtypes {:cat s-types} {:cat t-types}))))))))))
 
 (defn subtype-heterogeneous-map [A s t opts]
+  {:pre [(r/HeterogeneousMap? s)
+         (r/HeterogeneousMap? t)]}
   (let [; convention: prefix things on left with l, right with r
         ltypes (:types s)
         labsent (:absent-keys s)
@@ -1794,6 +1796,8 @@
 
 (defn subtype-TApp
   [A s t opts]
+  {:pre [(r/TApp? s)
+         (r/TApp? t)]}
   (let [s (update s :rator c/fully-resolve-type opts)
         t (update t :rator c/fully-resolve-type opts)
         _ (assert (= (:rator s) (:rator t)))]
@@ -2014,6 +2018,8 @@
 ;[RClass RClass -> Boolean]
 (defn coerce-RClass-primitive
   [s t opts]
+  {:pre [((some-fn r/RClass? r/Instance?) s)
+         ((some-fn r/RClass? r/Instance?) t)]}
   (impl/assert-clojure opts)
   (cond
     ; (U Integer Long) <: (U int long)
