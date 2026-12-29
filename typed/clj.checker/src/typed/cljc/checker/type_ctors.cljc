@@ -157,8 +157,10 @@
   (cond
     (r/Value? t) (when (hmap-utils/valid-hmap-key-value? (:val t)) t)
   ))
-(defn upcast-PrimitiveArray [^PrimitiveArray t opts]
-  (RClass-of 'clojure.lang.Seqable [(-name 'typed.clojure/NilableNonEmptySeq (.output-type t))] opts))
+
+(defn upcast-PrimitiveArray [t opts]
+  {:pre [(r/PrimitiveArray? t)]}
+  (RClass-of 'clojure.lang.Seqable [(-name 'typed.clojure/NilableNonEmptySeq (:output-type t))] opts))
 
 ; Partial HMaps do not record absence of fields, only subtype to (APersistentMap t/Any t/Any)
 (t/ann ^:no-check upcast-hmap* 

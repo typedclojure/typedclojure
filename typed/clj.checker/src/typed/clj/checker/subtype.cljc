@@ -784,7 +784,7 @@
   Instance (subtypeA*-same [s t A opts] (subtype-RClass A s t opts))
   DataType (subtypeA*-same [s t A opts] (subtype-datatypes-or-records A s t opts))
   Result (subtypeA*-same [s t A opts] (subtype-Result A s t opts))
-#?@(:clj [PrimitiveArray (subtypeA*-same [s t A opts] (subtype-PrimitiveArray A s t opts))])
+  PrimitiveArray (subtypeA*-same [s t A opts] (subtype-PrimitiveArray A s t opts))
   TypeFn (subtypeA*-same [s t A opts] (subtype-TypeFn A s t opts))
   HSet (subtypeA*-same [s t A opts] (subtype-HSet A s t))
   HeterogeneousMap (subtypeA*-same [s t A opts] (subtype-heterogeneous-map A s t opts))
@@ -1022,9 +1022,9 @@
               (r/Satisfies? t))
           (subtype-rclass-or-datatype-with-protocol A s t opts)))
 
-#?@(:clj [PrimitiveArray
+  PrimitiveArray
   (subtypeA*-for-s [s t A opts]
-    (subtypeA* A (c/upcast-PrimitiveArray s opts) t opts))])
+    (subtypeA* A (c/upcast-PrimitiveArray s opts) t opts))
 
   typed.cljc.checker.type_rep.JSNull
   (subtypeA*-for-s [s t A opts] (subtypeA* A r/-nil t opts))
@@ -1864,6 +1864,8 @@
 
 (defn subtype-PrimitiveArray
   [A s t opts]
+  {:pre [(r/PrimitiveArray? s)
+         (r/PrimitiveArray? t)]}
   (if (and ;(= (:jtype s) (:jtype t))
            ;contravariant
            (subtypeA* A
