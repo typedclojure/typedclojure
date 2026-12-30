@@ -8,6 +8,7 @@
             [typed.clojure :as t]
             [typed.dev.helpers :as helpers]
             [typed.dev.parallel-test :as pt]
+            [typed.dev.ns-loader :as loader]
             [io.github.frenchy64.fully-satisfies.requiring-resolve :refer [requiring-resolve]]))
 
 (defonce watchers (atom []))
@@ -86,23 +87,46 @@
 ;; When yield points are compiled (-Dtyped.cljc.checker.utils.trace=true) the tests run
 ;; on the parallel runner, otherwise with clojure.test/run-tests.
 
-(defn module-test-nses
-  "Namespace symbols for the files under typed/<module>/test."
-  [module]
-  (let [root (.getCanonicalFile (io/file helpers/repo-root "typed" module "test"))
+(defn- ns-file-entries
+  "[namespace-symbol File] pairs for the .clj/.cljc files under directory `root`."
+  [^java.io.File root]
+  (let [root (.getCanonicalFile root)
         root-path (.toPath root)]
     (->> (file-seq root)
          (filter #(.isFile ^java.io.File %))
          (filter #(re-find #"\.clj[cs]?$" (.getName ^java.io.File %)))
+         ;; typedclojure_config.clj files are never loaded by typed.dev.
+         (remove #(= "typedclojure_config.clj" (.getName ^java.io.File %)))
          (map (fn [^java.io.File f]
-                (-> (str (.relativize root-path (.toPath (.getCanonicalFile f))))
-                    (str/replace #"\.clj[cs]?$" "")
-                    (str/replace "/" ".")
-                    (str/replace "_" "-")
-                    symbol)))
-         distinct
-         sort
-         vec)))
+                [(-> (str (.relativize root-path (.toPath (.getCanonicalFile f))))
+                     (str/replace #"\.clj[cs]?$" "")
+                     (str/replace "/" ".")
+                     (str/replace "_" "-")
+                     symbol)
+                 f]))
+         (sort-by first))))
+
+(defn- ns-symbols-under
+  "Namespace symbols for the .clj/.cljc files under directory `root`."
+  [^java.io.File root]
+  (->> (ns-file-entries root) (map first) distinct vec))
+
+(defn- source-index
+  "Map from namespace symbol to its File, for every typed/<module>/src and typed/<module>/test."
+  []
+  (into {}
+        (for [^java.io.File module-dir (.listFiles (io/file helpers/repo-root "typed"))
+              :when (.isDirectory module-dir)
+              sub ["src" "test"]
+              :let [d (io/file module-dir sub)]
+              :when (.isDirectory d)
+              entry (ns-file-entries d)]
+          entry)))
+
+(defn module-test-nses
+  "Namespace symbols for the files under typed/<module>/test."
+  [module]
+  (ns-symbols-under (io/file helpers/repo-root "typed" module "test")))
 
 (def ^:private module-test-skip-meta
   "Test metadata skipped when running from the repo root (as in tests.edn)."
@@ -126,24 +150,54 @@
       (flush)
       s)))
 
+;; When true, test loading and the test runner use virtual threads. Off by default.
+(defonce parallel-enabled (atom false))
+
+(defn set-parallel!
+  "Turns parallel loading and test running on or off. Returns the new setting."
+  [enabled?]
+  (reset! parallel-enabled (boolean enabled?)))
+
+(defn- load-test-nses
+  "Requires each namespace in `nses` and returns {ns :ok or Throwable}. Loads in parallel
+  (with static dependencies preseeded by the caller) only when `parallel-enabled` is true."
+  [nses]
+  (if @parallel-enabled
+    (loader/load-namespaces nses)
+    (into {} (for [n nses]
+               [n (try (require n) :ok (catch Throwable t t))]))))
+
+(defn- preseed-nses
+  "Namespaces to load for `roots`: their static dependency closure when parallel loading is
+  on, otherwise just the roots (sequential require loads dependencies itself)."
+  [roots]
+  (if @parallel-enabled
+    (loader/dependency-closure roots (source-index))
+    roots))
+
 (defn run-module-tests
   "Requires and runs the tests of typed/<module>/test. Returns the summary.
   Tests marked :typed/skip-from-repo-root are not run.
   Options (parallel runner only):
     :timeout-ms  kill deadline per test (default 600000: checker tests are slow)."
   [module {:keys [timeout-ms] :or {timeout-ms 600000}}]
-  (let [nses (module-test-nses module)]
-    (doseq [n nses] (require n))
-    (if (= "true" (System/getProperty "typed.cljc.checker.utils.trace"))
+  (let [roots (module-test-nses module)
+        failed (into {} (remove #(= :ok (val %)))
+                     (load-test-nses (preseed-nses roots)))]
+    (when (seq failed)
+      (throw (ex-info (str "Failed to load test namespaces of " module ": " (keys failed))
+                      {:failed failed})))
+    (if (and @parallel-enabled
+             (= "true" (System/getProperty "typed.cljc.checker.utils.trace")))
       (let [re (re-pattern (str "^(?:"
-                                (str/join "|" (map #(java.util.regex.Pattern/quote (str %)) nses))
+                                (str/join "|" (map #(java.util.regex.Pattern/quote (str %)) roots))
                                 ")$"))]
         (pt/with-parked [summary (pt/run-tests-parallel re {:timeout-ms timeout-ms
                                                              :grace-ms 0
                                                              :skip-meta module-test-skip-meta})]
           (pt/resume-parked!)
           summary))
-      (run-sequential nses module-test-skip-meta))))
+      (run-sequential roots module-test-skip-meta))))
 
 (defmacro ^:private defmodule-test
   "Defines (test-<name>) running the tests of typed/<module>/test."
@@ -165,3 +219,39 @@
 (defmodule-test test-scittle-analyzer "scittle.analyzer")
 (defmodule-test test-scittle-checker "scittle.checker")
 (defmodule-test test-scittle-runtime "scittle.runtime")
+
+(defn load-module-tests
+  "Loads the namespaces of typed/<module>/test, and their static dependencies (in parallel
+  when `parallel-enabled` is true). Does not run any tests. Returns {:loaded n, :failed {ns throwable}}."
+  [module]
+  (let [results (load-test-nses (preseed-nses (module-test-nses module)))]
+    {:loaded (count (filter #(= :ok (val %)) results))
+     :failed (into {} (remove #(= :ok (val %))) results)}))
+
+(defn load-ns-parallel
+  "Loads namespace symbol `sym` and its static dependencies (in parallel when
+  `parallel-enabled` is true). Does not run tests. Returns {:loaded n, :failed {ns throwable}}."
+  [sym]
+  (let [results (load-test-nses (preseed-nses [sym]))]
+    {:loaded (count (filter #(= :ok (val %)) results))
+     :failed (into {} (remove #(= :ok (val %))) results)}))
+
+(defmacro ^:private defmodule-load
+  "Defines (<var-name>) loading the tests of typed/<module>/test, without running them."
+  [var-name module]
+  `(defn ~var-name
+     ~(str "Loads, without running, the tests of typed/" module "/test. See `load-module-tests`.")
+     [] (load-module-tests ~module)))
+
+(defmodule-load load-clj-analyzer-tests "clj.analyzer")
+(defmodule-load load-cljc-analyzer-tests "cljc.analyzer")
+(defmodule-load load-clj-checker-tests "clj.checker")
+(defmodule-load load-clj-runtime-tests "clj.runtime")
+(defmodule-load load-clojure-lsp-start-nrepl-tests "clojure.lsp.start.nrepl")
+(defmodule-load load-lib-clojure-tests "lib.clojure")
+(defmodule-load load-lib-core-async-tests "lib.core.async")
+(defmodule-load load-lib-spec-alpha-tests "lib.spec.alpha")
+(defmodule-load load-malli-tests "malli")
+(defmodule-load load-scittle-analyzer-tests "scittle.analyzer")
+(defmodule-load load-scittle-checker-tests "scittle.checker")
+(defmodule-load load-scittle-runtime-tests "scittle.runtime")
