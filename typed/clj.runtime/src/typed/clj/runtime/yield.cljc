@@ -2,17 +2,22 @@
   "Cooperative yield points for the type checker, used by the spot-check test runner.
 
   `make-instance` returns a map of functions over one set of state: the global
-  switch, the run phase, the park latch, the set of parked threads and a
-  registry of threads of execution. The public vars in this namespace are the
-  functions of a single global instance. Tests make their own instances.
+  switch, the run phase, the park latch, the set of parked threads, a registry
+  of threads of execution and a label scope. The public vars in this namespace
+  are the functions of a single global instance. Tests make their own instances.
 
   The deadline and the thread id live in the `opts` map, not in dynamic vars.
   Top-level entry points call `start`, which assigns ::thread-id (a UUID) and
   ::deadline (from ::timeout-ms). `finish` forgets the thread when it ends.
   Only code that already takes `opts` calls `yield-point`.
 
-  The registry records each thread's state (:running or :parked), label
-  (::label), per-thread deadline and mailbox. It is guarded by a
+  Labels say which test a thread belongs to. `start` (switch on only) takes the
+  test from, in order: `run-with-label` (a ScopedValue on JDK 25+, see
+  `typed.clj.runtime.yield.scoped`), then a stack walk for a loaded namespace
+  with :test vars. The label is {:test sym-or-nil :form ::label}.
+
+  The registry records each thread's state (:running or :parked), label,
+  Java thread id, per-thread deadline and mailbox. It is guarded by a
   ReentrantLock, so a virtual thread that contends for it parks rather than
   spins. It is only populated while the switch is on.
 
@@ -20,7 +25,7 @@
   mailbox with `receive` (or at its next yield point). A message with
   :timeout-ms sets that thread's deadline to that many milliseconds from when
   it is received, and lets the thread park again at that deadline, even after
-  a resume. This is how a thread is told its next timeout after being unparked.
+  a resume.
 
   Yield points are inert unless the switch is on (`enable!`). When on, a yield point:
   - receives the mailbox;
@@ -39,6 +44,30 @@
 
 #?(:clj
    (do
+     (defn- stack-test-label
+       "The outermost test var on this thread's stack, as a symbol, or nil.
+       A frame counts if its class names a loaded namespace with :test vars; the
+       var is the one whose :line is the greatest line not after the frame's line."
+       []
+       (let [frames (.walk (java.lang.StackWalker/getInstance)
+                      (reify java.util.function.Function
+                        (apply [_ s]
+                          (vec (for [^java.lang.StackWalker$StackFrame f
+                                     (iterator-seq (.iterator ^java.util.stream.Stream s))]
+                                 [(.getClassName f) (.getLineNumber f)])))))
+             test-var-of
+             (fn [[^String cls line]]
+               (let [prefix (aget (.split cls "\\$" 2) 0)
+                     ns     (find-ns (symbol (.replace prefix "_" "-")))
+                     tests  (when ns
+                              (filter #(and (:test (meta %)) (:line (meta %)))
+                                      (vals (ns-interns ns))))
+                     before (filter #(<= (:line (meta %)) line) tests)]
+                 (when (seq before)
+                   (symbol (str (ns-name ns))
+                           (str (:name (meta (apply max-key #(:line (meta %)) before))))))))]
+         (last (keep test-var-of frames))))
+
      (defn make-instance
        "Returns a map of functions over fresh state. See the namespace docstring.
 
@@ -49,7 +78,16 @@
              latch    (atom (java.util.concurrent.CountDownLatch. 1))
              parked   ^java.util.Set (java.util.concurrent.ConcurrentHashMap/newKeySet)
 
-             ;; Thread registry: id -> {:state :label :since :mailbox :deadline :park-ok?}.
+             ;; ScopedValue labels need JDK 25+; otherwise labels come from the stack only.
+             label-scope
+             (if (>= (.feature (Runtime/version)) 25)
+               ((requiring-resolve 'typed.clj.runtime.yield.scoped/make-label-scope))
+               {:run-with-label (fn [_ f] (f))
+                :current-label (fn [] nil)})
+             run-with-label (:run-with-label label-scope)
+             current-label  (:current-label label-scope)
+
+             ;; Thread registry: id -> {:state :label :thread-id :since :mailbox :deadline :park-ok?}.
              ;; Guarded by a lock, not a CAS.
              registry-lock (java.util.concurrent.locks.ReentrantLock.)
              registry      ^java.util.HashMap (java.util.HashMap.)
@@ -67,7 +105,9 @@
              register!
              (fn [id label]
                (locked #(.putIfAbsent registry id
-                                      {:state :running :label label :since (System/nanoTime)
+                                      {:state :running :label label
+                                       :thread-id (.threadId (Thread/currentThread))
+                                       :since (System/nanoTime)
                                        :mailbox [] :deadline nil :park-ok? false}))
                nil)
 
@@ -86,8 +126,11 @@
                  (fn []
                    (let [now (System/nanoTime)]
                      (->> (into {} registry)
-                          (map (fn [[id {:keys [state label since mailbox]}]]
-                                 {:id id :state state :label label :pending (count mailbox)
+                          (map (fn [[id {:keys [state label thread-id since mailbox]}]]
+                                 {:id id :state state
+                                  :test (:test label) :form (:form label)
+                                  :thread-id thread-id
+                                  :pending (count mailbox)
                                   :age-ms (quot (- now since) 1000000)}))
                           (sort-by :age-ms >)
                           vec)))))
@@ -194,7 +237,9 @@
                             opts
                             (assoc opts ::thread-id (random-uuid)))]
                  (when @enabled?
-                   (register! (::thread-id opts) (::label opts)))
+                   (register! (::thread-id opts)
+                              {:test (or (current-label) (stack-test-label))
+                               :form (::label opts)}))
                  opts))
 
              finish
@@ -222,6 +267,8 @@
           :thread-states thread-states
           :send! send!
           :receive receive
+          :run-with-label run-with-label
+          :current-label current-label
           :with-timeout with-timeout
           :start start
           :finish finish
@@ -239,8 +286,8 @@
                 `(def ~n (~(keyword (name n)) global)))))
 
      (defglobal enable! disable! enabled?* begin-run! resume! destroy!
-       parked-threads thread-states send! receive with-timeout start finish
-       timeout-exception? yield-point*)
+       parked-threads thread-states send! receive run-with-label current-label
+       with-timeout start finish timeout-exception? yield-point*)
 
      (defn- yield-points-compiled?
        "Read at macroexpansion time, like the checker's trace switch."

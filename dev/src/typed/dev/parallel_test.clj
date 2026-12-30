@@ -61,7 +61,7 @@
                      (binding [t/*report-counters* counts
                                *out* buf
                                t/*test-out* buf]
-                       (t/test-var v)))))]
+                       (yield/run-with-label (var-name v) (fn [] (t/test-var v)))))))]
     (.join inner (long (+ timeout-ms grace-ms)))
     (let [outcome (cond
                     (not (.isAlive inner)) :done

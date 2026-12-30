@@ -148,7 +148,7 @@
       (is (= 1 (count states)))
       (is (= (::yield/thread-id opts) (:id entry)))
       (is (= :running (:state entry)))
-      (is (= "on" (:label entry))))))
+      (is (= "on" (:form entry))))))
 
 (deftest finish-forgets-the-thread
   (let [{:keys [enable! start finish thread-states]} (yield/make-instance)]
@@ -221,3 +221,46 @@
       (is (not (.isAlive ^Thread t)) "the thread does not park again before its new deadline")
       (is (= [nil [{:timeout-ms 10000}]] @got)
           "the message is delivered at the thread's next yield point"))))
+
+(def ^:private jdk25?
+  (>= (.feature (Runtime/version)) 25))
+
+(deftest stack-fallback-labels-with-the-enclosing-test
+  (let [{:keys [enable! start thread-states]} (yield/make-instance)]
+    (enable!)
+    (start {} nil)
+    (is (= 'typed-test.clj.runtime.yield/stack-fallback-labels-with-the-enclosing-test
+           (:test (first (thread-states)))))))
+
+(deftest label-scope-labels-started-threads
+  ;; JDK 25+ only: the ScopedValue label is what `start` sees.
+  (when jdk25?
+    (let [{:keys [enable! start run-with-label thread-states current-label]} (yield/make-instance)]
+      (enable!)
+      (run-with-label 'my.ns/a-test (fn [] (start {::yield/label "f"} nil)))
+      (is (= 'my.ns/a-test (:test (first (thread-states)))))
+      (is (= "f" (:form (first (thread-states)))))
+      (is (nil? (current-label)) "the label is gone after the scope exits"))))
+
+(deftest label-scope-is-not-inherited-by-raw-threads
+  ;; JDK 25+ only: unlike a ThreadLocal left set, a ScopedValue is not seen by threads it starts.
+  (when jdk25?
+    (let [{:keys [run-with-label current-label]} (yield/make-instance)
+          seen (volatile! :unset)]
+      (run-with-label 'my.ns/a-test
+                      (fn []
+                        (let [^Thread t (Thread/startVirtualThread
+                                          (reify Runnable
+                                            (run [_] (vreset! seen (current-label)))))]
+                          (.join t 5000))))
+      (is (nil? @seen)))))
+
+(deftest label-scopes-are-per-instance
+  ;; JDK 25+ only: two instances never see each other's labels.
+  (when jdk25?
+    (let [a (yield/make-instance)
+          b (yield/make-instance)]
+      ((:run-with-label a) 'my.ns/a
+                           (fn []
+                             (is (= 'my.ns/a ((:current-label a))))
+                             (is (nil? ((:current-label b)))))))))
