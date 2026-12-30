@@ -15,10 +15,6 @@
   (require sym)
   (in-ns sym))
 
-(defmacro d [& body]
-  (require 'clj-java-decompiler.core)
-  `(clj-java-decompiler.core/decompile ~@body))
-
 ;; Per-submodule test runners: (test-clj-checker), (test-clj-checker {:timeout-ms 60000}).
 ;; Test namespaces are the .clj/.cljc files under typed/<module>/test.
 ;; When yield points are compiled (-Dtyped.cljc.checker.utils.trace=true) the tests run
