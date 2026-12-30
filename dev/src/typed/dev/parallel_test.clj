@@ -125,15 +125,18 @@
   Options:
     :parallelism  max tests running at once (default: available processors)
     :timeout-ms   per-test deadline and park point (default 100)
-    :grace-ms     extra time a non-parking test gets before being killed (default 50)"
+    :grace-ms     extra time a non-parking test gets before being killed (default 50)
+    :skip-meta    set of metadata keys; tests carrying any of them are not run (default #{})"
   ([] (run-tests-parallel #".*test.*"))
   ([ns-regex] (run-tests-parallel ns-regex {}))
-  ([ns-regex {:keys [parallelism timeout-ms grace-ms]
+  ([ns-regex {:keys [parallelism timeout-ms grace-ms skip-meta]
               :or {parallelism (.availableProcessors (Runtime/getRuntime))
                    timeout-ms 100
-                   grace-ms 50}}]
+                   grace-ms 50
+                   skip-meta #{}}}]
    (destroy-parked!)
-   (let [vars      (test-vars ns-regex)
+   (let [vars      (remove #(some (fn [k] (contains? (meta %) k)) skip-meta)
+                           (test-vars ns-regex))
          sem       (Semaphore. (int parallelism))
          print-lk  (Object.)
          out       *out*
