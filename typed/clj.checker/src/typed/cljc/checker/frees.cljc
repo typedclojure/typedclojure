@@ -317,11 +317,13 @@
                   (:variances tfn)
                   (map #(frees % opts) rands)))))
 
-#?@(:clj [PrimitiveArray
+#?@(:clj [
+  PrimitiveArray
   (frees
     [{:keys [input-type output-type]} opts]
     (combine-freesresults (flip-variances (frees input-type opts))
-                          (frees output-type opts)))])
+                          (frees output-type opts)))
+  ])
 
   HeterogeneousMap
   (frees 

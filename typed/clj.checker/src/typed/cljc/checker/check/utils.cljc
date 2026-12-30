@@ -207,8 +207,9 @@
               opts))
       (err/tc-delayed-error (str "Method or field symbol " sym " does not resolve to a type") opts)))
 
+#?(:clj
 ;[t/Sym Boolean -> (Option Type)]
-#?(:clj (defn- symbol->PArray [sym nilable? opts]
+(defn- symbol->PArray [sym nilable? opts]
   {:pre [(symbol? sym)
          (boolean? nilable?)]
    :post [((some-fn nil? r/PrimitiveArray?) %)]}
@@ -223,9 +224,11 @@
                             (resolve (symbol s-nosuffix)))
                       _ (assert (class? c) s-nosuffix)]
                   c)]
-          (r/PrimitiveArray-maker c t t)))))))
+          (r/PrimitiveArray-maker c t t))))))
+)
 
 #?(:clj (do
+
 ;[clojure.reflect.Field - Type]
 (defn Field->Type [{:keys [type flags] :as field} opts]
   {:pre [(instance? clojure.reflect.Field field)
@@ -476,8 +479,6 @@
                   (and (not rest) (= nreq ndom)))))
             (:types fin))))
 
-))
-#?(:clj (do
 (defn default-defmethod? [var dispatch-val]
   {:pre [(var? var)]}
   (let [^MultiFn multifn @var
@@ -621,4 +622,5 @@
 
 (defn maybe-map->TCResult [m opts]
   (some-> m map->TCResult opts))
-))
+
+)) ;; :clj
