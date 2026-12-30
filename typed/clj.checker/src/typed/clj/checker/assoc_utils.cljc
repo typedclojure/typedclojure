@@ -8,7 +8,7 @@
 
 ; support for assoc/merge/conj
 (ns ^:typed.clojure typed.clj.checker.assoc-utils
-  (:require [typed.clojure :as-alias t]
+  (:require [typed.clojure :as t]
             [typed.cljc.checker.type-rep :as r]
             [typed.cljc.checker.type-ctors :as c]
             [typed.cljc.checker.indirect-ops :as ind]
@@ -209,9 +209,11 @@
   {:pre [(r/HeterogeneousMap? left)
          (r/HeterogeneousMap? right)]}
   ;; want to know how often complete HMap's help with merging.
-  #?(:clj (u/trace-when (c/complete-hmap? right)
-             "Merge: complete used on the right"
-             opts))
+  #?(:clj
+  (u/trace-when (c/complete-hmap? right)
+    "Merge: complete used on the right"
+    opts)
+  )
   (c/make-HMap opts
    {:mandatory
       (let [m (:types left)
@@ -343,8 +345,7 @@
         (and (c/complete-hmap? left) 
              (c/complete-hmap? right))
           #{}
-        :else (throw #?(:scittle (js/Error. "should never get here")
-                        :default (Exception. "should never get here"))))
+        :else (throw (#?(:scittle js/Error. :default Exception.) "should never get here")))
     :complete?
       (and (c/complete-hmap? left)
            (c/complete-hmap? right))}))
@@ -357,7 +358,7 @@
   (cond
     ; preserve the rhs alias when possible
     (and (ind/subtype? left r/-nil opts)
-         (ind/subtype? (r/ret-t right) (c/-name `t/Map r/-any r/-any) opts))
+         (ind/subtype? (r/ret-t right) (c/-name 'typed.clojure/Map r/-any r/-any) opts))
     (r/ret-t right)
 
     :else
@@ -365,16 +366,16 @@
       (for [rtype (c/resolved-type-vector (r/ret-t right) opts)]
         (cond
           (and (ind/subtype? left r/-nil opts)
-               (ind/subtype? rtype (c/Un [r/-nil (c/-name `t/Map r/-any r/-any)] opts) opts))
+               (ind/subtype? rtype (c/Un [r/-nil (c/-name 'typed.clojure/Map r/-any r/-any)] opts) opts))
           rtype
 
-          (and (ind/subtype? left (c/Un [r/-nil (c/-name `t/Map r/-any r/-any)] opts) opts)
+          (and (ind/subtype? left (c/Un [r/-nil (c/-name 'typed.clojure/Map r/-any r/-any)] opts) opts)
                (ind/subtype? rtype r/-nil opts))
           left
 
           (and (r/F? left)
-               (ind/subtype? left (c/Un [r/-nil (c/-name `t/Map r/-any r/-any)] opts) opts)
-               (ind/subtype? rtype (c/Un [r/-nil (c/-name `t/Map r/-any r/-any)] opts) opts))
+               (ind/subtype? left (c/Un [r/-nil (c/-name 'typed.clojure/Map r/-any r/-any)] opts) opts)
+               (ind/subtype? rtype (c/Un [r/-nil (c/-name 'typed.clojure/Map r/-any r/-any)] opts) opts))
           (r/MergeType-maker [left (r/ret-t right)])
 
           (and (r/HeterogeneousMap? left)

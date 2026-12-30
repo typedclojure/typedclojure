@@ -84,16 +84,14 @@
 (defn fv-variances
   "Map of frees to their variances"
   [t opts]
-  {:pre [(r/AnyType? t)]
-   :post [(variance-map? %)]}
+  {:post [(variance-map? %)]}
   (:frees (frees t opts)))
 
 (t/ann idx-variances [r/AnyType -> VarianceMap])
 (defn idx-variances 
   "Map of indexes to their variances"
   [t opts]
-  {:pre [(r/AnyType? t)]
-   :post [(variance-map? %)]}
+  {:post [(variance-map? %)]}
   (:idxs (frees t opts)))
 
 (t/ann free-variances [r/AnyType t/Any -> '{:frees VarianceMap
@@ -101,17 +99,13 @@
 (defn free-variances
   "Variances of all type and index variables in type"
   [t opts]
-  {:pre [(r/AnyType? t)]
-   :post [((con/hmap-c? :frees variance-map? :idxs variance-map?) %)]}
-  (let [f (frees t opts)]
-    {:frees (:frees f) :idxs (:idxs f)}))
+  (select-keys (frees t opts) [:frees :idxs]))
 
 (t/ann fv+idx-variances [r/AnyType t/Any -> (t/Set t/Sym)])
 (defn fv+idx-variances
   "Variances of all type and index variables in type"
   [t opts]
-  {:pre [(r/AnyType? t)]
-   :post [(variance-map? %)]}
+  {:post [(variance-map? %)]}
   (let [f (frees t opts)]
     (into (:frees f) (:idxs f))))
 

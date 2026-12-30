@@ -76,7 +76,8 @@
          ::unparse-type-in-ns (ns-name *ns*)))
 
 ; Types print by unparsing them
-#?(:clj (do (defmethod print-method typed.cljc.checker.impl_protocols.TCType [s writer]
+#?(:clj
+(do (defmethod print-method typed.cljc.checker.impl_protocols.TCType [s writer]
       (print-method (unparse-type s (->unparse-opts)) writer))
     (prefer-method print-method typed.cljc.checker.impl_protocols.TCType clojure.lang.IRecord)
     #?(:clj (prefer-method print-method typed.cljc.checker.impl_protocols.TCType java.util.Map))
@@ -112,7 +113,8 @@
     (prefer-method print-method typed.cljc.checker.path_rep.IPathElem clojure.lang.IRecord)
     #?(:clj (prefer-method print-method typed.cljc.checker.path_rep.IPathElem java.util.Map))
     (prefer-method print-method typed.cljc.checker.path_rep.IPathElem clojure.lang.IPersistentMap)
-    ))
+    )
+)
 
 ;; vim-fireplace calls cider.nrepl.pprint/fipp-pprint.
 ;; because of frustrating issues with nrepl in typed.dev.repl/-main, I haven't figured out how to disable
@@ -184,9 +186,7 @@
            ;(prn (err/any-tc-error? (ex-data e)))
            (if (err/any-tc-error? (ex-data e))
              (throw e)
-             (err/int-error #?(:scittle (str "parse-type error while parsing " (pr-str s) "! Please report to help improve this error message.")
-                               :default (format "parse-type error while parsing %s! Please report to help improve this error message."
-                                                (pr-str s)))
+             (err/int-error (str "parse-type error while parsing " (pr-str s) "! Please report to help improve this error message.")
                             {:visible-cause e}
                             opts))))))
 
@@ -205,7 +205,9 @@
                             ::parse-type-in-ns (cljs-ns))))
   ([s opts] (parse-type s opts)))
 
-#?(:clj (defmulti parse-type* (fn [s opts] (class s))))
+#?(:clj
+(defmulti parse-type* (fn [s opts] (class s)))
+)
 (defmulti parse-type-list 
   (fn [[n] opts]
     {:post [((some-fn nil? symbol?) %)]}
