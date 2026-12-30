@@ -1939,7 +1939,8 @@
     (boolean? s) (parse-type-bool-form s opts)
     (nil? s) (parse-type-nil-form s opts)
     (vector? s) (parse-type-vector-form s opts)
-    :else (parse-type-bad-form s opts))))
+    :else (parse-type-bad-form s opts)))
+)
 
 #?(:cljs
 (defn core-lang-Class-sym [_]
