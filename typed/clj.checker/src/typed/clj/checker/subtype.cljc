@@ -11,6 +11,7 @@
   (:refer-clojure :exclude [every? #?(:clj requiring-resolve) repeatedly some #?@(:scittle [class?])])
   (:require [clojure.core.typed.coerce-utils :as coerce]
             [clojure.core.typed.current-impl :as impl]
+            [typed.clj.runtime.yield :as yield]
             [clojure.core.typed.errors :as err]
             [clojure.string :as str]
             [typed.cljc.runtime.perf-utils :refer [vrepeatedly every? some]]
@@ -140,6 +141,7 @@
 ;[Type Type -> Boolean]
 (defn subtype? [s t opts]
   {:post [(boolean? %)]}
+  (yield/yield-point opts)
   (letfn [(do-subtype []
             (boolean
               (do-top-level-subtype-using subtypeA* s t opts)))]

@@ -9,6 +9,7 @@
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.check-form
   (:refer-clojure :exclude [#?(:clj delay)])
   (:require [clojure.core.cache :as cache]
+            [typed.clj.runtime.yield :as yield]
             [clojure.core.typed.contract-utils :as con]
             [clojure.core.typed.contract-utils-platform-specific :as plat-con]
             [clojure.core.typed.current-impl :as impl]
@@ -121,6 +122,8 @@
           c-ast (try
                   (check-top-level form expected {} opts)
                   (catch #?(:cljr Exception :default Throwable) e
+                    (when (yield/timeout-exception? e)
+                      (throw e))
                     (let [e (err/form-internal-error e form {})]
                       ;(prn "reset terminal-error")
                       (reset! terminal-error e)

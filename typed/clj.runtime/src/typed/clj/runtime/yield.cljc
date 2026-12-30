@@ -1,0 +1,264 @@
+(ns typed.clj.runtime.yield
+  "Cooperative yield points for the type checker, used by the spot-check test runner.
+
+  `make-instance` returns a map of functions over one set of state: the global
+  switch, the run phase, the park latch, the set of parked threads and a
+  registry of threads of execution. The public vars in this namespace are the
+  functions of a single global instance. Tests make their own instances.
+
+  The deadline and the thread id live in the `opts` map, not in dynamic vars.
+  Top-level entry points call `start`, which assigns ::thread-id (a UUID) and
+  ::deadline (from ::timeout-ms). `finish` forgets the thread when it ends.
+  Only code that already takes `opts` calls `yield-point`.
+
+  The registry records each thread's state (:running or :parked), label
+  (::label), per-thread deadline and mailbox. It is guarded by a
+  ReentrantLock, so a virtual thread that contends for it parks rather than
+  spins. It is only populated while the switch is on.
+
+  Mailboxes: `send!` writes a message to a thread by id. The thread reads its
+  mailbox with `receive` (or at its next yield point). A message with
+  :timeout-ms sets that thread's deadline to that many milliseconds from when
+  it is received, and lets the thread park again at that deadline, even after
+  a resume. This is how a thread is told its next timeout after being unparked.
+
+  Yield points are inert unless the switch is on (`enable!`). When on, a yield point:
+  - receives the mailbox;
+  - parks the virtual thread on a latch if its deadline has passed and it may
+    park (the run is :run, or a message has given it a new deadline). It stays
+    parked until `resume!` (continue) or `destroy!` (throw CancellationException);
+  - throws CancellationException if the run has been destroyed;
+  - otherwise yields the carrier thread, so other virtual threads can run.
+  It returns the messages it received, or nil.
+
+  `destroy!` removes the registry entries of parked threads.
+
+  `yield-point` is a macro: it expands to nil unless the system property
+  typed.cljc.checker.utils.trace is \"true\" when the calling code is compiled.
+  Off the JVM every yield point is a no-op.")
+
+#?(:clj
+   (do
+     (defn make-instance
+       "Returns a map of functions over fresh state. See the namespace docstring.
+
+       :state holds the atoms, the parked-thread set and the registry, for inspection."
+       []
+       (let [enabled? (atom false)
+             phase    (atom :run)
+             latch    (atom (java.util.concurrent.CountDownLatch. 1))
+             parked   ^java.util.Set (java.util.concurrent.ConcurrentHashMap/newKeySet)
+
+             ;; Thread registry: id -> {:state :label :since :mailbox :deadline :park-ok?}.
+             ;; Guarded by a lock, not a CAS.
+             registry-lock (java.util.concurrent.locks.ReentrantLock.)
+             registry      ^java.util.HashMap (java.util.HashMap.)
+             locked (fn [f]
+                      (.lock registry-lock)
+                      (try (f)
+                           (finally (.unlock registry-lock))))
+
+             update-entry!
+             (fn [id f]
+               (locked #(when-let [e (.get registry id)]
+                          (.put registry id (f e))))
+               nil)
+
+             register!
+             (fn [id label]
+               (locked #(.putIfAbsent registry id
+                                      {:state :running :label label :since (System/nanoTime)
+                                       :mailbox [] :deadline nil :park-ok? false}))
+               nil)
+
+             set-state!
+             (fn [id state]
+               (update-entry! id #(assoc % :state state :since (System/nanoTime))))
+
+             forget!
+             (fn [id]
+               (locked #(.remove registry id))
+               nil)
+
+             thread-states
+             (fn []
+               (locked
+                 (fn []
+                   (let [now (System/nanoTime)]
+                     (->> (into {} registry)
+                          (map (fn [[id {:keys [state label since mailbox]}]]
+                                 {:id id :state state :label label :pending (count mailbox)
+                                  :age-ms (quot (- now since) 1000000)}))
+                          (sort-by :age-ms >)
+                          vec)))))
+
+             send!
+             (fn [id msg]
+               (locked #(if-let [e (.get registry id)]
+                          (do (.put registry id (update e :mailbox conj msg)) true)
+                          false)))
+
+             receive
+             (fn [opts]
+               (if-let [id (::thread-id opts)]
+                 (locked
+                   (fn []
+                     (if-let [e (.get registry id)]
+                       (let [msgs (:mailbox e)
+                             now  (System/nanoTime)
+                             e'   (reduce (fn [e m]
+                                            (if-let [ms (:timeout-ms m)]
+                                              (assoc e :deadline (+ now (* 1000000 (long ms)))
+                                                       :park-ok? true)
+                                              e))
+                                          (assoc e :mailbox [])
+                                          msgs)]
+                         (.put registry id e')
+                         msgs)
+                       [])))
+                 []))
+
+             destroyed-ex
+             (fn [] (java.util.concurrent.CancellationException.
+                      "typed yield point: run destroyed"))
+
+             enable!  (fn [] (reset! enabled? true) nil)
+             disable! (fn [] (reset! enabled? false) nil)
+             enabled?* (fn [] @enabled?)
+
+             begin-run!
+             (fn []
+               (reset! phase :run)
+               (reset! latch (java.util.concurrent.CountDownLatch. 1))
+               (.clear parked)
+               (locked #(.clear registry))
+               nil)
+
+             resume!
+             (fn []
+               (reset! phase :resumed)
+               (.countDown ^java.util.concurrent.CountDownLatch @latch)
+               nil)
+
+             destroy!
+             (fn []
+               (reset! phase :destroyed)
+               (locked #(.removeIf (.values registry)
+                                   (reify java.util.function.Predicate
+                                     (test [_ e] (= :parked (:state e))))))
+               (.countDown ^java.util.concurrent.CountDownLatch @latch)
+               nil)
+
+             parked-threads (fn [] (set parked))
+
+             park!
+             (fn [id]
+               (let [t (Thread/currentThread)]
+                 (.add parked t)
+                 (when id (set-state! id :parked))
+                 (try
+                   (.await ^java.util.concurrent.CountDownLatch @latch)
+                   (finally
+                     (.remove parked t)
+                     (when id
+                       ;; Woken: running again, and parking needs a fresh message.
+                       (update-entry! id #(assoc % :state :running :park-ok? false
+                                                   :since (System/nanoTime))))))))
+
+             yield-point*
+             (fn [opts]
+               (when @enabled?
+                 (when (= :destroyed @phase) (throw (destroyed-ex)))
+                 (let [id       (::thread-id opts)
+                       msgs     (receive opts)
+                       e        (when id (locked #(.get registry id)))
+                       deadline (or (:deadline e) (::deadline opts))]
+                   (when (and deadline
+                              (or (= :run @phase) (:park-ok? e))
+                              (> (System/nanoTime) (long deadline)))
+                     (park! id)
+                     (when (= :destroyed @phase) (throw (destroyed-ex))))
+                   (Thread/yield)
+                   (not-empty msgs))))
+
+             with-timeout
+             (fn [opts ms]
+               (assoc opts ::deadline (+ (System/nanoTime) (* 1000000 (long ms)))))
+
+             start
+             (fn [opts ms]
+               (let [opts (if (and ms (not (::deadline opts)))
+                            (with-timeout opts ms)
+                            opts)
+                     opts (if (::thread-id opts)
+                            opts
+                            (assoc opts ::thread-id (random-uuid)))]
+                 (when @enabled?
+                   (register! (::thread-id opts) (::label opts)))
+                 opts))
+
+             finish
+             (fn [opts]
+               (when-let [id (::thread-id opts)]
+                 (forget! id))
+               nil)
+
+             timeout-exception?
+             (fn [e]
+               (loop [e e, n 0]
+                 (cond
+                   (nil? e) false
+                   (or (instance? java.util.concurrent.TimeoutException e)
+                       (instance? java.util.concurrent.CancellationException e)) true
+                   (> n 50) false
+                   :else (recur (.getCause ^Throwable e) (inc n)))))]
+         {:enable! enable!
+          :disable! disable!
+          :enabled?* enabled?*
+          :begin-run! begin-run!
+          :resume! resume!
+          :destroy! destroy!
+          :parked-threads parked-threads
+          :thread-states thread-states
+          :send! send!
+          :receive receive
+          :with-timeout with-timeout
+          :start start
+          :finish finish
+          :timeout-exception? timeout-exception?
+          :yield-point* yield-point*
+          :state {:enabled? enabled? :phase phase :latch latch
+                  :parked parked :registry registry}}))
+
+     (def ^:private global (make-instance))
+
+     (defmacro ^:private defglobal
+       "Defines each name as the global instance's function of the same name."
+       [& names]
+       `(do ~@(for [n names]
+                `(def ~n (~(keyword (name n)) global)))))
+
+     (defglobal enable! disable! enabled?* begin-run! resume! destroy!
+       parked-threads thread-states send! receive with-timeout start finish
+       timeout-exception? yield-point*)
+
+     (defn- yield-points-compiled?
+       "Read at macroexpansion time, like the checker's trace switch."
+       []
+       (= "true" (System/getProperty "typed.cljc.checker.utils.trace")))
+
+     (defmacro yield-point
+       "A cooperative yield point. `opts` is the options map of the enclosing check.
+       Expands to nil unless the system property typed.cljc.checker.utils.trace is \"true\"
+       when the calling namespace is compiled."
+       [opts]
+       (when (yield-points-compiled?)
+         `(yield-point* ~opts)))))
+
+#?(:clj nil
+   :default
+   (do
+     (defn with-timeout [opts _ms] opts)
+     (defn start [opts _ms] opts)
+     (defn timeout-exception? [_] false)
+     (defmacro yield-point [_opts] nil)))
