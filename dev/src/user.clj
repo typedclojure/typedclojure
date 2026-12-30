@@ -95,16 +95,15 @@
   "Requires each namespace in `nses` and returns {ns :ok or Throwable}. Loads in parallel
   (with static dependencies preseeded by the caller) only when `parallel-enabled` is true."
   [nses]
-  (if @parallel-enabled
-    ((requiring-resolve 'typed.dev.ns-loader/load-namespaces) nses)
-    (into {} (for [n nses]
-               [n (try (require n) :ok (catch Throwable t t))]))))
+  (into {} (for [n nses]
+             [n (try (require n) :ok (catch Throwable t t))])))
 
 (defn- preseed-nses
   "Namespaces to load for `roots`: their static dependency closure when parallel loading is
   on, otherwise just the roots (sequential require loads dependencies itself)."
   [roots]
-  (shuffle ((requiring-resolve 'typed.dev.ns-loader/dependency-closure) roots (source-index))))
+  ;;TODO expand for parallelism
+  roots)
 
 (defn run-test-nses
   "Loads the namespace symbols in `roots` (and their dependencies, in parallel when
