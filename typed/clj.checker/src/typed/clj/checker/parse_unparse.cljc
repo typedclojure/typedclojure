@@ -1110,7 +1110,7 @@
   (let [_ (when-not (= 2 (count all))
             (prs-error (str "Bad syntax to JSObj: " (pr-str all)) opts))
         _ (when-not (every? keyword? (keys types))
-            (prs-error (str "JSObj requires keyword keys, given " (pr-str (#?(:cljs clojure.core/type :default class)) (first (remove keyword? (keys types))))) opts))
+            (prs-error (str "JSObj requires keyword keys, given " (pr-str (#?(:cljs clojure.core/type :default class) (first (remove keyword? (keys types)))))) opts))
         parsed-types (update-vals types #(parse-type % opts))]
     (r/JSObj-maker parsed-types)))
 
