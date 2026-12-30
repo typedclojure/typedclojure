@@ -1,82 +1,19 @@
-(ns typed.dev
-  {:clojure.tools.namespace.repl/unload false}
-  (:refer-clojure :exclude [requiring-resolve])
-  (:require [clojure.repl :refer :all]
+(ns user
+  (:require ;[clojure.repl :refer :all]
             [clojure.java.io :as io]
             [clojure.string :as str]
-            [clojure.test :as test]
-            [typed.clojure :as t]
-            [typed.dev.helpers :as helpers]
-            [typed.dev.parallel-test :as pt]
-            [typed.dev.ns-loader :as loader]
-            [io.github.frenchy64.fully-satisfies.requiring-resolve :refer [requiring-resolve]]))
+            [clojure.test :as test]))
 
-(defonce watchers (atom []))
+(ns-unmap *ns* 'requiring-resolve)
+(require '[io.github.frenchy64.fully-satisfies.requiring-resolve :refer [requiring-resolve]])
+
+;; The loader, the parallel runner and the helpers are resolved when first used, so that
+;; starting the REPL (which loads this namespace) does not load them.
+(defn- repo-root [] @(requiring-resolve 'typed.dev.helpers/repo-root))
 
 (defn rin-ns [sym]
   (require sym)
   (in-ns sym))
-
-(defn watch
-  ([] (watch :checker))
-  ([profile]
-   (let [w ((requiring-resolve 'kaocha.watch/run)
-            ((requiring-resolve 'kaocha.config/load-config)
-             "tests.edn"
-             (cond-> {}
-               profile (assoc :profile profile))))]
-     (when profile
-       (println (str "Watching test profile " profile " in tests.edn")))
-     (swap! watchers conj w)
-     w)))
-
-(defn stop-watchers []
-  (mapv (fn [[_fut cancel-fn]]
-          (cancel-fn))
-        (first (reset-vals! watchers []))))
-
-(defonce tracker (atom nil))
-
-;;https://github.com/metosin/bat-test/blob/847b6bcaed754cfeadcc1b186e9c0eb162bc308c/src/metosin/bat_test/impl.clj
-(defn load-only-loaded-ns
-  [tracker]
-  (update tracker :clojure.tools.namespace.track/load
-          #(doall (filter (fn [nss]
-                            (find-ns nss))
-                          %))))
-
-;; only refresh loaded namespaces
-;;https://github.com/metosin/bat-test/blob/847b6bcaed754cfeadcc1b186e9c0eb162bc308c/src/metosin/bat_test/impl.clj
-;;FIXME :clojure.tools.namespace.repl/unload is broken so this ns keeps losing its tracker
-;;hack in finally clause to work around
-(defn refresh []
-  (let [watch-directories (filter
-                            (fn [^String p]
-                              ;; TODO generalize pattern, perhaps via deps.edn alias convention
-                              ;; don't reload test resources
-                              (not= "test-resources" (.getName (java.io.File. p))))
-                            (into ((requiring-resolve 'typed.dev.merge-deps/src-paths))
-                                  ((requiring-resolve 'typed.dev.merge-deps/test-paths))))
-        _ (swap! tracker (fn [tracker]
-                           (print (format "Scan directories: %s\n" (pr-str watch-directories)))
-                           ((requiring-resolve 'clojure.tools.namespace.dir/scan-dirs)
-                            (or tracker ((requiring-resolve 'clojure.tools.namespace.track/tracker)))
-                            watch-directories)))
-        changed-ns (:clojure.tools.namespace.track/load @tracker)]
-    (swap! tracker load-only-loaded-ns)
-    ;(print (format "Unload: %s\n" (pr-str (:clojure.tools.namespace.track/unload @tracker))))
-    (print (format "Load: %s\n" (pr-str (:clojure.tools.namespace.track/load @tracker))))
-    (swap! tracker (requiring-resolve 'clojure.tools.namespace.reload/track-reload))
-    (try
-      (when (:clojure.tools.namespace.reload/error @tracker)
-        (print (format "Error reloading: %s\n" (name (:clojure.tools.namespace.reload/error-ns @tracker))))
-        (throw (:clojure.tools.namespace.reload/error @tracker)))
-      (catch java.io.FileNotFoundException e
-        (print "Reseting tracker due to file not found exception, all namespaces will be reloaded next time.\n")
-        (reset! tracker ((requiring-resolve 'clojure.tools.namespace.track/tracker)))
-        (throw e))
-      (finally
-        (require 'typed.dev)))))
 
 (defmacro d [& body]
   (require 'clj-java-decompiler.core)
@@ -99,7 +36,7 @@
          (remove #(= "typedclojure_config.clj" (.getName ^java.io.File %)))
          (map (fn [^java.io.File f]
                 ;; The declared namespace name: a path cannot tell `__` from `--`, so read the ns form.
-                [(or (some-> (loader/ns-form f) second symbol)
+                [(or (some-> ((requiring-resolve 'typed.dev.ns-loader/ns-form) f) second symbol)
                      (-> (str (.relativize root-path (.toPath (.getCanonicalFile f))))
                          (str/replace #"\.clj[cs]?$" "")
                          (str/replace "/" ".")
@@ -117,7 +54,7 @@
   "Map from namespace symbol to its File, for every typed/<module>/src and typed/<module>/test."
   []
   (into {}
-        (for [^java.io.File module-dir (.listFiles (io/file helpers/repo-root "typed"))
+        (for [^java.io.File module-dir (.listFiles (io/file (repo-root) "typed"))
               :when (.isDirectory module-dir)
               sub ["src" "test"]
               :let [d (io/file module-dir sub)]
@@ -128,7 +65,7 @@
 (defn module-test-nses
   "Namespace symbols for the files under typed/<module>/test."
   [module]
-  (ns-symbols-under (io/file helpers/repo-root "typed" module "test")))
+  (ns-symbols-under (io/file (repo-root) "typed" module "test")))
 
 (def ^:private module-test-skip-meta
   "Test metadata skipped when running from the repo root (as in tests.edn)."
@@ -165,7 +102,7 @@
   (with static dependencies preseeded by the caller) only when `parallel-enabled` is true."
   [nses]
   (if @parallel-enabled
-    (loader/load-namespaces nses)
+    ((requiring-resolve 'typed.dev.ns-loader/load-namespaces) nses)
     (into {} (for [n nses]
                [n (try (require n) :ok (catch Throwable t t))]))))
 
@@ -173,31 +110,44 @@
   "Namespaces to load for `roots`: their static dependency closure when parallel loading is
   on, otherwise just the roots (sequential require loads dependencies itself)."
   [roots]
-  (shuffle (loader/dependency-closure roots (source-index))))
+  (shuffle ((requiring-resolve 'typed.dev.ns-loader/dependency-closure) roots (source-index))))
+
+(defn run-test-nses
+  "Loads the namespace symbols in `roots` (and their dependencies, in parallel when
+  `parallel-enabled` is true), then runs their tests. Returns the summary.
+  Tests marked :typed/skip-from-repo-root are not run. Throws if a namespace fails to load.
+  Options:
+    :label       name for the error message (default \"the given namespaces\")
+    :timeout-ms  kill deadline per test, parallel runner only (default 600000)."
+  ([roots] (run-test-nses roots {}))
+  ([roots {:keys [label timeout-ms] :or {label "the given namespaces" timeout-ms 600000}}]
+   (let [failed (into {} (remove #(= :ok (val %)))
+                      (load-test-nses (preseed-nses roots)))]
+     (when (seq failed)
+       (throw (ex-info (str "Failed to load test namespaces of " label ": " (keys failed))
+                       {:failed failed})))
+     (if (and @parallel-enabled
+              (= "true" (System/getProperty "typed.cljc.checker.utils.trace")))
+       (let [re (re-pattern (str "^(?:"
+                                 (str/join "|" (map #(java.util.regex.Pattern/quote (str %)) roots))
+                                 ")$"))]
+         (try
+           (let [summary ((requiring-resolve 'typed.dev.parallel-test/run-tests-parallel)
+                          re {:timeout-ms timeout-ms
+                              :grace-ms 0
+                              :skip-meta module-test-skip-meta})]
+             ((requiring-resolve 'typed.dev.parallel-test/resume-parked!))
+             summary)
+           (finally
+             ((requiring-resolve 'typed.dev.parallel-test/destroy-parked!)))))
+       (run-sequential roots module-test-skip-meta)))))
 
 (defn run-module-tests
   "Requires and runs the tests of typed/<module>/test. Returns the summary.
-  Tests marked :typed/skip-from-repo-root are not run.
-  Options (parallel runner only):
-    :timeout-ms  kill deadline per test (default 600000: checker tests are slow)."
+  Options: see `run-test-nses`."
   [module {:keys [timeout-ms] :or {timeout-ms 600000}}]
-  (let [roots (module-test-nses module)
-        failed (into {} (remove #(= :ok (val %)))
-                     (load-test-nses (preseed-nses roots)))]
-    (when (seq failed)
-      (throw (ex-info (str "Failed to load test namespaces of " module ": " (keys failed))
-                      {:failed failed})))
-    (if (and @parallel-enabled
-             (= "true" (System/getProperty "typed.cljc.checker.utils.trace")))
-      (let [re (re-pattern (str "^(?:"
-                                (str/join "|" (map #(java.util.regex.Pattern/quote (str %)) roots))
-                                ")$"))]
-        (pt/with-parked [summary (pt/run-tests-parallel re {:timeout-ms timeout-ms
-                                                            :grace-ms 0
-                                                            :skip-meta module-test-skip-meta})]
-          (pt/resume-parked!)
-          summary))
-      (run-sequential roots module-test-skip-meta))))
+  (run-test-nses (module-test-nses module)
+                 {:label module :timeout-ms timeout-ms}))
 
 (defmacro ^:private defmodule-test
   "Defines (test-<name>) running the tests of typed/<module>/test."
@@ -228,7 +178,7 @@
     {:loaded (count (filter #(= :ok (val %)) results))
      :failed (into {} (remove #(= :ok (val %))) results)}))
 
-(defn load-ns-parallel
+(defn load-nses
   "Loads namespace symbol `sym` and its static dependencies (in parallel when
   `parallel-enabled` is true). Does not run tests. Returns {:loaded n, :failed {ns throwable}}."
   [sym]
