@@ -24,11 +24,20 @@
             [clojure.test :refer [deftest is testing]]
             [typed.clj.checker :as checker]
             [typed.clj.checker.parse-unparse :as prs]
-            [typed.clj.checker.test-utils :refer [clj-opts]]
+            [typed.clj.checker.test-utils :as tu]
             [typed.clj.runtime.yield :as yield])
   (:import [java.util.concurrent CancellationException]))
 
 (set! *warn-on-reflection* true)
+
+(def this-ns (ns-name *ns*))
+
+(defn- clj-opts
+  "The test-utils opts, with the parse and unparse namespaces set to this-ns."
+  []
+  (-> (tu/clj-opts)
+      (assoc ::prs/parse-type-in-ns this-ns)
+      (prs/with-unparse-ns this-ns)))
 
 (def ^:private wait-ms
   "How long the overseer waits for a thread to reach its next step point or end."
