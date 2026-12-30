@@ -66,10 +66,8 @@
 
 #?(:scittle
 (defn- class? [_]
-  (throw (ex-info "class? is not supported under Scittle" {}))))
-
-#?(:scittle (defn- class? [_]
-  (throw (ex-info "class? is not supported under Scittle" {}))))
+  (throw (ex-info "class? is not supported under Scittle" {})))
+)
 
 (defn- ->unparse-opts []
   (assoc ((requiring-resolve 'typed.clj.runtime.env/clj-opts))
@@ -710,10 +708,12 @@
     (prs-error "Expected 1 argument to Array" opts))
   (let [t (parse-type syn opts)]
     (impl/impl-case opts
-      :clojure #?(:scittle nil :default (let [jtype (if (r/RClass? t)
+      #?@(:cljs [] :default [
+      :clojure (let [jtype (if (r/RClass? t)
                              (r/RClass->Class t)
                              Object)]
-                 (r/PrimitiveArray-maker jtype t t)))
+                 (r/PrimitiveArray-maker jtype t t))
+      ])
       :cljs (r/ArrayCLJS-maker t t))))
 
 (defmethod parse-type-list 'Array [syn opts] (parse-Array syn opts))
@@ -725,7 +725,9 @@
     (prs-error "Expected 1 argument to ReadOnlyArray" opts))
   (let [o (parse-type osyn opts)]
     (impl/impl-case opts
-      :clojure #?(:scittle nil :default (r/PrimitiveArray-maker Object (r/Bottom) o))
+      #?@(:cljs [] :default [
+      :clojure (r/PrimitiveArray-maker Object (r/Bottom) o)
+      ])
       :cljs (r/ArrayCLJS-maker (r/Bottom) o))))
 
 (defmethod parse-type-list 'ReadOnlyArray [syn opts] (parse-ReadOnlyArray syn opts))
@@ -738,7 +740,9 @@
   (let [i (parse-type isyn opts)
         o (parse-type osyn opts)]
     (impl/impl-case opts
-      :clojure #?(:scittle nil :default (r/PrimitiveArray-maker Object i o))
+      #?@(:cljs [] :default [
+      :clojure (r/PrimitiveArray-maker Object i o)
+      ])
       :cljs (r/ArrayCLJS-maker i o))))
 
 #?(:clj (defmethod parse-type-list 'Array3
@@ -1047,7 +1051,7 @@
 
 (defn allow-regex [t]
   (cond-> t
-    #?(:scittle (satisfies? IWithMeta t)
+    #?(:cljs (satisfies? IWithMeta t)
        :default (instance? clojure.lang.IObj t))
     (vary-meta assoc ::allow-regex true)))
 
@@ -1104,7 +1108,7 @@
   (let [_ (when-not (= 2 (count all))
             (prs-error (str "Bad syntax to JSObj: " (pr-str all)) opts))
         _ (when-not (every? keyword? (keys types))
-            (prs-error (str "JSObj requires keyword keys, given " (pr-str #?(:scittle (clojure.core/type (first (remove keyword? (keys types)))) :default (class (first (remove keyword? (keys types))))))) opts))
+            (prs-error (str "JSObj requires keyword keys, given " (pr-str (#?(:cljs clojure.core/type :default class)) (first (remove keyword? (keys types))))) opts))
         parsed-types (update-vals types #(parse-type % opts))]
     (r/JSObj-maker parsed-types)))
 
@@ -1125,8 +1129,7 @@
   "Returns a var, class or nil"
   [sym opts]
   {:pre [(symbol? sym)]
-     :post #?(:scittle [((some-fn var? nil?) %)]
-            :default [((some-fn var? class? nil?) %)])}
+   :post [((some-fn var? class? nil?) %)]}
   (impl/assert-clojure opts)
   (let [nsym (parse-in-ns opts)]
     (if-some [ns (find-ns nsym)]
@@ -1859,7 +1862,7 @@
 (defn unparse-in-ns [{::keys [unparse-type-in-ns] :as opts}]
   {:post [((some-fn nil? symbol?) %)]}
   (or unparse-type-in-ns
-      (throw #?(:scittle (ex-info "unparse-type-in-ns unbound" {}) :default (Exception. "unparse-type-in-ns unbound")))
+      (throw (ex-info "unparse-type-in-ns unbound" {}))
       (impl/impl-case opts
         :clojure (ns-name *ns*)
         :cljs (cljs-ns)
@@ -1934,15 +1937,20 @@
     (vector? s) (parse-type-vector-form s opts)
     :else (parse-type-bad-form s opts))))
 
-#?(:scittle (defn core-lang-Class-sym [_]
+#?(:scittle
+(defn core-lang-Class-sym [_]
   (throw (ex-info "core-lang-Class-sym is not supported under Scittle" {})))
-   :default (defn core-lang-Class-sym [clsym]
+
+:default
+
+(defn core-lang-Class-sym [clsym]
   {:pre [(symbol? clsym)]
    :post [((some-fn nil? symbol?) %)]}
   (when #?(:cljr (.StartsWith (str clsym) "clojure.lang.")
            :default (.startsWith (str clsym) "clojure.lang."))
     (symbol #?(:cljr (.Name (Type/GetType (str clsym)))
-               :default (.getSimpleName (Class/forName (str clsym))))))))
+               :default (.getSimpleName (Class/forName (str clsym)))))))
+)
 
 (defn Class-symbol-intern
   "If symbol named by class is interned in ns by its
