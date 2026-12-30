@@ -6,10 +6,12 @@
 (def this-ns (ns-name *ns*))
 
 (defmacro ast' [form]
-  `(ana/analyze '~form (ana/empty-env this-ns) (ana/default-opts)))
+  `(binding [*ns* *ns*]
+     (ana/analyze '~form (ana/empty-env this-ns) (ana/default-opts))))
 
 (defmacro ast [form]
-  `(ana/analyze+eval '~form (ana/empty-env this-ns) (ana/default-opts)))
+  `(binding [*ns* *ns*]
+     (ana/analyze+eval '~form (ana/empty-env this-ns) (ana/default-opts))))
 
 (deftest analyzer-test
   (is (= 1
