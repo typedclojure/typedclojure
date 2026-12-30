@@ -22,6 +22,7 @@
   (:import (typed.cljc.checker.type_rep TCResult)))
 
 ;(t/ann tc-isa? [TCResult TCResult Any -> TCResult])
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
 (defn tc-isa?
   "Type check a call to isa?. Assumes global hierarchy.
   Also supports the case where both elements are vectors, but not recursively.

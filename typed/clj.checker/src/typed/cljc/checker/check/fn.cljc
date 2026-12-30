@@ -22,9 +22,10 @@
             [typed.cljc.checker.type-ctors :as c]
             [typed.cljc.checker.type-rep :as r]
             [typed.cljc.checker.utils :as u]
-            [typed.clojure :as t]))
+            #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])))
 
 ;[FnExpr (Option Type) -> Expr]
+#?(:clj (do
 (defn check-fn*
   "Check a fn to be under expected and annotate the inferred type"
   [{:keys [methods] :as fexpr} expected opts]
@@ -316,3 +317,4 @@
      check-fn*
      check-core-fn-no-expected)
    fexpr expected opts))
+))

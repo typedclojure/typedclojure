@@ -7,14 +7,9 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure typed.cljc.checker.check.set-bang
-  (:require [clojure.core.typed.util-vars :as vs]
-            [typed.cljc.checker.check :as check]
+  (:require [typed.cljc.checker.check :as check]
             [typed.cljc.checker.utils :as u]
-            [typed.cljc.checker.check.utils :as cu]
-            [typed.cljc.checker.type-rep :as r]
-            [typed.clj.checker.parse-unparse :as prs]
-            [clojure.core.typed.errors :as err]
-            [typed.clj.checker.subtype :as sub]))
+            [typed.cljc.checker.type-rep :as r]))
 
 (defn check-set! [{:keys [target val env] :as expr} expected {::check/keys [check-expr] :as opts}]
   (let [ctarget (check-expr target expected opts)

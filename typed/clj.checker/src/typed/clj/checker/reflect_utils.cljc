@@ -7,10 +7,12 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure ^:no-doc typed.clj.checker.reflect-utils
-  (:require [clojure.reflect :as reflect]
+  (:require #?(:clj [clojure.reflect :as reflect])
             [clojure.string :as str])
   #?(:clj (:import (clojure.lang RT))))
 
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
+#?(:clj (do
 (defn reflect
   [obj & options]
   (apply reflect/type-reflect (if (class? obj) obj (class obj))
@@ -28,3 +30,4 @@
   (-> (reflect/typename cls)
       (str/replace "<>" "[]")
       symbol))
+))
