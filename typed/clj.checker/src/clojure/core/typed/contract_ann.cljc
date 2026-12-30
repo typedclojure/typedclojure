@@ -7,7 +7,7 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure clojure.core.typed.contract-ann
-  (:require [typed.clojure :as t]))
+  (:require #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])))
 
 (t/ann ^:no-check clojure.core.typed.contract-utils/nat? [t/Any :* :-> Boolean])
 (t/ann ^:no-check clojure.core.typed.contract-utils/hash-c? [[t/Any :-> t/Any] [t/Any :-> t/Any] :-> [t/Any :-> t/Any]])

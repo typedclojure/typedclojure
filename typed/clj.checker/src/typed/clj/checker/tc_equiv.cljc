@@ -15,6 +15,8 @@
             [clojure.math.combinatorics :as comb]
             [clojure.core.typed.current-impl :as impl]))
 
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
+
 (defn equivable [t opts]
   {:pre [(r/Type? t)]
    :post [((some-fn nil? r/Type?) %)]}

@@ -19,7 +19,7 @@
             [clojure.set :as set]
             [clojure.core.typed.current-impl :as impl])
   (:import (typed.cljc.checker.type_rep HeterogeneousMap Value Intersection F RClass DataType HSequential)
-           (clojure.lang IPersistentMap IPersistentVector)))
+           #?(:clj (clojure.lang IPersistentMap IPersistentVector))))
 
 ;supporting assoc functionality
 
@@ -209,9 +209,11 @@
   {:pre [(r/HeterogeneousMap? left)
          (r/HeterogeneousMap? right)]}
   ;; want to know how often complete HMap's help with merging.
+  #?(:clj
   (u/trace-when (c/complete-hmap? right)
     "Merge: complete used on the right"
     opts)
+  )
   (c/make-HMap opts
    {:mandatory
       (let [m (:types left)
@@ -343,7 +345,7 @@
         (and (c/complete-hmap? left) 
              (c/complete-hmap? right))
           #{}
-        :else (throw (Exception. "should never get here")))
+        :else (throw (#?(:scittle js/Error. :default Exception.) "should never get here")))
     :complete?
       (and (c/complete-hmap? left)
            (c/complete-hmap? right))}))

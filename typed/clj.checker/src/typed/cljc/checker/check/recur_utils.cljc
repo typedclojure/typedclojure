@@ -7,7 +7,7 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.check.recur-utils
-  (:require [typed.clojure :as t]
+  (:require #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
             [typed.cljc.checker.utils :as u]
             [typed.cljc.checker.type-rep :as r])
   (:import (typed.cljc.checker.type_rep DottedPretype)))
