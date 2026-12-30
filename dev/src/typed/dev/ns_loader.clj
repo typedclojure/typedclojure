@@ -1,8 +1,6 @@
 (ns typed.dev.ns-loader
-  (:require [clojure.java.io :as io]
-            [clojure.string :as str])
-  (:import [java.io File PushbackReader]
-           [java.util.concurrent CompletableFuture ConcurrentHashMap ExecutionException Semaphore]))
+  (:require [clojure.java.io :as io])
+  (:import [java.io File PushbackReader]))
 
 (defn ns-form
   "The `ns` form at the start of file `f`, read without evaluation, or nil.
@@ -14,4 +12,4 @@
         (let [form (read {:eof nil :read-cond :allow :features #{:clj}} rdr)]
           (when (and (seq? form) (= 'ns (first form)))
             form))))
-    (catch Exception _ nil)))
+    (catch Exception _)))
