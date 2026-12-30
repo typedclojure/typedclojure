@@ -6,6 +6,7 @@
 ;;   the terms of this license.
 ;;   You must not remove this notice, or any other, from this software.
 
+;; TODO port to scittle
 (ns typed-test.cljc.checker.promote-demote
   "Platform-independent tests for typed.cljc.checker.promote-demote. The same
   assertions run on the JVM and under Scittle."
@@ -35,3 +36,8 @@
       (doseq [T [poly polydots]]
         (is (prmt/demote-var T #{'y} o))
         (is (prmt/promote-var T #{'y} o))))))
+
+(deftest promote-demote-without-variables-test
+  (testing "a type that mentions none of the eliminated variables is unchanged"
+    (is (= r/-nil (prmt/promote r/-nil #{'a} (tu/fresh-opts))))
+    (is (= r/-nil (prmt/demote r/-nil #{'a} (tu/fresh-opts))))))
