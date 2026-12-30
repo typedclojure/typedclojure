@@ -75,7 +75,7 @@
     :else (assert nil "TODO: base case of constant-type")))
 ))
 
-#?(:clj
+#?(:clj (do
 (defprotocol ConstantType
   (constant-ret [this opts]))
 
@@ -99,7 +99,7 @@
             (number? bse) (ret (r/JSNumber-maker))
             :else (assert nil "TODO: base case of constant-type"))))
 
-) ;; :clj
+)) ;; :clj
 
 (defn constant-type
   ([s opts] (constant-type s false opts))
