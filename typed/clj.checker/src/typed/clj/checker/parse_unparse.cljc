@@ -745,7 +745,8 @@
       ])
       :cljs (r/ArrayCLJS-maker i o))))
 
-#?(:clj (defmethod parse-type-list 'Array3
+#?(:clj
+(defmethod parse-type-list 'Array3
   [[_ jsyn isyn osyn & none] opts]
   (impl/assert-clojure opts)
   (when-not (empty? none) 
@@ -753,7 +754,8 @@
   (let [jrclass (c/fully-resolve-type (parse-type jsyn opts) opts)
         _ (when-not (r/RClass? jrclass) 
             (prs-error "First argument to Array3 must be a Class" opts))]
-    (r/PrimitiveArray-maker (r/RClass->Class jrclass) (parse-type isyn opts) (parse-type osyn opts)))))
+    (r/PrimitiveArray-maker (r/RClass->Class jrclass) (parse-type isyn opts) (parse-type osyn opts))))
+)
 
 (declare parse-function)
 
@@ -1918,13 +1920,15 @@
                          " eg. '" (pr-str k) " or (Value " (pr-str k)")")))
              opts))
 
-#?(:clj (defmethod parse-type* Cons [l opts] (parse-type-seq-form l opts)))
-#?(:clj (defmethod parse-type* IPersistentList [l opts] (parse-type-seq-form l opts)))
-#?(:clj (defmethod parse-type* Symbol [s opts] (parse-type-sym-form s opts)))
-#?(:clj (defmethod parse-type* Boolean [v opts] (parse-type-bool-form v opts)))
-#?(:clj (defmethod parse-type* nil [_ opts] (parse-type-nil-form nil opts)))
-#?(:clj (defmethod parse-type* IPersistentVector [f opts] (parse-type-vector-form f opts)))
-#?(:clj (defmethod parse-type* :default [k opts] (parse-type-bad-form k opts)))
+#?(:clj (do
+(defmethod parse-type* Cons [l opts] (parse-type-seq-form l opts))
+(defmethod parse-type* IPersistentList [l opts] (parse-type-seq-form l opts))
+(defmethod parse-type* Symbol [s opts] (parse-type-sym-form s opts))
+(defmethod parse-type* Boolean [v opts] (parse-type-bool-form v opts))
+(defmethod parse-type* nil [_ opts] (parse-type-nil-form nil opts))
+(defmethod parse-type* IPersistentVector [f opts] (parse-type-vector-form f opts))
+(defmethod parse-type* :default [k opts] (parse-type-bad-form k opts))
+))
 
 #?(:scittle
 (defn parse-type*
@@ -1937,7 +1941,7 @@
     (vector? s) (parse-type-vector-form s opts)
     :else (parse-type-bad-form s opts))))
 
-#?(:scittle
+#?(:cljs
 (defn core-lang-Class-sym [_]
   (throw (ex-info "core-lang-Class-sym is not supported under Scittle" {})))
 
