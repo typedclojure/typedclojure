@@ -58,10 +58,51 @@ and the later `user.clj` changes are not here; parallel loading is deferred.
 - Labels on JDK < 25 come from the stack walker only, and scoped-value tests are silent no-ops there.
 - The full `test-clj-checker` run has not been tested under parallel running.
 
+## Stepper: the demo we want
+
+The parallel runner (`parallel_test.clj`) is a sketch of how vthreads should be treated in general.
+The demo for the yield infrastructure is a stepper, not a parallel runner.
+
+- One step is one yield point in `check-expr`. At each step the overseer can see the expected
+  type, the type env (`::vs/lexical-env`) and the current form.
+- The overseer drives a type check on a virtual thread. It resumes the thread for one step, the
+  thread parks at its next step point, and the overseer inspects the state. The user can resume
+  again, or stop.
+- The registry is the channel both ways. The thread writes a snapshot into its own entry, and the
+  overseer reads it with `thread-states`. The overseer sends the step command with `send!`.
+- When the user is satisfied, they destroy the threads that are still parked. Nothing is killed
+  while it is running.
+- The test namespace is `typed-test.clj.checker.stepper`. It is tagged `:typed/serial`, and the
+  parallel runner skips such tests in `user.clj`, because they enable yield points globally.
+
+How it is built:
+
+- `yield-point` takes an optional snapshot thunk. It is called only while the switch is on, and
+  its result is written to the thread's registry entry as `:snapshot`, with a `:yields` counter.
+  `check-expr` passes `{:form :expected :lexical-env}`.
+- A step is a message `{:timeout-ms 0 :at-snapshot true}`, then `resume!`. `:at-snapshot`
+  limits that park to yields that pass a snapshot. Other yield points, such as the one in
+  `subtype.cljc`, do not park a stepped thread. Without this the overseer would wait on a park
+  that never advances the yield count.
+- `resume!` now installs a fresh latch. Before, a resumed thread could never park again, because
+  the one latch stayed at zero. `park!` captures the latch before it advertises the park.
+
+Known limits:
+
+- `resume!` wakes every parked thread, because there is one latch per instance. Two steppers
+  running at once would step each other. Per-thread resume needs a latch per thread, or a park
+  that waits on the mailbox.
+- The step count is the number of `check-expr` entries, which includes sub-forms and re-checks
+  after macroexpansion (for example `(let [x 1] ...)` shows a `let*` step too).
+
 ## Suggested next steps
 
-1. Re-run `typed-test.clj.runtime.yield` in this worktree to confirm the baseline.
+1. Re-run `typed-test.clj.runtime.yield` in this worktree to confirm the baseline. (Done: 25 tests,
+   64 assertions pass after the stepper changes.)
 2. Park and resume a real checker test: a `check-form-info` on a slow form, parked at its yield
-   point, then resumed, with the result compared to a sequential run.
+   point, then resumed, with the result compared to a sequential run. (The stepper tests do this
+   on a small form.)
 3. Check the registry while threads are parked (`thread-states`), then `destroy-parked!` clears it.
 4. Decide whether mailboxes are needed for the first use case, or whether park/resume is enough.
+   (The stepper uses mailboxes for its step command.)
+5. Per-thread resume, so that more than one stepper can run at once.

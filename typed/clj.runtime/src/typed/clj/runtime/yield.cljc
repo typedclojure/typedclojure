@@ -34,6 +34,8 @@
     parked until `resume!` (continue) or `destroy!` (throw CancellationException);
   - throws CancellationException if the run has been destroyed;
   - otherwise yields the carrier thread, so other virtual threads can run.
+  A message may also carry :at-snapshot true, which limits its park to yields that pass a
+  snapshot (see `yield-point`). A stepper uses this so that only its step points park.
   It returns the messages it received, or nil.
 
   `destroy!` removes the registry entries of parked threads.
@@ -108,7 +110,8 @@
                                       {:state :running :label label
                                        :thread-id (.threadId (Thread/currentThread))
                                        :since (System/nanoTime)
-                                       :mailbox [] :deadline nil :park-ok? false}))
+                                       :mailbox [] :deadline nil :park-ok? false
+                                       :snapshot nil :yields 0}))
                nil)
 
              set-state!
@@ -126,11 +129,12 @@
                  (fn []
                    (let [now (System/nanoTime)]
                      (->> (into {} registry)
-                          (map (fn [[id {:keys [state label thread-id since mailbox]}]]
+                          (map (fn [[id {:keys [state label thread-id since mailbox snapshot yields]}]]
                                  {:id id :state state
                                   :test (:test label) :form (:form label)
                                   :thread-id thread-id
                                   :pending (count mailbox)
+                                  :snapshot snapshot :yields yields
                                   :age-ms (quot (- now since) 1000000)}))
                           (sort-by :age-ms >)
                           vec)))))
@@ -152,7 +156,10 @@
                              e'   (reduce (fn [e m]
                                             (if-let [ms (:timeout-ms m)]
                                               (assoc e :deadline (+ now (* 1000000 (long ms)))
-                                                       :park-ok? true)
+                                                       :park-ok? true
+                                                       ;; :at-snapshot restricts the park to yields
+                                                       ;; that pass a snapshot (check-expr).
+                                                       :park-at-snapshot? (boolean (:at-snapshot m)))
                                               e))
                                           (assoc e :mailbox [])
                                           msgs)]
@@ -177,10 +184,13 @@
                (locked #(.clear registry))
                nil)
 
+             ;; Releases the threads parked on the current latch and installs a fresh one, so
+             ;; a resumed thread can park again at a later yield point (a stepper needs this).
              resume!
              (fn []
                (reset! phase :resumed)
-               (.countDown ^java.util.concurrent.CountDownLatch @latch)
+               (.countDown ^java.util.concurrent.CountDownLatch
+                           (first (reset-vals! latch (java.util.concurrent.CountDownLatch. 1))))
                nil)
 
              destroy!
@@ -196,11 +206,14 @@
 
              park!
              (fn [id]
-               (let [t (Thread/currentThread)]
+               ;; Capture the latch before advertising the park, so a resume! that sees this
+               ;; thread in `parked` releases the latch this thread waits on.
+               (let [t (Thread/currentThread)
+                     l @latch]
                  (.add parked t)
                  (when id (set-state! id :parked))
                  (try
-                   (.await ^java.util.concurrent.CountDownLatch @latch)
+                   (.await ^java.util.concurrent.CountDownLatch l)
                    (finally
                      (.remove parked t)
                      (when id
@@ -208,16 +221,25 @@
                        (update-entry! id #(assoc % :state :running :park-ok? false
                                                    :since (System/nanoTime))))))))
 
+             ;; Records the caller's state (a fresh map each yield) and counts the yield,
+             ;; so an overseer can tell that the thread has moved on since it last looked.
+             record-snapshot!
+             (fn [id snapshot-fn]
+               (let [snap (snapshot-fn)]
+                 (update-entry! id #(assoc % :snapshot snap :yields (inc (:yields % 0))))))
+
              yield-point*
-             (fn [opts]
+             (fn [opts & [snapshot-fn]]
                (when @enabled?
                  (when (= :destroyed @phase) (throw (destroyed-ex)))
                  (let [id       (::thread-id opts)
                        msgs     (receive opts)
+                       _        (when (and id snapshot-fn) (record-snapshot! id snapshot-fn))
                        e        (when id (locked #(.get registry id)))
                        deadline (or (:deadline e) (::deadline opts))]
                    (when (and deadline
                               (or (= :run @phase) (:park-ok? e))
+                              (or snapshot-fn (not (:park-at-snapshot? e)))
                               (> (System/nanoTime) (long deadline)))
                      (park! id)
                      (when (= :destroyed @phase) (throw (destroyed-ex))))
@@ -296,11 +318,17 @@
 
      (defmacro yield-point
        "A cooperative yield point. `opts` is the options map of the enclosing check.
+       The optional `snapshot-fn` is a no-arg fn returning a map of the caller's state
+       (for example the current form). It is called only while the switch is on, and its
+       result is recorded in the thread's registry entry as :snapshot.
        Expands to nil unless the system property typed.cljc.checker.utils.trace is \"true\"
        when the calling namespace is compiled."
-       [opts]
-       (when (yield-points-compiled?)
-         `(yield-point* ~opts)))))
+       ([opts]
+        (when (yield-points-compiled?)
+          `(yield-point* ~opts)))
+       ([opts snapshot-fn]
+        (when (yield-points-compiled?)
+          `(yield-point* ~opts ~snapshot-fn))))))
 
 #?(:clj nil
    :default
@@ -308,4 +336,6 @@
      (defn with-timeout [opts _ms] opts)
      (defn start [opts _ms] opts)
      (defn timeout-exception? [_] false)
-     (defmacro yield-point [_opts] nil)))
+     (defmacro yield-point
+       ([_opts] nil)
+       ([_opts _snapshot-fn] nil))))

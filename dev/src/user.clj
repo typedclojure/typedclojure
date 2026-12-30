@@ -129,7 +129,8 @@
            (let [summary ((requiring-resolve 'typed.dev.parallel-test/run-tests-parallel)
                           re {:timeout-ms timeout-ms
                               :grace-ms 0
-                              :skip-meta module-test-skip-meta})]
+                              ;; :typed/serial tests enable yield points for their own body.
+                              :skip-meta (conj module-test-skip-meta :typed/serial)})]
              ((requiring-resolve 'typed.dev.parallel-test/resume-parked!))
              summary)
            (finally

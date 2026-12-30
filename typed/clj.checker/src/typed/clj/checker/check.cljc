@@ -446,7 +446,10 @@
   ;((requiring-resolve 'clojure.pprint/pprint) (emit-form/emit-form expr))
   ;; to keep :post condition
   (loop [expr expr]
-    (yield/yield-point opts)
+    ;; One stepper step: the overseer sees the form, expected type and type env here.
+    (yield/yield-point opts (fn [] {:form (:form expr)
+                                    :expected expected
+                                    :lexical-env (::vs/lexical-env opts)}))
     (assert (not (u/expr-type expr))
             (str "Expression already has type information when passed to check-expr"))
     (let [; update namespace, as it might have changed when evaluating a previous
