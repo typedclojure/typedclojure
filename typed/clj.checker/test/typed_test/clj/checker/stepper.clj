@@ -154,6 +154,28 @@
       (testing "the body of the let sees the local bound by the let"
         (is (some #(str/starts-with? (str %) "stepper-x") locals))))))
 
+(deftest ^:typed/serial records-the-expansion-sequence
+  (with-run
+    (let [s (start! '(when stepper-y (+ stepper-y 1)) {})
+          log (atom [])]
+      ;; Record each step point as it is reached, then assert the whole log at the end.
+      (loop []
+        (when (= :parked @(:status s))
+          (swap! log conj (:form (:snapshot (snapshot s))))
+          (step! s)
+          (recur)))
+      (is (= :done @(:status s)))
+      (is (= [;; the macro form itself
+              '(when stepper-y (+ stepper-y 1))
+              ;; its expansion
+              '(if stepper-y (do (+ stepper-y 1)))
+              ;; checked again, as the same expansion
+              '(if stepper-y (do (+ stepper-y 1)))
+              ;; then the local is checked twice, once per check-expr entry
+              'stepper-y
+              'stepper-y]
+             @log)))))
+
 (deftest ^:typed/serial snapshot-shows-the-expected-type
   (with-run
     (let [s (start! '(+ 1 2) {:expected 'Long :type-provided? true})
