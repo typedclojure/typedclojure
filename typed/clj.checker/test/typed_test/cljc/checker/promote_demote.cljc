@@ -35,3 +35,8 @@
       (doseq [T [poly polydots]]
         (is (prmt/demote-var T #{'y} o))
         (is (prmt/promote-var T #{'y} o))))))
+
+(deftest promote-demote-without-variables-test
+  (testing "a type that mentions none of the eliminated variables is unchanged"
+    (is (= r/-nil (prmt/promote r/-nil #{'a} (tu/fresh-opts))))
+    (is (= r/-nil (prmt/demote r/-nil #{'a} (tu/fresh-opts))))))
