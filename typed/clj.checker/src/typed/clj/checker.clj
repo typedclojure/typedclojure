@@ -10,7 +10,6 @@
   (:require [clojure.core :as core]
             [clojure.core.typed.load-if-needed :refer [load-if-needed]]
             [typed.clj.checker.utils :refer [->opts]]
-            [typed.clj.runtime.yield :as yield]
             [typed.clj.checker.check-form :as check-form-clj]
             [typed.clj.checker.check-ns :as check-ns-clj]))
 
@@ -21,13 +20,7 @@
    :unannotated-multi :error
    #_#_:unannotated-arg :any})
 
-(core/defn- form-label
-  "A short printed form, used to label a thread of execution in the yield registry."
-  [form]
-  (let [s (binding [*print-length* 8 *print-level* 4] (pr-str form))]
-    (subs s 0 (min 80 (count s)))))
-
-(core/defn check-form-info
+(core/defn check-form-info 
   "Function that type checks a form and returns a map of results from type checking the
   form.
   
@@ -52,13 +45,8 @@
   - :type-errors     A sequence of delayed errors."
   [form & {:as opt}]
   (load-if-needed)
-  (let [opts (yield/start (assoc (->opts) ::yield/label (form-label form))
-                          (::yield/timeout-ms opt))]
-    (try
-      (check-form-clj/check-form-info form (update opt :check-config #(into (default-check-config) %))
-                                      opts)
-      (finally
-        (yield/finish opts)))))
+  (check-form-clj/check-form-info form (update opt :check-config #(into (default-check-config) %))
+                                  (->opts)))
 
 (core/defn check-form*
   "Function that takes a form and optional expected type syntax and
