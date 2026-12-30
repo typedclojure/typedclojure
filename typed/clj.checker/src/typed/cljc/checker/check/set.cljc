@@ -17,7 +17,7 @@
             [typed.cljc.checker.type-ctors :as c]
             [typed.cljc.checker.type-rep :as r]
             [typed.cljc.checker.utils :as u])
-  (:import (clojure.lang PersistentHashSet)))
+  #?(:clj (:import (clojure.lang PersistentHashSet))))
 
 (defn check-set [{:keys [items] :as expr} expected {::check/keys [check-expr] :as opts}]
   {:post [(-> % u/expr-type r/TCResult?)
@@ -27,7 +27,7 @@
         res-type (if (every? r/Value? ts)
                    (r/-hset (r/sorted-type-set ts))
                    (impl/impl-case opts
-                     :clojure (c/RClass-of PersistentHashSet [(c/Un ts opts)] opts)
+                     :clojure (c/RClass-of 'clojure.lang.PersistentHashSet [(c/Un ts opts)] opts)
                      :cljs (c/-name 'typed.clojure/Set (c/Un ts opts))))]
     (assoc expr
            :items cargs

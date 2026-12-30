@@ -16,7 +16,7 @@
             [typed.cljc.checker.check-below :as below]
             [typed.cljc.checker.proposition-ops :as fo]
             [typed.cljc.checker.type-ctors :as c])
-  (:import (clojure.lang APersistentMap)))
+  #?(:clj (:import (clojure.lang APersistentMap))))
 
 ;(ann expected-vals [(Coll Type) (Nilable TCResult) Opts -> (Coll (Nilable TCResult))])
 (defn expected-vals
@@ -107,7 +107,7 @@
                    (c/-complete-hmap ts opts)
                    (c/In
                      [(impl/impl-case opts
-                        :clojure (c/RClass-of APersistentMap [(c/Un (keys ts) opts)
+                        :clojure (c/RClass-of 'clojure.lang.APersistentMap [(c/Un (keys ts) opts)
                                                               (c/Un (vals ts) opts)]
                                               opts)
                         :cljs (c/-name 'typed.clojure/Map
