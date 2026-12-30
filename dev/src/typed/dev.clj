@@ -171,9 +171,7 @@
   "Namespaces to load for `roots`: their static dependency closure when parallel loading is
   on, otherwise just the roots (sequential require loads dependencies itself)."
   [roots]
-  (if @parallel-enabled
-    (loader/dependency-closure roots (source-index))
-    roots))
+  (shuffle (loader/dependency-closure roots (source-index))))
 
 (defn run-module-tests
   "Requires and runs the tests of typed/<module>/test. Returns the summary.
@@ -193,8 +191,8 @@
                                 (str/join "|" (map #(java.util.regex.Pattern/quote (str %)) roots))
                                 ")$"))]
         (pt/with-parked [summary (pt/run-tests-parallel re {:timeout-ms timeout-ms
-                                                             :grace-ms 0
-                                                             :skip-meta module-test-skip-meta})]
+                                                            :grace-ms 0
+                                                            :skip-meta module-test-skip-meta})]
           (pt/resume-parked!)
           summary))
       (run-sequential roots module-test-skip-meta))))
