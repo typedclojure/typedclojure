@@ -21,6 +21,7 @@
     "typed/lib.core.async/test"
     "typed/lib.spec.alpha/test"
     "typed/malli/test"
+    "typed/malli/test-resources"
     "typed/scittle.analyzer/test"
     "typed/scittle.checker/test"
     "typed/scittle.runtime/test"],
@@ -93,6 +94,7 @@
     "typed/lib.core.async/test"
     "typed/lib.spec.alpha/test"
     "typed/malli/test"
+    "typed/malli/test-resources"
     "typed/scittle.analyzer/test"
     "typed/scittle.checker/test"
     "typed/scittle.runtime/test"],
@@ -149,6 +151,7 @@
     "typed/lib.core.async/test"
     "typed/lib.spec.alpha/test"
     "typed/malli/test"
+    "typed/malli/test-resources"
     "typed/scittle.analyzer/test"
     "typed/scittle.checker/test"
     "typed/scittle.runtime/test"],
@@ -198,6 +201,7 @@
      "typed/lib.core.async/test"
      "typed/lib.spec.alpha/test"
      "typed/malli/test"
+     "typed/malli/test-resources"
      "typed/scittle.analyzer/test"
      "typed/scittle.checker/test"
      "typed/scittle.runtime/test"),

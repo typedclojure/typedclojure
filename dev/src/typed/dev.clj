@@ -98,11 +98,13 @@
          ;; typedclojure_config.clj files are never loaded by typed.dev.
          (remove #(= "typedclojure_config.clj" (.getName ^java.io.File %)))
          (map (fn [^java.io.File f]
-                [(-> (str (.relativize root-path (.toPath (.getCanonicalFile f))))
-                     (str/replace #"\.clj[cs]?$" "")
-                     (str/replace "/" ".")
-                     (str/replace "_" "-")
-                     symbol)
+                ;; The declared namespace name: a path cannot tell `__` from `--`, so read the ns form.
+                [(or (some-> (loader/ns-form f) second symbol)
+                     (-> (str (.relativize root-path (.toPath (.getCanonicalFile f))))
+                         (str/replace #"\.clj[cs]?$" "")
+                         (str/replace "/" ".")
+                         (str/replace "_" "-")
+                         symbol))
                  f]))
          (sort-by first))))
 
