@@ -74,10 +74,10 @@
     (map? v) (constant-ret-map v opts)
     (vector? v) (constant-ret-vector v opts)
     (seq? v) (constant-ret-seq v opts)
-    :else (assert nil "TODO: base case of constant-type")))
+    :else (err/nyi-error "TODO: base case of constant-type" opts)))
 ))
 
-#?(:clj (do
+#?(:cljs nil :default (do
 (defprotocol ConstantType
   (constant-ret [this opts]))
 
@@ -101,7 +101,7 @@
             (number? bse) (ret (r/JSNumber-maker))
             :else (err/nyi-error "CLJS Object->Type" opts))))
 
-)) ;; :clj
+)) ;; not :cljs
 
 (defn constant-type
   ([s opts] (constant-type s false opts))
