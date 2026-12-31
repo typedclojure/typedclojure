@@ -122,7 +122,7 @@
     (or (dtenv/get-datatype checker sym opts)
         (prenv/get-protocol checker sym opts)
         (impl/impl-case opts
-          :clojure #?(:scittle nil
+          :clojure #?(:scittle (err/nyi-error "resolve-name* :clojure under scittle" opts)
                       :default (or (rcls/get-rclass checker sym opts)
                                    (when (class? (resolve sym))
                                      (c/RClass-of-with-unknown-params sym opts))))
