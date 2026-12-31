@@ -8,14 +8,14 @@
 
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.proposition-rep
   (:refer-clojure :exclude [defrecord defprotocol])
-  (:require [typed.clojure :as t]
+  (:require #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
             [typed.cljc.checker.impl-protocols :as p]
             [typed.cljc.checker.indirect-ops :as ind]
             [typed.cljc.checker.path-rep :as pr]
             [typed.cljc.checker.type-rep :as r]
             [typed.cljc.checker.utils :as u])
   ;; FIXME should this import be a var, since IPathElem is a protocol?
-  (:import (typed.cljc.checker.path_rep IPathElem)))
+  #?(:clj (:import (typed.cljc.checker.path_rep IPathElem))))
 
 (t/defalias Proposition
   "A proposition"
@@ -36,7 +36,8 @@
                         (every-pred integer? (complement neg?))
                         ;; Check for Lexical without importing (avoid circular dep)
                         (fn [x] (and (p/IRObject? x)
-                                     (= "Lexical" (.getSimpleName (class x)))))))
+                                     (= "Lexical" #?(:scittle (.-name (type x))
+                                                     :default (.getSimpleName (class x))))))))
 
 (t/ann ^:no-check Proposition? (t/Pred Proposition))
 (defn Proposition? [a]

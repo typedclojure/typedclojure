@@ -9,7 +9,7 @@
 (ns ^:typed.clojure typed.cljc.checker.indirect-ops
   (:refer-clojure :exclude [#?(:clj requiring-resolve)])
   (:require #?(:clj [io.github.frenchy64.fully-satisfies.requiring-resolve :refer [requiring-resolve]])
-            [typed.clojure :as t]))
+            #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])))
 
 (defmacro ^:private make-indirection [& vs]
   (assert (apply distinct? (map name vs)) (vec vs))

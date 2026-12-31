@@ -11,7 +11,7 @@
   (:require [clojure.core.typed.contract-utils :as con]
             [typed.cljc.checker.type-rep :as r]
             [typed.cljc.runtime.perf-utils :as perf]
-            [typed.clojure :as t])
+            #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t]))
   (:import (typed.cljc.checker.type_rep F)))
 
 ;; this implements the Delta environment from the TOPLAS paper

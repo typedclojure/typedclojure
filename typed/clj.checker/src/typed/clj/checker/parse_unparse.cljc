@@ -203,7 +203,7 @@
                             ::parse-type-in-ns (cljs-ns))))
   ([s opts] (parse-type s opts)))
 
-#?(:clj
+#?(:cljs nil :default
 (defmulti parse-type* (fn [s opts] (class s)))
 )
 (defmulti parse-type-list 

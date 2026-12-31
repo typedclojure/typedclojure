@@ -6,7 +6,6 @@
 ;;   the terms of this license.
 ;;   You must not remove this notice, or any other, from this software.
 
-;; TODO port to scittle
 (ns typed-test.cljc.checker.promote-demote
   "Platform-independent tests for typed.cljc.checker.promote-demote. The same
   assertions run on the JVM and under Scittle."
