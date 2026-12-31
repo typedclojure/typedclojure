@@ -108,7 +108,7 @@
   (= impl/datatype-name-type (get-type-name sym opts)))
 
 (t/ann ^:no-check resolve-name* [t/Sym t/Any -> r/Type])
-(defn resolve-name-now
+(defn resolve-name*
   "Resolves the type name sym: the type it names, expanded if it is an alias."
   [sym opts]
   {:pre [(symbol? sym)]
@@ -138,10 +138,3 @@
                                     (when t
                                       (str " (Resolved to instance of)" (pr-str #?(:scittle (type t) :default (class t))))))
                                opts)))))
-
-(defn resolve-name*
-  "Resolves the type name sym, as resolve-name-now does."
-  [sym opts]
-  {:pre [(symbol? sym)]
-   :post [(r/Type? %)]}
-  (resolve-name-now sym opts))
