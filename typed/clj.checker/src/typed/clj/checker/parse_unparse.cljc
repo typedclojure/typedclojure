@@ -9,7 +9,7 @@
 (ns ^:typed.clojure ^:no-doc typed.clj.checker.parse-unparse
   (:refer-clojure :exclude [#?(:clj requiring-resolve) type])
   (:require [clojure.core.typed.coerce-utils :as coerce]
-            #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
+            [typed.clojure :as t]
             [clojure.core.typed.contract-utils :as con]
             [clojure.core.typed.contract-utils-platform-specific :as plat-con]
             [clojure.core.typed.current-impl :as impl]

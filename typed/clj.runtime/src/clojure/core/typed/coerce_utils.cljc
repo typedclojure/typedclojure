@@ -7,7 +7,7 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure ^:no-doc clojure.core.typed.coerce-utils
-  (:require #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
+  (:require [typed.clojure :as t]
             [clojure.string :as str]
             #?@(:cljs [] :cljr [[clojure.clr.io]] :default [[clojure.java.io :as io]])
             #?@(:cljs [] :default [[clojure.core.typed.current-impl :as impl]]))

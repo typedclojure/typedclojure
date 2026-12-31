@@ -10,7 +10,7 @@
   "Type annotations for the base Clojure distribution."
   #?@(:scittle [] :cljs [(:require-macros [typed.ann-macros.clojure :as macros])])
   (:require [clojure.core :as cc]
-            #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
+            [typed.clojure :as t]
             #?@(:scittle [[typed.scittle :as macros]] :cljs [] :default [[typed.ann-macros.clojure :as macros]])
             #?@(:cljs [] :default [typed.ann.clojure.base]) ;; base annotations
             #?(:clj clojure.core.typed))

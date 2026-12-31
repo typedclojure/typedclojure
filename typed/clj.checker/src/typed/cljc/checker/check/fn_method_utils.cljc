@@ -7,7 +7,7 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.check.fn-method-utils
-  (:require #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
+  (:require [typed.clojure :as t]
             [clojure.core.typed.contract-utils :as con]
             [clojure.core.typed.errors :as err]
             [typed.cljc.checker.abo :as abo]

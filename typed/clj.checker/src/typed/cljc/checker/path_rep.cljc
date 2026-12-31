@@ -11,7 +11,7 @@
   (:require [typed.cljc.checker.utils :as u]
             [typed.cljc.checker.def-utils :as du]
             [clojure.core.typed.contract-utils :as con]
-            #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])))
+            [typed.clojure :as t]))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Paths

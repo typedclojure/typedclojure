@@ -7,12 +7,26 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns typed.scittle
-  "The Scittle counterpart of typed.clojure: the namespace user code requires
-  to write type annotations. It re-exports the runtime macros, so that
-  `(:require [typed.scittle :as t])` then `(t/ann foo Long)` works under Scittle.
-  As parity with typed.clojure grows, more macros go here, and typed.clojure
-  can later dispatch to this namespace for Scittle with a reader conditional."
-  (:require [clojure.core.typed.internal :as internal]))
+  "The Scittle counterpart of typed.clojure: the namespace the macros of typed.clojure
+  expand into under Scittle (see typed.clojure). User code may also require it directly,
+  as `(:require [typed.scittle :as t])`, then `(t/ann foo Long)`.
+
+  Annotations are recorded at runtime, and the type syntax is stored unevaluated for the
+  checker (typed.scittle.checker), which parses it when it checks a form. The macros
+  that annotate a fn, def or protocol register the same annotations that typed.clojure's
+  do, from the same parse as typed.clojure.internal.
+
+  Ops that the Scittle checker does not check, such as `atom`, `ref` and `loop`, expand
+  to their clojure.core form and keep their annotations as `ann-form`, which is identity
+  at runtime. Declarations (`declare-names` and the like) expand to nil: the checker
+  parses a stored alias when it checks a form, so a name can be used before its defalias
+  is evaluated.
+
+  Not ported: refs (Scittle has no clojure.core/ref), kinds (`declare-alias-kind`), and
+  records with field types (`ann-record` records the datatype and its maker only)."
+  (:refer-clojure :exclude [def fn defn loop atom ref defprotocol])
+  (:require [clojure.core.typed.internal :as internal]
+            [clojure.walk :as walk]))
 
 (defmacro ann
   "Annotates `varsym` with the type `type`, at runtime. An unqualified `varsym` is
@@ -100,12 +114,138 @@
   [& _]
   (:fn (internal/parse-fn* &form)))
 
+(defmacro defn
+  "Like clojure.core/defn, with optional annotations as typed.clojure's defn. The
+  annotation is the function type that parse-fn* reassembles from the parameter and
+  return types, and the var is defined with `def` and that type."
+  [& args]
+  (let [{:keys [name args]} (internal/parse-defn* args)
+        init `(fn ~@args)
+        {:keys [reassembled-fn-type]} (internal/parse-fn* init)]
+    `(typed.scittle/def ~name :- ~reassembled-fn-type ~init)))
+
+(clojure.core/defn- colon-args
+  "Returns [provided? type args] for the optional `:- type` at the front of `args`."
+  [args]
+  (if (= :- (first args))
+    [true (second args) (drop 2 args)]
+    [false nil args]))
+
+(defmacro atom
+  "Like clojure.core/atom, with an optional `:- type` before the initial value. The
+  type is kept as ann-form around the value, so it is for the checker only.
+
+  eg. (atom 1) (atom :- Long 1)"
+  [& args]
+  (let [[provided? t args] (colon-args args)
+        [init & more] args]
+    `(clojure.core/atom ~(if provided? `(ann-form ~init ~t) init) ~@more)))
+
+(defmacro ref
+  "Refs are not supported under Scittle, which has no clojure.core/ref. Throws at
+  macroexpansion."
+  [& _args]
+  (throw (ex-info "ref is not supported under Scittle" {})))
+
+(clojure.core/defn- typed-bindings
+  "The clojure.core bindings for `bindings`, a vector of `sym [:- type] init` entries.
+  Each init with a type is wrapped in ann-form."
+  [bindings]
+  (assert (vector? bindings) "loop bindings must be a vector")
+  (clojure.core/loop [bs (seq bindings), out []]
+    (if (nil? bs)
+      out
+      (let [[provided? t rst] (colon-args (next bs))
+            init (first rst)]
+        (recur (next rst)
+               (into out [(first bs) (if provided? `(ann-form ~init ~t) init)]))))))
+
+(defmacro loop
+  "Like clojure.core/loop, with optional `:- type` annotations on the bindings.
+
+  eg. (loop [a :- Long 1
+             b :- (U nil Long) nil]
+        ...)"
+  [bindings & exprs]
+  `(clojure.core/loop ~(typed-bindings bindings) ~@exprs))
+
+(defmacro inst
+  "Instantiates a polymorphic `inst-of` with `types`. Returns inst-of: the instantiation
+  is for the checker only."
+  [inst-of & _types]
+  inst-of)
+
+(defmacro inst-ctor
+  "Instantiates a call to a constructor `inst-of` with `types`. Returns inst-of."
+  [inst-of & _types]
+  inst-of)
+
+(defmacro declare-datatypes
+  "Declares datatypes. Expands to nil: a datatype is resolved when the checker uses it."
+  [& _syms]
+  nil)
+
+(defmacro declare-protocols
+  "Declares protocols. Expands to nil: a protocol is resolved when the checker uses it."
+  [& _syms]
+  nil)
+
+(defmacro declare-names
+  "Declares names for forward references between defaliases. Expands to nil: a name
+  is resolved when the checker uses it."
+  [& _syms]
+  nil)
+
+(defmacro declare-alias-kind
+  "Declares a kind for an alias. Kinds are not supported under Scittle."
+  [& _args]
+  (throw (ex-info "declare-alias-kind is not supported under Scittle" {})))
+
+(defmacro ann-record
+  "Declares the record `nme`, a datatype, and annotates its maker (`->nme` by default,
+  or :maker-name) with the field types and an optional map, as clojure.core.typed's
+  ann-record does. The record's field types are not recorded for the checker."
+  [nme fields & {:keys [maker-name]}]
+  (let [maker (with-meta (or maker-name (symbol (str (name nme) "-maker"))) {:no-check true})
+        ftypes (map #(nth % 2) (partition 3 fields))]
+    `(do (ann-datatype ~nme)
+         (ann ~maker [~@ftypes (typed.clojure/Option (typed.clojure/Map typed.clojure/Any typed.clojure/Any))
+                      :? :-> ~nme]))))
+
+(clojure.core/defn- protocol-ann-form
+  "Rewrites the clojure.core.typed names in the ann-protocol form `form` to typed.clojure,
+  the names the checker reads under Scittle, and makes the head typed.scittle/ann-protocol."
+  [form]
+  (walk/postwalk (fn [x]
+                   (if (and (symbol? x) (= "clojure.core.typed" (namespace x)))
+                     (symbol "typed.clojure" (name x))
+                     x))
+                 (cons 'typed.scittle/ann-protocol (rest form))))
+
+(defmacro defprotocol
+  "Like clojure.core/defprotocol, with optional type annotations for the methods, as
+  typed.clojure's defprotocol. Omitted annotations default to Any. The annotations are
+  recorded with ann-protocol."
+  [& body]
+  (let [{:keys [ann-protocol defprotocol]} (internal/parse-defprotocol* body)]
+    `(do ~(protocol-ann-form ann-protocol)
+         (clojure.core/defprotocol ~@(rest defprotocol)))))
+
+(defmacro cf
+  "Type checks `form` with the Scittle checker, against the optional expected type
+  syntax `expected`. Returns the checker's result, as typed.scittle.checker/check-form
+  does. Needs typed.scittle.checker loaded."
+  ([form]
+   `((requiring-resolve 'typed.scittle.checker/check-form) '~form))
+  ([form expected]
+   `((requiring-resolve 'typed.scittle.checker/check-form) '~form '~expected)))
+
 (defmacro letfn>
-  "Like clojure.core/letfn, but each function may be annotated as `name :- type`
-  before its function form, as in `(letfn> [f :- type (f [x] body)] ...)`. The
-  annotations are dropped, and the functions are expanded to clojure.core/letfn."
+  "Like letfn, but each function may be annotated as `name :- type` before its function
+  form, as in `(letfn> [f :- type (f [x] body)] ...)`. The annotations are dropped, and
+  the functions are expanded to clojure.core/letfn."
   [fnspecs & body]
-  (let [specs (loop [xs (seq fnspecs), out []]
+  (let [specs (clojure.core/loop [xs (seq fnspecs), out []]
                 (if (empty? xs)
                   out
                   (if (= :- (second xs))

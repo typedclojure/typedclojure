@@ -8,7 +8,7 @@
 
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.utils
   (:refer-clojure :exclude [defrecord defprotocol])
-  (:require #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
+  (:require [typed.clojure :as t]
             [clojure.core.typed.util-vars #?(:scittle :as-alias :default :as) uvs]
             #?(:clj [typed.cljc.runtime.env-utils :as env-utils])
             #?(:clj [clojure.repl :as repl])

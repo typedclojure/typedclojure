@@ -7,6 +7,7 @@ typed/scittle.runtime/src/typed/scittle/runtime.cljc
 typed/clj.runtime/src/clojure/core/typed/internal/add_destructure_blame_form.cljc
 typed/clj.runtime/src/clojure/core/typed/internal.cljc
 typed/scittle.runtime/src/typed/scittle.cljc
+typed/clj.runtime/src/typed/clojure.cljc
 typed/lib.clojure/src/typed/ann/clojure.cljc
 typed/clj.runtime/src/typed/cljc/runtime/env_utils.cljc
 typed/clj.runtime/src/clojure/core/typed/contract_utils.cljc

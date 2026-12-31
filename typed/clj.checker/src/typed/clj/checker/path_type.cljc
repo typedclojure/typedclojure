@@ -14,9 +14,13 @@
             [typed.cljc.checker.type-ctors :as c]
             [clojure.core.typed.contract-utils :as con]
             [typed.clj.checker.subtype :as sub]
-            #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
+            [typed.clojure :as t]
             [clojure.core.typed.errors :as err])
   #?(:clj (:import (clojure.lang Keyword Symbol))))
+
+(defn- keyword-type [opts] (r/Name-maker 'typed.clojure/Kw))
+(defn- symbol-type [opts] (r/Name-maker 'typed.clojure/Sym))
+(defn- string-type [opts] (r/Name-maker 'typed.clojure/Str))
 
 ; ported from Typed Racket, originally by Andrew Kent
 ;; returns the result of following a path into a type
@@ -28,7 +32,6 @@
 ;; It is intentionally reset each time we decrease the
 ;; paths size on a recursive call, and maintained/extended
 ;; when the path does not decrease on a recursive call.
-#?(:clj (do
 (defn path-type
   ([t ps opts] (path-type t ps #{} opts))
   ([t ps resolved opts]
@@ -53,7 +56,7 @@
        (c/-name 
          'clojure.core.typed/ASeq
          (cond
-           (r/HeterogeneousMap? t) (c/RClass-of clojure.lang.Keyword opts)
+           (r/HeterogeneousMap? t) (keyword-type opts)
            (r/RClass? t) (let [_ (assert (= (:the-class t) 'clojure.lang.IPersistentMap))
                                _ (assert (= 2 (count (:poly? t))))]
                            (first (:poly? t)))
@@ -102,21 +105,23 @@
        (path-type (r/Name-maker `t/Int) (next ps) opts)
 
        (pe/ClassPE? (first ps))
-       (path-type
-         (cond
-           ;; if t is nil, class returns nil
-           (sub/subtype? t r/-nil opts)
-           r/-nil
+       #?(:scittle (err/nyi-error "ClassPE is not supported under Scittle, which has no classes" opts)
+          :default
+          (path-type
+            (cond
+              ;; if t is nil, class returns nil
+              (sub/subtype? t r/-nil opts)
+              r/-nil
 
-           ;; if t cannot be nil (no overlap with nil), class returns non-nil Class
-           (not (c/overlap t r/-nil opts))
-           (c/RClass-of #?(:cljr Type :default Class) opts)
+              ;; if t cannot be nil (no overlap with nil), class returns non-nil Class
+              (not (c/overlap t r/-nil opts))
+              (c/RClass-of Class opts)
 
-           ;; otherwise, t might be nil, so class returns (U nil Class)
-           :else
-           (c/Un [r/-nil (c/RClass-of #?(:cljr Type :default Class) opts)] opts))
-         (next ps)
-         opts)
+              ;; otherwise, t might be nil, so class returns (U nil Class)
+              :else
+              (c/Un [r/-nil (c/RClass-of Class opts)] opts))
+            (next ps)
+            opts))
 
        (and (pe/NthPE? (first ps))
             (sub/subtype? t r/-any-hsequential opts))
@@ -148,15 +153,15 @@
 
            ;; `keyword` applied to keywords, symbols, and strings return keywords.
            (sub/subtype? t
-                         (c/Un [(c/RClass-of Keyword opts)
-                                (c/RClass-of Symbol opts)
-                                (c/RClass-of String opts)]
+                         (c/Un [(keyword-type opts)
+                                (symbol-type opts)
+                                (string-type opts)]
                                opts)
                          opts)
-           (c/RClass-of Keyword opts)
+           (keyword-type opts)
 
            ;; Bottom out with most general return value for `keyword`.
-           :else (c/Un [r/-nil (c/RClass-of Keyword opts)] opts))
+           :else (c/Un [r/-nil (keyword-type opts)] opts))
          (next ps)
          opts)
 
@@ -166,5 +171,4 @@
          (next ps)
          opts)
 
-       :else (err/int-error (str "Bad call to path-type: " (pr-str t) ", " (pr-str ps) ", " (mapv class ps)) opts)))))
-))
+       :else (err/int-error (str "Bad call to path-type: " (pr-str t) ", " (pr-str ps) ", " (mapv #?(:scittle type :default class) ps)) opts)))))

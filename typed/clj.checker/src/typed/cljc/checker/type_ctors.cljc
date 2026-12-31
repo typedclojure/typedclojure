@@ -10,7 +10,7 @@
   (:refer-clojure :exclude [defrecord replace type #?(:clj requiring-resolve) repeatedly
                             #?@(:scittle [class? bases])])
   (:require #?(:clj [clojure.core.cache :as cache])
-            #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
+            [typed.clojure :as t]
             [clojure.string :as str]
             [typed.cljc.runtime.env-utils :as env-utils]
             [typed.cljc.runtime.env :as env]

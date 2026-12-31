@@ -43,9 +43,13 @@
 (defmethod -check ::ana2/catch     [expr expected opts] (catch/check-catch         expr expected opts))
 (defmethod -check ::ana2/const     [expr expected opts] (const/check-const         expr expected opts))
 (defmethod -check ::ana2/do        [expr expected opts] (do/check-do               expr expected opts))
-(defmethod -check ::ana2/fn        [expr expected opts] (fn/check-fn               expr expected opts))
+#?(:scittle (defmethod -check ::ana2/fn [expr expected opts]
+              (throw (ex-info "fn is not yet supported by the checker under Scittle" {})))
+   :default (defmethod -check ::ana2/fn        [expr expected opts] (fn/check-fn               expr expected opts)))
 (defmethod -check ::ana2/if        [expr expected opts] (if/check-if               expr expected opts))
-(defmethod -check ::ana2/invoke    [expr expected opts] (invoke/check-invoke       expr expected opts))
+#?(:scittle (defmethod -check ::ana2/invoke [expr expected opts]
+              (throw (ex-info "check-invoke is not yet supported by the checker under Scittle" {})))
+   :default (defmethod -check ::ana2/invoke    [expr expected opts] (invoke/check-invoke       expr expected opts)))
 (defmethod -check ::ana2/let       [expr expected opts] (let/check-let             expr expected opts))
 (defmethod -check ::ana2/letfn     [expr expected opts] (letfn/check-letfn         expr expected opts))
 (defmethod -check ::ana2/local     [expr expected opts] (local/check-local         expr expected opts))

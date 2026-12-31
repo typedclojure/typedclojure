@@ -12,7 +12,7 @@
             [typed.cljc.runtime.env-utils :refer [force-type]]
             [typed.cljc.checker.type-rep :as r]
             [clojure.core.typed.current-impl :as impl]
-            #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
+            [typed.clojure :as t]
             [typed.cljc.runtime.env :as env]))
 
 (t/ann ^:no-check clojure.core.typed.errors/deprecated-warn [String t/Any -> nil])

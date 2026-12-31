@@ -8,7 +8,7 @@
 
 (ns ^:typed.clojure typed.cljc.checker.update
   (:refer-clojure :exclude [#?(:clj requiring-resolve)])
-  (:require #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
+  (:require [typed.clojure :as t]
             [clojure.core.typed.contract-utils :as con]
             [typed.cljc.checker.proposition-rep :as fl]
             [typed.cljc.checker.path-rep :as pe]
