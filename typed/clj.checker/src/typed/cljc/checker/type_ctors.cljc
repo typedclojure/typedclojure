@@ -2833,7 +2833,9 @@
             c))
     c))
 
-#?(:scittle (defn- mapv!= [coll f]
+#?(:cljs
+
+(defn- mapv!= [coll f]
   (when-not (nil? coll)
     (loop [i 0, s (seq coll), acc nil]
       (if s
@@ -2849,9 +2851,11 @@
                              (into [] (take i) coll))
                            new))
                    (conj acc new))))
-        (or acc coll))))))
+        (or acc coll)))))
 
-#?(:clj (defn- mapv!= [coll f]
+:default
+
+(defn- mapv!= [coll f]
   (when-not (nil? coll)
     (let [it #?(:cljr (.GetEnumerator ^System.Collections.IEnumerable coll)
                 :default (.iterator ^Iterable coll))]
@@ -2870,7 +2874,8 @@
                                (into [] (take i) coll))
                              new))
                      (conj acc new))))
-          (or acc coll)))))))
+          (or acc coll))))))
+)
 
 (add-default-fold-case NotType
                        (fn [ty]

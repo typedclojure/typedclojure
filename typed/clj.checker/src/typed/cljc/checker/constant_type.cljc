@@ -28,6 +28,7 @@
 (defn- constant-ret-nil [opts]
   (impl/impl-case opts
     :clojure (ret (r/-val nil))
+    ;; TODO include undefined?
     :cljs (ret (r/JSNull-maker))))
 
 (defn- constant-ret-set [v opts]
