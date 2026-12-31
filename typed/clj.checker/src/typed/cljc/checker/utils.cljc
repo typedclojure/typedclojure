@@ -51,9 +51,9 @@
                                      [~@(map #(nth % 2) (partition 3 fields)) (t/Option (t/Map t/Any t/Any)) :? :-> ~nme])
             (with-meta (meta &form)))))
 
-#?(:clj (t/def ^:const default-xor :- Long, 1))
+#?(:cljs nil :default (do
+(t/def ^:const default-xor :- Long, 1)
 
-#?(:clj
 (t/tc-ignore
 
 (defmacro or-non-zero
@@ -189,8 +189,7 @@
                       (#?(:cljr .FullName :default .getName) (class ~that))))))
 
        ~@methods*)))
-
-))
+))) ;; not :cljs
 
 (defn update-deftype-maker [maker compute-valAt fields meta-field clsym this cases]
   {:pre [(symbol? clsym)
@@ -247,7 +246,7 @@
           (recur out (nnext fields))
           (recur (conj out fst) (next fields)))))))
 
-#?(:clj (t/tc-ignore
+#?(:cljs nil :default (do
 
 (defn emit-deftype [original-ns def-kind name-sym fields invariants {methods* :methods :keys [computed-fields ctor-meta compute-valAt compare-self] :as opt}]
   (assert (symbol? name-sym))
@@ -296,7 +295,7 @@
             ~@assertions
             (~->ctor ~@fields nil meta#)))))))
 
-))
+)) ;; not :cljs
 
 #?(:scittle (do
 
@@ -531,8 +530,7 @@
   (concat s
           (repeat (- cnt (count s)) v)))
 
-#?(:clj (t/tc-ignore
-
+#?(:cljs nil :default (do
 (defn core-typed-ns-meta 
   "Returns the :core.typed entry in the given namespace's
   metadata"
@@ -552,4 +550,4 @@
 (defn should-runtime-infer-ns?
   [ns]
   (ns-has-feature? ns :runtime-infer))
-))
+)) ;; not :cljs
