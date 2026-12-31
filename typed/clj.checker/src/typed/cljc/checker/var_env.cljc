@@ -149,7 +149,7 @@
   (get (env/deref-checker checker) impl/cljs-jsvar-annotations-kw {}))
 
 (def clj-var-providers
-  (delay #?(:scittle []
+  (delay #?(:scittle (err/int-error "clj-var-providers in scittle")
             :default (configs/clj-config-var-providers))))
 
 (defn lookup-Var-nofail [nsym opts]
