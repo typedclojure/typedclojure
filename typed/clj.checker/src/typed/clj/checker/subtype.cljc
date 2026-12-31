@@ -178,7 +178,7 @@
       (ind/infer X Y S T R opts))))
 
 (declare protocol-extenders
-         subtype-datatypes-or-records subtype-Result subtype-PrimitiveArray
+         subtype-datatypes-or-records subtype-Result #?@(:scittle [] :default [subtype-PrimitiveArray])
          subtype-CountRange subtype-TypeFn subtype-RClass subtype-rclass-or-datatype-with-protocol
          subtype-datatype-rclass subtype-TApp
          subtype-Satisfies has-Type-kind?)
@@ -786,7 +786,9 @@
   Instance (subtypeA*-same [s t A opts] (subtype-RClass A s t opts))
   DataType (subtypeA*-same [s t A opts] (subtype-datatypes-or-records A s t opts))
   Result (subtypeA*-same [s t A opts] (subtype-Result A s t opts))
+  #?@(:scittle [] :default [
   PrimitiveArray (subtypeA*-same [s t A opts] (subtype-PrimitiveArray A s t opts))
+  ])
   TypeFn (subtypeA*-same [s t A opts] (subtype-TypeFn A s t opts))
   HSet (subtypeA*-same [s t A opts] (subtype-HSet A s t))
   HeterogeneousMap (subtypeA*-same [s t A opts] (subtype-heterogeneous-map A s t opts))
@@ -1024,9 +1026,11 @@
               (r/Satisfies? t))
           (subtype-rclass-or-datatype-with-protocol A s t opts)))
 
+  #?@(:scittle [] :default [
   PrimitiveArray
   (subtypeA*-for-s [s t A opts]
     (subtypeA* A (c/upcast-PrimitiveArray s opts) t opts))
+  ])
 
   typed.cljc.checker.type_rep.JSNull
   (subtypeA*-for-s [s t A opts] (subtypeA* A r/-nil t opts))
@@ -1866,6 +1870,7 @@
                                  sbnds))
       (report-not-subtypes S T))))
 
+#?(:scittle nil :default
 (defn subtype-PrimitiveArray
   [A s t opts]
   {:pre [(r/PrimitiveArray? s)
@@ -1883,7 +1888,7 @@
                       opts))
     A
     (report-not-subtypes s t)))
-
+)
 
 (defn ^:private subtype-rclass-or-datatype-with-protocol
   [A s t opts]

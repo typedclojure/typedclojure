@@ -96,7 +96,7 @@
 
 (defn- Object->Type [bse opts]
   (impl/impl-case opts
-    :clojure (ret (c/RClass-of-with-unknown-params (class bse) opts))
+    :clojure (ret (c/RClass-of-with-unknown-params (#?(:scittle clojure.core/type :default class) bse) opts))
     :cljs (cond
             (number? bse) (ret (r/JSNumber-maker))
             :else (err/nyi-error "CLJS Object->Type" opts))))

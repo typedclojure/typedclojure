@@ -4,6 +4,7 @@ typed/clj.runtime/src/clojure/core/typed/util_vars.cljc
 typed/clj.runtime/src/typed/cljc/runtime/perf_utils.cljc
 typed/scittle.runtime/src/typed/scittle/runtime/env.cljc
 typed/scittle.runtime/src/typed/scittle/runtime.cljc
+typed/clj.runtime/src/clojure/core/typed/internal/add_destructure_blame_form.cljc
 typed/clj.runtime/src/clojure/core/typed/internal.cljc
 typed/scittle.runtime/src/typed/scittle.cljc
 typed/lib.clojure/src/typed/ann/clojure.cljc

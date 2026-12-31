@@ -143,7 +143,8 @@
                 (contains? opt :blame-form) (:blame-form opt)
                 (contains? opt :form) form
                 :else (or (some-> current-expr (ast-u/emit-form-fn opts))
-                          '<NO-FORM>))
+                          ;; FIXME '<NO-FORM> throws in scittle as final or argument
+                          (symbol "<NO-FORM>")))
          msg (str (when-some [msg-fn (some-> (or (-> expected :opts :msg-fn)
                                                  (:msg-fn opt))
                                              eval)]

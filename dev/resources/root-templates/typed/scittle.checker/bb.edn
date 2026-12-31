@@ -15,4 +15,11 @@
        :task (let [port (or (some-> (first *command-line-args*) parse-long) 1342)]
                (http/serve {:port port :dir "../.."})
                (println (str "Serving http://localhost:" port "/typed/scittle.checker/web/index.html"))
-               (deref (promise)))}}}
+               (deref (promise)))}
+  ;; Serves the Scittle `or` quoted-symbol reproduction page (web/repro/).
+  repro {:doc "Serve the or/quoted-symbol Scittle reproduction page"
+         :requires ([babashka.http-server :as http])
+         :task (let [port (or (some-> (first *command-line-args*) parse-long) 1343)]
+                 (http/serve {:port port :dir "web/repro"})
+                 (println (str "Serving http://localhost:" port "/or-quoted-symbol.html"))
+                 (deref (promise)))}}}

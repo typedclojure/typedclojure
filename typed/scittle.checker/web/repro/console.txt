@@ -1,0 +1,84 @@
+error.cljs:7 ----- Scittle error ------------------------------
+scittle.impl.error/println @ error.cljs:7
+scittle.impl.error/ruler @ error.cljs:10
+(anonymous) @ error.cljs:65
+scittle.core/eval-string @ core.cljs:99
+(anonymous) @ core.cljs:126
+(anonymous) @ core.cljs:138
+rQ @ core.cljs:130
+(anonymous) @ core.cljs:152
+error.cljs:7 Message:  Unable to resolve symbol: foo
+scittle.impl.error/println @ error.cljs:7
+(anonymous) @ error.cljs:70
+scittle.core/eval-string @ core.cljs:99
+(anonymous) @ core.cljs:126
+(anonymous) @ core.cljs:138
+rQ @ core.cljs:130
+(anonymous) @ core.cljs:152
+error.cljs:7 Data:      {:type :sci/error, :line 1, :column 1, :file "scittle-tag-1", :phase "analysis"}
+scittle.impl.error/println @ error.cljs:7
+(anonymous) @ error.cljs:72
+scittle.core/eval-string @ core.cljs:99
+(anonymous) @ core.cljs:126
+(anonymous) @ core.cljs:138
+rQ @ core.cljs:130
+(anonymous) @ core.cljs:152
+error.cljs:7 Location: scittle-tag-1:1:1
+scittle.impl.error/println @ error.cljs:7
+(anonymous) @ error.cljs:76
+scittle.core/eval-string @ core.cljs:99
+(anonymous) @ core.cljs:126
+(anonymous) @ core.cljs:138
+rQ @ core.cljs:130
+(anonymous) @ core.cljs:152
+error.cljs:7 Phase:    analysis
+scittle.impl.error/println @ error.cljs:7
+(anonymous) @ error.cljs:80
+scittle.core/eval-string @ core.cljs:99
+(anonymous) @ core.cljs:126
+(anonymous) @ core.cljs:138
+rQ @ core.cljs:130
+(anonymous) @ core.cljs:152
+error.cljs:7 ----- Context ------------------------------------
+scittle.impl.error/println @ error.cljs:7
+scittle.impl.error/ruler @ error.cljs:10
+(anonymous) @ error.cljs:83
+scittle.core/eval-string @ core.cljs:99
+(anonymous) @ core.cljs:126
+(anonymous) @ core.cljs:138
+rQ @ core.cljs:130
+(anonymous) @ core.cljs:152
+error.cljs:7 
+1  (or nil 'foo)
+   ^--- Unable to resolve symbol: foo
+scittle.impl.error/println @ error.cljs:7
+(anonymous) @ error.cljs:84
+scittle.core/eval-string @ core.cljs:99
+(anonymous) @ core.cljs:126
+(anonymous) @ core.cljs:138
+rQ @ core.cljs:130
+(anonymous) @ core.cljs:152
+error.cljs:7 ----- Stack trace --------------------------------
+scittle.impl.error/println @ error.cljs:7
+scittle.impl.error/ruler @ error.cljs:10
+(anonymous) @ error.cljs:91
+scittle.core/eval-string @ core.cljs:99
+(anonymous) @ core.cljs:126
+(anonymous) @ core.cljs:138
+rQ @ core.cljs:130
+(anonymous) @ core.cljs:152
+error.cljs:7 user - scittle-tag-1:1:1 
+
+scittle.impl.error/println @ error.cljs:7
+(anonymous) @ error.cljs:92
+scittle.core/eval-string @ core.cljs:99
+(anonymous) @ core.cljs:126
+(anonymous) @ core.cljs:138
+rQ @ core.cljs:130
+(anonymous) @ core.cljs:152
+core.cljs:100 Uncaught #error {:message "Unable to resolve symbol: foo", :data {:type :sci/error, :line 1, :column 1, :message "Unable to resolve symbol: foo", :sci.impl/callstack #object[cljs.core.Volatile {:val (#sci.impl.utils.StackFrame{:line 1, :column 1, :end-line nil, :end-column nil, :ns #object[et user], :file "scittle-tag-1", :f-meta nil, :special false})}], :file "scittle-tag-1", :phase "analysis"}, :cause #error {:message "Unable to resolve symbol: foo", :data {:type :sci/error, :line 1, :column 1, :file "scittle-tag-1", :phase "analysis"}}}
+scittle.core/eval-string @ core.cljs:100
+(anonymous) @ core.cljs:126
+(anonymous) @ core.cljs:138
+rQ @ core.cljs:130
+(anonymous) @ core.cljs:152

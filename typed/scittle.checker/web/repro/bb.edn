@@ -1,0 +1,12 @@
+;; Serves the minimal Scittle bug reproduction in this directory.
+;; Usage: bb serve [port]   (default 1343), then open
+;;   http://localhost:1343/or-quoted-symbol.html
+{:deps {io.github.babashka/http-server
+        {:git/sha "cec01d1fbbdc5e71d8b548907db330fc7956629e"}}
+ :tasks
+ {serve {:doc "Serve this directory over HTTP"
+         :requires ([babashka.http-server :as http])
+         :task (let [port (or (some-> (first *command-line-args*) parse-long) 1343)]
+                 (http/serve {:port port :dir "."})
+                 (println (str "Serving http://localhost:" port "/or-quoted-symbol.html"))
+                 (deref (promise)))}}}

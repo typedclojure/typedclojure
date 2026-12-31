@@ -8,7 +8,7 @@
 
 ; support for assoc/merge/conj
 (ns ^:typed.clojure typed.clj.checker.assoc-utils
-  (:require [typed.clojure :as t]
+  (:require #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
             [typed.cljc.checker.type-rep :as r]
             [typed.cljc.checker.type-ctors :as c]
             [typed.cljc.checker.indirect-ops :as ind]

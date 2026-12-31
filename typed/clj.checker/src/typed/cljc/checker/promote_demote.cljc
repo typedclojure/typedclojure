@@ -20,7 +20,8 @@
             typed.cljc.checker.proposition-rep)
   (:import (typed.cljc.checker.type_rep NotType Intersection Union FnIntersection
                                         DottedPretype Function RClass TApp
-                                        PrimitiveArray DataType Protocol TypeFn Poly
+                                        DataType Protocol TypeFn Poly
+                                        #?@(:scittle [] :default [PrimitiveArray])
                                         Mu HeterogeneousMap Bounds
                                         CountRange Name Value Top Wildcard Unchecked TopFunction B F Result
                                         TCError JSNominal
@@ -104,11 +105,13 @@
     (update :input-type demote V)
     (update :output-type promote V)))
 
+#?(:scittle nil :default
 (promote-demote PrimitiveArray
   [T V]
   (-> T
     (update :input-type demote V)
     (update :output-type promote V)))
+)
 
 (defn promote-Kind->Type [T V opts]
   {:pre [(r/Kind? T)]}
@@ -117,7 +120,7 @@
     (cond
       (r/Bounds? T) (pmt (:upper-bound T))
       (r/Regex? T) (update T :types #(mapv rec %))
-      :else (err/nyi-error (str "demote-Kind->Type: " (class T)) opts))))
+      :else (err/nyi-error (str "demote-Kind->Type: " (#?(:scittle clojure.core/type :default class) T)) opts))))
 
 (defn demote-Kind->Type [T V opts]
   {:pre [(r/Kind? T)]}
@@ -126,7 +129,7 @@
     (cond
       (r/Bounds? T) (dmt (:lower-bound T))
       (r/Regex? T) (update T :types #(mapv rec %))
-      :else (err/nyi-error (str "demote-Kind->Type: " (class T)) opts))))
+      :else (err/nyi-error (str "demote-Kind->Type: " (#?(:scittle clojure.core/type :default class) T)) opts))))
 
 (extend-type F
   IPromoteDemote

@@ -50,7 +50,7 @@
      :default (instance? typed.cljc.checker.impl_protocols.TCType a)))
 
 (defn assert-Type [t]
-  (assert (Type? t) [(class t) t])
+  (assert (Type? t) [(#?(:scittle clojure.core/type :default class) t) t])
   t)
 
 ; similar for AnyType

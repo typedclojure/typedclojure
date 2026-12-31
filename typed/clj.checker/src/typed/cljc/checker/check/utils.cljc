@@ -207,12 +207,13 @@
               opts))
       (err/tc-delayed-error (str "Method or field symbol " sym " does not resolve to a type") opts)))
 
-#?(:clj
 ;[t/Sym Boolean -> (Option Type)]
 (defn- symbol->PArray [sym nilable? opts]
   {:pre [(symbol? sym)
          (boolean? nilable?)]
-   :post [((some-fn nil? r/PrimitiveArray?) %)]}
+   :post [((some-fn nil? #?(:scittle any? :default r/PrimitiveArray?)) %)]}
+  #?(:scittle (throw (ex-info "Primitive array types are not supported under Scittle" {:sym sym}))
+  :default
   (let [s (str sym)]
     (when (str/ends-with? s "<>")
       (let [^String s-nosuffix (apply str (drop-last 2 s))]
@@ -224,8 +225,7 @@
                             (resolve (symbol s-nosuffix)))
                       _ (assert (class? c) s-nosuffix)]
                   c)]
-          (r/PrimitiveArray-maker c t t))))))
-)
+          (r/PrimitiveArray-maker c t t)))))))
 
 #?(:clj (do
 
@@ -545,7 +545,7 @@
    :post [((some-fn nil? class?) %)]}
   (cond
     (r/RClass? t) (r/RClass->Class t)
-    (r/Value? t) (class (:val t))))
+    (r/Value? t) (#?(:scittle clojure.core/type :default class) (:val t))))
 
 (defn should-rewrite? [{::vs/keys [in-check-form can-rewrite] :as opts}]
   (and in-check-form can-rewrite))
