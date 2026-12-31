@@ -207,6 +207,7 @@
               opts))
       (err/tc-delayed-error (str "Method or field symbol " sym " does not resolve to a type") opts)))
 
+#?(:clj
 ;[t/Sym Boolean -> (Option Type)]
 (defn- symbol->PArray [sym nilable? opts]
   {:pre [(symbol? sym)
@@ -226,6 +227,7 @@
                       _ (assert (class? c) s-nosuffix)]
                   c)]
           (r/PrimitiveArray-maker c t t)))))))
+)
 
 #?(:clj (do
 
