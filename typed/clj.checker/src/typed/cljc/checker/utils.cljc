@@ -531,8 +531,8 @@
   (concat s
           (repeat (- cnt (count s)) v)))
 
-#?(:cljs nil :default (do
-(defn core-typed-ns-meta 
+#?(:cljs nil :default (t/tc-ignore
+(defn core-typed-ns-meta
   "Returns the :core.typed entry in the given namespace's
   metadata"
   [ns]
