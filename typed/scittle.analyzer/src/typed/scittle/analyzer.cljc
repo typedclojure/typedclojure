@@ -230,9 +230,9 @@
 (defn analyze
   "Returns the AST of `form`, analyzed in the current namespace, with every
   child analyzed. Throws an ex-info for an unsupported form."
-  [form]
-  (let [opts (default-opts)
-        env {:ns (ns-name *ns*)
-             :context :ctx/expr
-             :locals {}}]
-    (expand (ana/analyze form env opts) opts)))
+  ([form] (analyze {:ns (ns-name *ns*)
+                    :context :ctx/expr
+                    :locals {}}))
+  ([form env]
+   (let [opts (default-opts)]
+     (expand (ana/analyze form env opts) opts))))
