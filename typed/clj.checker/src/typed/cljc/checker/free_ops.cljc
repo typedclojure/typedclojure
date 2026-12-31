@@ -13,7 +13,7 @@
             #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
             [typed.cljc.checker.tvar-env :as tvar]
             [typed.cljc.checker.tvar-bnds :as bnds])
-  (:import (typed.cljc.checker.type_rep F Bounds Regex TypeFn)))
+  #?(:clj (:import (typed.cljc.checker.type_rep F Bounds Regex TypeFn))))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Parse Type syntax
@@ -94,8 +94,8 @@ The other arity takes fresh symbols to bounds separately."
    (assert (bounded-frees? bfrees) bfrees)
    (with-free-mappings opts
      (reduce-kv (fn [m f bnds]
-                  (assert (bounded-frees-key? f) (class f))
-                  (assert (bounded-frees-val? bnds) (class bnds))
+                  (assert (bounded-frees-key? f) #?(:scittle (type f) :default (class f)))
+                  (assert (bounded-frees-val? bnds) #?(:scittle (type bnds) :default (class bnds)))
                   (assoc m (:name f) {:F f :bnds bnds}))
                 {} bfrees)))
   ;; TODO 4-arity [opts scoped-names fresh-names bndss]

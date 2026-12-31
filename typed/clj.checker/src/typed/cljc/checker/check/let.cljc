@@ -86,10 +86,10 @@
    :post [(r/Type? %)]}
   (or (when (r/Value? t)
         (let [{:keys [val]} t]
-          #?(:clj (when (or (instance? Long val)
-                            (instance? Double val))
-                    (c/RClass-of (class val) opts))
-             :default (err/nyi-error "Value literal that is not a Long or Double" opts))))
+          #?(:cljs (err/nyi-error "widen-loop-init cljs" opts)
+             :default (when (or (instance? Long val)
+                                (instance? Double val))
+                        (c/RClass-of (class val) opts)))))
       t))
 
 (defn check-let

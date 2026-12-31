@@ -50,7 +50,8 @@
                                         HSet AssocType TypeOf MergeType
                                         NotType Intersection Union FnIntersection
                                         DottedPretype Function JSNominal
-                                        PrimitiveArray DataType Satisfies Instance Poly
+                                        DataType Satisfies Instance Poly
+                                        #?@(:scittle [] :default [PrimitiveArray])
                                         Mu HeterogeneousMap
                                         CountRange Name Value Top Wildcard Unchecked TopFunction B F Result
                                         TCResult TCError
@@ -158,9 +159,11 @@
     (r/Value? t) (when (hmap-utils/valid-hmap-key-value? (:val t)) t)
   ))
 
+#?(:scittle nil :default
 (defn upcast-PrimitiveArray [t opts]
   {:pre [(r/PrimitiveArray? t)]}
   (RClass-of 'clojure.lang.Seqable [(-name 'typed.clojure/NilableNonEmptySeq (:output-type t))] opts))
+)
 
 ; Partial HMaps do not record absence of fields, only subtype to (APersistentMap t/Any t/Any)
 (t/ann ^:no-check upcast-hmap* 
@@ -785,7 +788,7 @@
   {:pre [(symbol? sym)]
    :post [((some-fn symbol? nil?) %)]}
   (impl/assert-clojure opts)
-  (let [clstr (-> (str sym) #?@(:default [repl/demunge]))
+  (let [clstr (-> (str sym) #?@(:scittle [] :default [repl/demunge]))
         ;; replace final dot with /
         varstr (str/replace clstr #"\.([^.]+)$" "/$1")
         var-sym (symbol varstr)]
@@ -1764,7 +1767,7 @@
             (or (class? %)
                 (nil? %)))]}
   ;; workaround bug with paths
-  (class (:val tval)))
+  (#?(:scittle clojure.core/type :default class) (:val tval)))
 
 (t/ann keyword-value? [t/Any -> t/Any])
 (defn keyword-value? [val]
@@ -1958,18 +1961,21 @@
            (let [_ (impl/assert-clojure opts)
                  c1 (r/RClass->Class t1)
                  c2 (r/RClass->Class t2)
-                 #?@(:clj
+                 #?@(;; unreachable: impl/assert-clojure above throws under Scittle
+                     :scittle
+                     [c1-final? false c2-final? false c1-interface? false c2-interface? false]
+                     :cljr
+                     [c1-final? (.IsSealed c1)
+                      c2-final? (.IsSealed c2)
+                      c1-interface? (.IsInterface c1)
+                      c2-interface? (.IsInterface c2)]
+                     :default
                      [c1-mods (.getModifiers c1)
                       c2-mods (.getModifiers c2)
                       c1-final? (Modifier/isFinal c1-mods)
                       c2-final? (Modifier/isFinal c2-mods)
                       c1-interface? (Modifier/isInterface c1-mods)
-                      c2-interface? (Modifier/isInterface c2-mods)]
-                     :cljr
-                     [c1-final? (.IsSealed c1)
-                      c2-final? (.IsSealed c2)
-                      c1-interface? (.IsInterface c1)
-                      c2-interface? (.IsInterface c2)])]
+                      c2-interface? (Modifier/isInterface c2-mods)])]
              ; there is only an overlap if a class could have both classes as parents
              ;(prn t1-flags t2-flags)
              (cond
@@ -2802,7 +2808,7 @@
   (extend MergeType p/IResolve {:-resolve resolve-Merge})
   (extend TypeOf p/IResolve {:-resolve resolve-TypeOf})
   (extend MatchType p/IResolve {:-resolve resolve-Match})
-  (extend Object p/IResolve {:-resolve (fn [t opts] t)}))
+  (extend #?(:scittle :default :default Object) p/IResolve {:-resolve (fn [t opts] t)}))
 
 (t/tc-ignore
   (let [T (fn [_ _] true)
@@ -2815,7 +2821,7 @@
     (extend Mu p/IRequiresResolving {:-requires-resolving? T})
     (extend TypeOf p/IRequiresResolving {:-requires-resolving? T})
     (extend MatchType p/IRequiresResolving {:-requires-resolving? Match-can-resolve?})
-    (extend Object p/IRequiresResolving {:-requires-resolving? F})))
+    (extend #?(:scittle :default :default Object) p/IRequiresResolving {:-requires-resolving? F})))
 
 ;; =====================================================
 ;; Fold defaults
@@ -2957,11 +2963,13 @@
                            ;;TODO variance
                            [:rands mapv!= type-rec])))
 
+#?(:scittle nil :default
 (add-default-fold-case PrimitiveArray
                        (fn [ty]
                          (r/update-PrimitiveArray ty
                            [:input-type type-rec]
                            [:output-type type-rec])))
+)
 
 (defn visit-args+variances [args variances type-rec]
   (return-if-changed

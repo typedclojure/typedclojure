@@ -9,9 +9,9 @@
 (ns ^:typed.clojure typed.cljc.checker.def-utils
   (:refer-clojure :exclude [defrecord defprotocol definterface])
   (:require [clojure.core :as core]
-            [typed.cljc.runtime.env-utils :as env-utils]))
+            #?@(:scittle [] :default [[typed.cljc.runtime.env-utils :as env-utils]])))
 
 (defmacro defprotocol [name & args]
   `(do
-     (env-utils/invalidate-parsed-types!)
+     #?@(:scittle [] :default [(env-utils/invalidate-parsed-types!)])
      (core/defprotocol ~name ~@args)))

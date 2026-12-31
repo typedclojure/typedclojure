@@ -36,8 +36,9 @@
            (typed.cljc.checker.type_rep ArrayCLJS AssocType B Bounds CLJSInteger CountRange DataType DissocType DottedPretype F FnIntersection
                                         Function GetType HSequential HSet HeterogeneousMap Instance Intersection JSBoolean JSNominal JSNull
                                         JSNumber JSObj JSObject JSString JSSymbol JSUndefined KwArgs KwArgsArray KwArgsSeq MatchType MergeType
-                                        Mu Name NotType Poly PrimitiveArray Protocol RClass Regex Result Satisfies Scope SymbolicClosure TApp
-                                        TCError TCResult Top TopFunction TopHSequential TopKwArgsSeq TypeFn TypeOf Unchecked Union Value Wildcard)))
+                                        Mu Name NotType Poly Protocol RClass Regex Result Satisfies Scope SymbolicClosure TApp
+                                        TCError TCResult Top TopFunction TopHSequential TopKwArgsSeq TypeFn TypeOf Unchecked Union Value Wildcard
+                                        #?@(:scittle [] :default [PrimitiveArray]))))
 
 #?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
 (t/ann ^:no-check typed.clj.checker.subtype/subtype? [r/AnyType r/AnyType t/Any -> Boolean])
@@ -509,6 +510,7 @@
                  S' (c/Poly-body* names S opts)
                  T' (c/Poly-body* names T opts)]
              (cs-gen V X Y S' T' opts))))
+  #?@(:scittle [] :default [
   PrimitiveArray (cs-gen-same* [S T V X Y opts] 
                    (when-not (impl/checking-clojure? opts)
                      (err/int-error "PrimitiveArray only supported in Clojure checker" opts))
@@ -519,6 +521,7 @@
                      [(:input-type T) (:output-type S)]
                      [(:input-type S) (:output-type T)]
                      {} opts))
+  ])
   Protocol (cs-gen-same* [S T V X Y opts] (cs-gen-Protocol V X Y S T opts))
   RClass (cs-gen-same* [S T V X Y opts] (cs-gen-RClass V X Y S T opts))
   Regex (cs-gen-same* [S T V X Y opts] (fail! S T))
@@ -558,7 +561,7 @@
     (when-not (extends? ConstraintGenSameProtocol c)
       (println nme
                (pr-str '(cs-gen-same* [S T V X Y opts]
-                                      (throw (ex-info (str "TODO ConstraintGenSameProtocol " (class S)) {}))))))))
+                                      (throw (ex-info (str "TODO ConstraintGenSameProtocol " (#?(:scittle clojure.core/type :default class) S)) {}))))))))
 
 (t/ann ^:no-check cs-gen 
        [(t/Set t/Sym) 
@@ -608,7 +611,7 @@
             :clojure (if (nil? sval)
                        (fail! S T)
                        (cs-gen V X Y
-                               (c/In (cons (c/RClass-of (class sval) opts)
+                               (c/In (cons (c/RClass-of (#?(:scittle clojure.core/type :default class) sval) opts)
                                            (cond 
                                              ;keyword values are functions
                                              (keyword? sval) [(c/keyword->Fn sval opts)]
@@ -875,7 +878,7 @@
                                       :sequential (c/In [(c/RClass-of 'clojure.lang.IPersistentCollection [ss] opts)
                                                          (c/RClass-of 'clojure.lang.Sequential opts)]
                                                         opts))
-                           :cljs (throw (Exception. "TODO CLJS HSequential cs-gen")))
+                           :cljs (throw (#?(:scittle js/Error. :default Exception.) "TODO CLJS HSequential cs-gen")))
                          ((if (or (:rest S) (:drest S)) r/make-CountRange r/make-ExactCountRange)
                           (count (:types S)))]
                         opts))
@@ -2738,7 +2741,7 @@
         opts (cond-> opts
                poly? (free-ops/with-bounded-frees (zipmap (map r/make-F names) bbnds)))
         body (if poly? (c/Poly-body* names query opts) query)
-        _ (assert (r/FnIntersection? body) (class body))
+        _ (assert (r/FnIntersection? body) (#?(:scittle clojure.core/type :default class) body))
         _ (assert (= 1 (count (:types body))))
         arity (first (:types body))
         _ (assert (r/Function? arity))

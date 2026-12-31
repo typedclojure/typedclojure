@@ -12,7 +12,7 @@
   #?(:clj (:import (clojure.lang RT))))
 
 #?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
-#?(:clj (do
+#?(:cljs nil :default (do
 (defn reflect
   [obj & options]
   (apply reflect/type-reflect (if (class? obj) obj (class obj))
