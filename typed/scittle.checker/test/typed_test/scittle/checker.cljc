@@ -121,24 +121,24 @@
   (testing "nil is JSnull, and checks against Nil-like and Any types"
     (is (= 'JSnull (ty nil)))
     (tu/is-tc-e nil t/Any)
-    (tu/is-tc-err nil String)))
+    (tu/is-tc-err nil t/Str)))
 
 (deftest check-boolean-const-test
   (testing "true and false are Boolean constants"
-    (tu/is-tc-e true Any)
-    (tu/is-tc-e false Any)
-    (tu/is-tc-err true String)))
+    (tu/is-tc-e true t/Any)
+    (tu/is-tc-e false t/Any)
+    (tu/is-tc-err true t/Str)))
 
 (deftest check-keyword-const-test
   (testing "a keyword constant is its value type"
     (is (= '(Val :k) (ty :k)))
-    (tu/is-tc-e :k Any)
-    (tu/is-tc-err :k String)))
+    (tu/is-tc-e :k t/Any)
+    (tu/is-tc-err :k t/Str)))
 
 (deftest check-string-const-test
   (testing "a string constant is its value type"
     (is (= '(Val "a") (ty "a")))
-    (tu/is-tc-e "a" String)))
+    (tu/is-tc-e "a" t/Str)))
 
 (deftest check-map-test
   (testing "a map literal is a heterogeneous map of its entries"
