@@ -10,7 +10,7 @@
   (:refer-clojure :exclude [#?(:clj delay)])
   (:require [clojure.set :as set]
             [clojure.core.typed.util-vars :as vs]
-            [typed.clojure :as t]
+            #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
             [typed.cljc.checker.proposition-rep :as fr]
             [typed.cljc.checker.object-rep :as or]
             [typed.cljc.checker.path-rep :as pr]
@@ -116,7 +116,7 @@
                                 (if (fr/TypeProposition? %)
                                   (let [t2 (:type %)]
                                     (-proposition (c/Un [t1 t2] opts) x f1))
-                                  (throw (Exception. (str "got something that isn't a type filter" p))))
+                                  (throw (#?(:scittle ex-info :default Exception.) (str "got something that isn't a type filter" p) #?@(:scittle [{}]))))
                                 p)))
                  ntf-map))
 
@@ -156,7 +156,7 @@
                                  (if (fr/NotTypeProposition? n)
                                    (let [t2 (:type n)]
                                      (-not-proposition (c/Un [t1 t2] opts) x f1))
-                                   (throw (Exception. (str "got something that isn't a nottypefilter" p))))
+                                   (throw (#?(:scittle ex-info :default Exception.) (str "got something that isn't a nottypefilter" p) #?@(:scittle [{}]))))
                                  p))))))
         :else
         (let [p (first props)]

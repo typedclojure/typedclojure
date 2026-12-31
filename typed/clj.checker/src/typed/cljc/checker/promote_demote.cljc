@@ -13,7 +13,7 @@
             [typed.cljc.checker.type-ctors :as c]
             [typed.cljc.checker.frees :as frees]
             [typed.cljc.checker.free-ops :as free-ops]
-            [typed.clojure :as t]
+            #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
             [typed.cljc.checker.hset-utils :as hset]
             [clojure.set :as set]
             [typed.cljc.checker.impl-protocols :as p]
@@ -184,12 +184,12 @@
     (cond
       ;if filter contains V, give up
       (seq (set/intersection V latent-proposition-vs)) (case (:kind T)
-                                                    :vector (c/RClass-of clojure.lang.IPersistentVector [r/-any] opts)
-                                                    :seq (c/RClass-of clojure.lang.ISeq [r/-any] opts)
-                                                    :list (c/RClass-of clojure.lang.IPersistentList [r/-any] opts)
+                                                    :vector (c/RClass-of 'clojure.lang.IPersistentVector [r/-any] opts)
+                                                    :seq (c/RClass-of 'clojure.lang.ISeq [r/-any] opts)
+                                                    :list (c/RClass-of 'clojure.lang.IPersistentList [r/-any] opts)
                                                     :sequential
-                                                    (c/In [(c/RClass-of clojure.lang.Sequential opts)
-                                                           (c/RClass-of clojure.lang.IPersistentCollection [r/-any] opts)]
+                                                    (c/In [(c/RClass-of 'clojure.lang.Sequential opts)
+                                                           (c/RClass-of 'clojure.lang.IPersistentCollection [r/-any] opts)]
                                                           opts))
 
       ;if dotted bound is in V, transfer to rest args

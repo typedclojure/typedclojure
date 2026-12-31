@@ -8,7 +8,7 @@
 
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.type-rep
   (:refer-clojure :exclude [defrecord defprotocol])
-  (:require [typed.clojure :as t]
+  (:require #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
             [clojure.core.typed.coerce-utils :as coerce]
             [clojure.core.typed.contract-utils :as con]
             [clojure.core.typed.contract-utils-platform-specific :as plat-con]
@@ -16,7 +16,7 @@
             [typed.cljc.checker.impl-protocols :as p]
             [typed.cljc.checker.indirect-ops :as ind]
             [typed.cljc.checker.utils :as u :refer [AND OR]]
-            [clojure.core.typed.util-vars :as vs]
+            [clojure.core.typed.util-vars #?(:scittle :as-alias :default :as) vs]
             [typed.clj.runtime.hmap-utils :as hmap-utils]
             clojure.core.typed.contract-ann))
 
@@ -46,7 +46,8 @@
 ; Should just make this an interface to start with.
 (t/ann ^:no-check Type? (t/Pred Type))
 (defn Type? [a]
-  (instance? typed.cljc.checker.impl_protocols.TCType a))
+  #?(:scittle (satisfies? p/TCType a)
+     :default (instance? typed.cljc.checker.impl_protocols.TCType a)))
 
 (defn assert-Type [t]
   (assert (Type? t) [(class t) t])
@@ -56,11 +57,13 @@
 (t/ann ^:no-check AnyType? (t/Pred AnyType))
 (defn AnyType? [a]
   (or (Type? a)
-      (instance? typed.cljc.checker.impl_protocols.TCAnyType a)))
+      #?(:scittle (satisfies? p/TCAnyType a)
+         :default (instance? typed.cljc.checker.impl_protocols.TCAnyType a))))
 
 (t/ann ^:no-check Kind? (t/Pred Kind))
 (defn Kind? [a]
-  (instance? typed.cljc.checker.impl_protocols.TCKind a))
+  #?(:scittle (satisfies? p/TCKind a)
+     :default (instance? typed.cljc.checker.impl_protocols.TCKind a)))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Types
@@ -142,9 +145,9 @@
 (def -nothing (Bottom))
 
 (t/ann Bottom? [t/Any -> t/Bool])
-(defn Bottom? [^Union a]
+(defn Bottom? [a]
   (if (Union? a)
-    (zero? (count (.types a)))
+    (zero? (count (:types a)))
     false))
 
 (u/def-type TCError []
@@ -290,13 +293,13 @@
 (t/ann scope-depth? [Scope Number [t/Any :-> t/Bool] :-> t/Bool])
 (defn scope-depth?
   "True if scope is has depth number of scopes nested"
-  [^Scope scope depth pred]
+  [scope depth pred]
   {:pre [(OR (Scope? scope)
              (Type? scope))
          (nat-int? depth)]}
   (if (Scope? scope)
-    (AND (= depth (.scopes scope))
-         (pred (.body scope)))
+    (AND (= depth (:scopes scope))
+         (pred (:body scope)))
     (AND (zero? depth)
          (pred scope))))
 
@@ -331,10 +334,17 @@
   :compare-self
   {poly? vec})
 
-#?(:clj (t/ann RClass->Class [(t/U RClass Instance) -> Class]))
+#?(:scittle
+(defn RClass->Class [_]
+  (throw (ex-info "RClass->Class is not supported under Scittle" {})))
+
+:default (do
+
+(t/ann RClass->Class [(t/U RClass Instance) -> Class])
 (defn ^#?(:cljr Type :default Class) RClass->Class [rcls]
   {:pre [((some-fn RClass? Instance?) rcls)]}
   (coerce/symbol->Class (:the-class rcls)))
+))
 
 (u/def-type JSNominal [variances :- (t/U nil (t/NonEmptySeqable Variance))
                        kind :- (t/U ':interface ':class)
@@ -383,9 +393,16 @@
   :methods
   [p/TCType])
 
+#?(:scittle
+(defn DataType->Class [_]
+  (throw (ex-info "DataType->Class is not supported under Scittle" {})))
+   
+:default (do
+
 (t/ann DataType->Class [DataType -> #?(:cljr Type :default Class)])
 (defn ^#?(:cljr Type :default Class) DataType->Class [dt]
   (coerce/symbol->Class (:the-class dt)))
+))
 
 (t/ann Record? [t/Any -> t/Bool])
 (defn Record? [a]
@@ -569,8 +586,8 @@
    :post [(OR (Type? %) (Kind? %))]}
   (if (zero? n)
     sc
-    (do (assert (= n (.scopes sc)) (str "Did not remove enough scopes " sc))
-        (.body sc))))
+    (do (assert (= n (:scopes sc)) (str "Did not remove enough scopes " sc))
+        (:body sc))))
 
 (defn under-scope [opts]
   (assoc opts ::vs/under-scope true))
@@ -644,7 +661,9 @@
     (boolean? v) [4 :boolean]
     (number? v) [5 :number]
     (char? v) [6 :char]
+    #?@(:clj [
     (class? v) [7 :class]
+    ])
     (map? v) [8 :map]
     (vector? v) [9 :vector]
     (seq? v) [10 :seq]
@@ -860,6 +879,7 @@
 (defn -hset [fixed & {:keys [complete?] :or {complete? true}}]
   (HSet-maker fixed complete?))
 
+#?(:scittle nil :default
 (u/def-type PrimitiveArray [jtype :- #?(:cljr Type :default Class),
                             input-type :- Type
                             output-type :- Type]
@@ -871,6 +891,7 @@
   [p/TCType]
   :compare-self
   {jtype #(.getName ^#?(:cljr Type :default Class) %)})
+)
 
 ;; Heterogeneous ops
 
@@ -1060,7 +1081,7 @@
      :pdot pdot
      :prest prest
      :regex regex
-     (throw (Exception. (str "Bad Function :kind " (pr-str kind)))))
+     (throw (#?(:scittle js/Error. :default Exception.) (str "Bad Function :kind " (pr-str kind)))))
    (or (nil? rest)
        (Type? rest))
    (or (nil? drest)

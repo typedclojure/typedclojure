@@ -7,20 +7,78 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure typed.cljc.checker.constant-type
-  (:require [typed.cljc.checker.type-rep :as r :refer [ret]]
+  (:require [clojure.core.typed.errors :as err]
+            [typed.cljc.checker.type-rep :as r :refer [ret]]
             [typed.cljc.checker.type-ctors :as c]
-            [typed.clojure :as t]
+            #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
             [clojure.core.typed.current-impl :as impl]
             [typed.cljc.checker.hset-utils :as hset]
             [typed.clj.runtime.hmap-utils :as hmap-utils]
             [typed.cljc.checker.proposition-ops :as fo])
-  (:import (clojure.lang IPersistentList IPersistentVector Symbol Cons ISeq
-                         IFn IPersistentStack IPersistentSet IPersistentMap IMapEntry
-                         Keyword Atom PersistentList IMeta PersistentArrayMap Compiler Named
-                         IRef ARef IDeref IReference Sorted
-                         LazySeq Indexed)))
+  #?(:clj (:import (clojure.lang IPersistentList IPersistentVector Symbol Cons ISeq
+                                 IFn IPersistentStack IPersistentSet IPersistentMap IMapEntry
+                                 Keyword Atom PersistentList IMeta PersistentArrayMap Compiler Named
+                                 IRef ARef IDeref IReference Sorted
+                                 LazySeq Indexed))))
 
-(defprotocol ConstantType 
+(declare constant-type)
+
+(defn- constant-ret-val [v]
+  (ret (r/-val v)))
+
+(defn- constant-ret-nil [opts]
+  (impl/impl-case opts
+    :clojure (ret (r/-val nil))
+    ;; TODO include undefined?
+    :cljs (ret (r/JSNull-maker))))
+
+(defn- constant-ret-set [v opts]
+  (ret
+    (if (every? hset/valid-fixed? v)
+      (r/-hset (r/sorted-type-set (mapv r/-val v)))
+      (c/-name `t/Set (c/Un (mapv #(constant-type % opts) v) opts)))))
+
+(defn- constant-ret-seq [v opts]
+  (ret (r/-hsequential
+         (mapv #(constant-type % opts) v)
+         {:kind (cond
+                  (list? v) :list
+                  (seq? v) :seq
+                  :else :sequential)}
+         opts)))
+
+(defn- constant-ret-vector [v opts]
+  (ret (r/-hvec (mapv #(constant-type % opts) v) {} opts)))
+
+(defn- constant-ret-map [m opts]
+  (let [kts (mapv #(constant-type % opts) (keys m))
+        vts (mapv #(constant-type % opts) (vals m))
+        kts' (mapv #(c/coerce-to-valid-hmap-key %) kts)]
+    (if (not-any? nil? kts')
+      (ret (c/-complete-hmap (zipmap kts' vts) opts))
+      (ret (c/In
+             [(c/-name `t/Map
+                       (c/Un kts opts)
+                       (c/Un vts opts))
+              (r/make-ExactCountRange (count m))]
+             opts)))))
+
+#?(:scittle (do
+(defn- constant-ret
+  [v opts]
+  (cond
+    (nil? v) (constant-ret-nil opts)
+    (number? v) (constant-ret-val v)
+    (or (string? v) (keyword? v) (symbol? v) (boolean? v)) (constant-ret-val v)
+    (set? v) (constant-ret-set v opts)
+    (map? v) (constant-ret-map v opts)
+    (vector? v) (constant-ret-vector v opts)
+    (seq? v) (constant-ret-seq v opts)
+    :else (err/nyi-error "TODO: base case of constant-type" opts)))
+))
+
+#?(:cljs nil :default (do
+(defprotocol ConstantType
   (constant-ret [this opts]))
 
 (defn- Double->Type [^Double v opts]
@@ -29,6 +87,21 @@
        ;; since different instances of ##NaN are not equal it's not suitable as a singleton type
        (c/RClass-of Double opts)
        (r/-val v))))
+
+
+(defn- Pattern->Type [v opts]
+  (impl/impl-case opts
+    :clojure (ret (c/RClass-of java.util.regex.Pattern opts))
+    :cljs (err/nyi-error "CLJS pattern in ConstantType" opts)))
+
+(defn- Object->Type [bse opts]
+  (impl/impl-case opts
+    :clojure (ret (c/RClass-of-with-unknown-params (class bse) opts))
+    :cljs (cond
+            (number? bse) (ret (r/JSNumber-maker))
+            :else (err/nyi-error "CLJS Object->Type" opts))))
+
+)) ;; not :cljs
 
 (defn constant-type
   ([s opts] (constant-type s false opts))
@@ -57,6 +130,7 @@
 
 ;[Any -> Type]
 
+#?(:cljs nil :default (do
 (defmacro constant-type->val
   [& cls]
   (let [method `(constant-ret [v# opts#] (ret (r/-val v#)))]
@@ -70,62 +144,29 @@
 
 (extend-protocol ConstantType
   nil
-  (constant-ret [v opts]
-    (impl/impl-case opts
-      :clojure (ret (r/-val nil))
-      :cljs (ret (r/JSNull-maker))))
+  (constant-ret [v opts] (constant-ret-nil opts))
 
   Double
   (constant-ret [v opts] (Double->Type v opts))
 
   #?(:cljr System.Text.RegularExpressions.Regex
      :default java.util.regex.Pattern)
-  (constant-ret [v opts]
-    (impl/impl-case opts
-      :clojure (ret (c/RClass-of #?(:cljr System.Text.RegularExpressions.Regex
-                                     :default java.util.regex.Pattern) opts))
-      :cljs (assert nil "TODO: CLJS pattern in ConstantType")))
+  (constant-ret [v opts] (Pattern->Type v opts))
 
   IPersistentSet
-  (constant-ret [v opts]
-    (ret
-      (if (every? hset/valid-fixed? v)
-        (r/-hset (r/sorted-type-set (mapv r/-val v)))
-        (c/-name `t/Set (c/Un (mapv #(constant-type % opts) v) opts)))))
+  (constant-ret [v opts] (constant-ret-set v opts))
 
   ;default for ISeqs
   ISeq
-  (constant-ret [iseq opts]
-    (ret (r/-hsequential
-           (mapv #(constant-type % opts) iseq)
-           {:kind (cond
-                    (list? iseq) :list
-                    (seq? iseq) :seq
-                    :else :sequential)}
-           opts)))
+  (constant-ret [iseq opts] (constant-ret-seq iseq opts))
 
   IPersistentVector
-  (constant-ret [cvec opts] (ret (r/-hvec (mapv #(constant-type % opts) cvec) {} opts)))
+  (constant-ret [cvec opts] (constant-ret-vector cvec opts))
 
   IPersistentMap
-  (constant-ret [cmap opts]
-    (let [kts (mapv #(constant-type % opts) (keys cmap))
-          vts (mapv #(constant-type % opts) (vals cmap))
-          kts' (mapv #(c/coerce-to-valid-hmap-key %) kts)]
-      (if (not-any? nil? kts')
-        (ret (c/-complete-hmap (zipmap kts' vts) opts))
-        (ret (c/In
-               [(c/-name `t/Map
-                         (c/Un kts opts)
-                         (c/Un vts opts))
-                (r/make-ExactCountRange (count cmap))]
-               opts)))))
-  
+  (constant-ret [cmap opts] (constant-ret-map cmap opts))
+
   ;base case
   Object
-  (constant-ret [bse opts]
-    (impl/impl-case opts
-      :clojure (ret (c/RClass-of-with-unknown-params (class bse) opts))
-      :cljs (cond
-              (number? bse) (ret (r/JSNumber-maker))
-              :else (assert nil "TODO: base case of constant-type")))))
+  (constant-ret [bse opts] (Object->Type bse opts)))
+)) ;; not :cljs

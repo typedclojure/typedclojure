@@ -8,7 +8,7 @@
 
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.object-rep
   (:refer-clojure :exclude [defrecord])
-  (:require [typed.clojure :as t]
+  (:require #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
             [typed.cljc.checker.proposition-rep :as fr]
             [typed.cljc.checker.impl-protocols :as p]
             [typed.cljc.checker.path-rep :as pr]
@@ -24,7 +24,8 @@
 
 (t/ann ^:no-check RObject? (t/Pred p/IRObject))
 (defn RObject? [a]
-  (instance? typed.cljc.checker.impl_protocols.IRObject a))
+  #?(:scittle (satisfies? p/IRObject a)
+     :default (instance? typed.cljc.checker.impl_protocols.IRObject a)))
 
 (u/def-object EmptyObject []
   "No interesting information about this path/object"
@@ -57,7 +58,8 @@
   [p/IRObject])
 
 (defn Lexical? [x]
-  (instance? typed.cljc.checker.object_rep.Lexical x))
+  #?(:scittle (instance? Lexical x)
+     :default (instance? typed.cljc.checker.object_rep.Lexical x)))
 
 (t/ann ^:no-check make-Lexical [t/Int t/Int -> Lexical])
 (defn make-Lexical
