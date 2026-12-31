@@ -196,7 +196,8 @@
   (testing "let, loop and fn are analyzed as let*, loop* and fn*"
     (is (= :let (:op (analyze1 '(let [a 1] a)))))
     (is (= :loop (:op (analyze1 '(loop [a 1] (recur a))))))
-    (is (= :fn (:op (analyze1 '(fn [a] a))))))
+    ;; Scittle's fn expands to fn* with metadata, so the node may be wrapped in :with-meta.
+    (is (contains? #{:fn :with-meta} (:op (analyze1 '(fn [a] a))))))
   (testing "when, cond and the threading macros are analyzed as their expansions"
     (is (= :if (:op (analyze1 '(when true 1)))))
     (is (= :if (:op (analyze1 '(cond true 1 :else 2)))))
