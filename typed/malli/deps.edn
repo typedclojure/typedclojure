@@ -8,7 +8,7 @@
  :aliases {:scratchpad {:extra-paths ["scratchpad"]}
            :test
            {:jvm-opts ["-Dtyped.clojure.preserve-check-ns-after-opt-in=true"]
-            :extra-paths ["test"]
+            :extra-paths ["test" "test-resources"]
             :extra-deps {org.typedclojure/typed.clj.checker {:local/root "../clj.checker" :deps/manifest :deps}}}
            :nREPL
            {:extra-deps

@@ -1,5 +1,5 @@
 (ns ^:typed.clojure clojure.core.typed.test.contract-utils-test
-  (:refer-clojure :exclude [boolean?])
+  (:refer-clojure :exclude [boolean? volatile?])
   (:require [typed.clj.checker.test-utils :refer :all]
             [clojure.test :refer :all]
             [clojure.core.typed.contract-utils :as con :refer :all]))

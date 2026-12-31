@@ -41,7 +41,6 @@
     {:mvn/version "{◊test-check-mvn-version◊}"}
     com.gfredericks/test.chuck
     {:mvn/version "{◊test-chuck-mvn-version◊}"}
-    com.clojure-goes-fast/clj-java-decompiler {:mvn/version "0.3.0"}
     com.clojure-goes-fast/clj-async-profiler {:mvn/version "{◊clj-async-profiler-mvn-version◊}"}
     babashka/fs {:mvn/version "{◊fs-mvn-version◊}"}}},
   :kaocha
