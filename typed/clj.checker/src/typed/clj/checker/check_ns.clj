@@ -9,6 +9,7 @@
 (ns ^:typed.clojure typed.clj.checker.check-ns
   (:require [clojure.core.typed.errors :as err]
             [clojure.core.typed.current-impl :as impl]
+            [typed.clj.checker.check :as chk-clj]
             [typed.cljc.checker.check-ns-common :as chk-ns]))
 
 (defn default-check-config []
@@ -27,10 +28,10 @@
   [ns-or-syms opt opts]
   (chk-ns/check-ns-info impl/clojure ns-or-syms
                         (update opt :check-config #(into (default-check-config) %))
-                        opts))
+                        (assoc opts ::chk-ns/check-ns-and-deps chk-clj/check-ns-and-deps)))
 
 (defn check-ns
   [ns-or-syms opt opts]
   (chk-ns/check-ns impl/clojure ns-or-syms
                    (update opt :check-config #(into (default-check-config) %))
-                   opts))
+                   (assoc opts ::chk-ns/check-ns-and-deps chk-clj/check-ns-and-deps)))
