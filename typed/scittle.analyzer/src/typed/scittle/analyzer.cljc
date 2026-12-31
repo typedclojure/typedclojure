@@ -30,6 +30,7 @@
 
   Entry points: `analyze` (a form to a fully analyzed AST, in the current
   namespace) and `default-opts`."
+  (:refer-clojure :exclude [macroexpand-1])
   (:require [typed.cljc.analyzer :as ana]
             [typed.cljc.analyzer.ast :as ast]))
 
@@ -195,6 +196,7 @@
                       {:form form})))
     (ana/-parse form env opts)))
 
+;;FIXME use normal macroexpand-1
 (defn- macroexpand-1
   "Expands the desugared macros in `desugarers`, unless the head is a local.
   Any other form is returned unchanged."
