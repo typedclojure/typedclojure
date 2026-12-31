@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 
-. "$(dirname "$0")/../script/restart-loop.sh"
+set -e
+
+cd "$(dirname "$0")/.."
+
+. ./script/restart-loop.sh
 
 # Whole startup, so a restart also regenerates selmer and the dev project.
 start() {
