@@ -16,7 +16,9 @@
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; Paths
 
-#?(:scittle nil :default (t/ann-protocol IPathElem))
+#?(:scittle nil :default
+(t/ann-protocol IPathElem)
+)
 (du/defprotocol IPathElem)
 
 (t/ann ^:no-check PathElem? (t/Pred IPathElem))
@@ -25,12 +27,17 @@
 
 ;; Scittle's `extend` on a constructor value does not make satisfies? true, but
 ;; extend-type does, so Scittle expands to extend-type.
-#?(:scittle (defmacro declare-path-elem [c]
-              `(extend-type ~c IPathElem))
-   :default (do
-              (t/ann ^:no-check declare-path-elem [Class -> t/Any])
-              (defn declare-path-elem [c]
-                (extend c IPathElem {}))))
+#?(:scittle
+
+(defmacro declare-path-elem [c]
+  `(extend-type ~c IPathElem))
+
+:default (do
+
+(t/ann ^:no-check declare-path-elem [Class -> t/Any])
+(defn declare-path-elem [c]
+  (extend c IPathElem {})))
+)
 
 (u/def-object NthPE [;; More specific?
                      idx :- Number]
