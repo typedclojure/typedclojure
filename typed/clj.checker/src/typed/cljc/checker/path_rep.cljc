@@ -36,8 +36,8 @@
 
 (t/ann ^:no-check declare-path-elem [Class -> t/Any])
 (defn declare-path-elem [c]
-  (extend c IPathElem {})))
-)
+  (extend c IPathElem {}))
+))
 
 (u/def-object NthPE [;; More specific?
                      idx :- Number]
