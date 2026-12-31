@@ -804,7 +804,7 @@
 
 (t/ann Protocol-normal-extenders [(t/U Satisfies Protocol) t/Any -> (t/Set (t/U nil Class))])
 (defn Protocol-normal-extenders [p opts]
-  #?(:scittle (throw (ex-info "Protocol-normal-extenders is not supported under Scittle" {}))
+  #?(:scittle (err/int-error "Protocol-normal-extenders is not supported under Scittle" opts)
      :default (set (extenders @(resolve-Protocol p opts)))))
 
 (t/ann ^:no-check Protocol-of [t/Sym (t/Seqable r/Type) :? t/Any -> r/Type])
@@ -865,8 +865,10 @@
        (TypeFn* names variances bnds (r/RClass-maker the-class poly? variances replacements unchecked-ancestors) opts)
        (r/RClass-maker the-class nil nil replacements unchecked-ancestors)))))
 
+#?(:scittle (defn isa-DataType? [_] (throw (ex-info "isa-DataType? is not supported under Scittle" {})))
+:default (do 
 (t/ann ^:no-check isa-DataType? [(t/U t/Sym Class) -> t/Any])
-#?(:clj (defn isa-DataType? [sym-or-cls]
+(defn isa-DataType? [sym-or-cls]
   #_{:pre [((some-fn symbol? class?) sym-or-cls)]}
   (let [cls (if (symbol? sym-or-cls)
               (coerce/symbol->Class sym-or-cls)
@@ -874,8 +876,8 @@
                   sym-or-cls))]
     (if (identical? cls clojure.lang.IType)
       false
-      (#?(:cljr .IsAssignableFrom :default .isAssignableFrom) clojure.lang.IType cls)))))
-#?(:scittle (defn isa-DataType? [_] (throw (ex-info "isa-DataType? is not supported under Scittle" {}))))
+      (#?(:cljr .IsAssignableFrom :default .isAssignableFrom) clojure.lang.IType cls))))
+))
 
 (t/ann ^:no-check isa-Record? [(t/U t/Sym Class) -> t/Any])
 #?(:scittle
