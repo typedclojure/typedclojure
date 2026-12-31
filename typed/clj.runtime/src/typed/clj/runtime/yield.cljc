@@ -12,9 +12,9 @@
   Only code that already takes `opts` calls `yield-point`.
 
   Labels say which test a thread belongs to. `start` (switch on only) takes the
-  test from, in order: `run-with-label` (a ScopedValue on JDK 25+, see
-  `typed.clj.runtime.yield.scoped`), then a stack walk for a loaded namespace
-  with :test vars. The label is {:test sym-or-nil :form ::label}.
+  test from the ScopedValue set by `run-with-label` (see
+  `typed.clj.runtime.yield.scoped`), so a thread started outside that scope has
+  no test. The label is {:test sym-or-nil :form ::label}. Requires JDK 25+.
 
   The registry records each thread's state (:running or :parked), label,
   Java thread id, per-thread deadline and mailbox. It is guarded by a
@@ -48,30 +48,6 @@
 
 #?(:clj
    (do
-     (defn- stack-test-label
-       "The outermost test var on this thread's stack, as a symbol, or nil.
-       A frame counts if its class names a loaded namespace with :test vars; the
-       var is the one whose :line is the greatest line not after the frame's line."
-       []
-       (let [frames (.walk (java.lang.StackWalker/getInstance)
-                      (reify java.util.function.Function
-                        (apply [_ s]
-                          (vec (for [^java.lang.StackWalker$StackFrame f
-                                     (iterator-seq (.iterator ^java.util.stream.Stream s))]
-                                 [(.getClassName f) (.getLineNumber f)])))))
-             test-var-of
-             (fn [[^String cls line]]
-               (let [prefix (aget (.split cls "\\$" 2) 0)
-                     ns     (find-ns (symbol (.replace prefix "_" "-")))
-                     tests  (when ns
-                              (filter #(and (:test (meta %)) (:line (meta %)))
-                                      (vals (ns-interns ns))))
-                     before (filter #(<= (:line (meta %)) line) tests)]
-                 (when (seq before)
-                   (symbol (str (ns-name ns))
-                           (str (:name (meta (apply max-key #(:line (meta %)) before))))))))]
-         (last (keep test-var-of frames))))
-
      (defn make-instance
        "Returns a map of functions over fresh state. See the namespace docstring.
 
@@ -82,12 +58,8 @@
              latch    (atom (java.util.concurrent.CountDownLatch. 1))
              parked   ^java.util.Set (java.util.concurrent.ConcurrentHashMap/newKeySet)
 
-             ;; ScopedValue labels need JDK 25+; otherwise labels come from the stack only.
-             label-scope
-             (if (>= (.feature (Runtime/version)) 25)
-               ((requiring-resolve 'typed.clj.runtime.yield.scoped/make-label-scope))
-               {:run-with-label (fn [_ f] (f))
-                :current-label (fn [] nil)})
+             ;; Labels are ScopedValues, so this needs JDK 25+.
+             label-scope    ((requiring-resolve 'typed.clj.runtime.yield.scoped/make-label-scope))
              run-with-label (:run-with-label label-scope)
              current-label  (:current-label label-scope)
 
@@ -284,7 +256,7 @@
                             (assoc opts ::thread-id (random-uuid)))]
                  (when @enabled
                    (register! (::thread-id opts)
-                              {:test (or (current-label) (stack-test-label))
+                              {:test (current-label)
                                :form (::label opts)}))
                  opts))
 
