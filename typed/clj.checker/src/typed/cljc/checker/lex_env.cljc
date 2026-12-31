@@ -76,10 +76,7 @@
         lt (get-in (lexical-env opts) [:l alias-id])]
     ;(prn "lex-env" (lexical-env opts))
     (when lt
-      #?(:clj (path-type/path-type lt alias-path opts)
-         :scittle (if (empty? alias-path)
-                    lt
-                    (err/int-error "Path types are not supported under Scittle" opts))))))
+      (path-type/path-type lt alias-path opts))))
 
 (defn merge-locals [env new]
   {:pre [(PropEnv? env)]
