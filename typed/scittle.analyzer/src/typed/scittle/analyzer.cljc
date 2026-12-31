@@ -6,7 +6,7 @@
 ;;   the terms of this license.
 ;;   You must not remove this notice, or any other, from this software.
 
-(ns typed.scittle.analyzer
+(ns ^:typed.clojure typed.scittle.analyzer
   "Analyzes a Scittle form into an AST, using typed.cljc.analyzer as typed.clj.analyzer
   does. The portable analyzer does the work; this namespace supplies the host
   hooks (in `default-opts`) for Scittle, where there are no Var objects and no
@@ -27,8 +27,8 @@
   collections, (quote x), (do ...), (if ...), (let* ...), (loop* ...),
   (recur ...), (fn* ...), (var x), (throw x) and invocations.
 
-  Entry points: `analyze` (a form to a fully analyzed AST, in the current
-  namespace) and `default-opts`."
+  Entry points: `analyze` (a form to a fully analyzed AST) and `default-opts`."
+  (:refer-clojure :exclude [macroexpand-1])
   (:require [typed.cljc.analyzer :as ana]
             [typed.cljc.analyzer.ast :as ast]))
 
@@ -42,6 +42,13 @@
 (def ^:private destructuring-heads
   "Macros whose bindings are checked for destructuring, which is not supported."
   '#{let loop fn if-let when-let})
+
+(defn empty-env
+  "Returns an empty env map"
+  [nsym]
+  {:context :ctx/expr
+   :locals {}
+   :ns nsym})
 
 (defn- binding-pairs
   "The [sym init] pairs of the binding vector `bindings` of `form`. Rejects
@@ -89,12 +96,12 @@
     (contains? #{"cljs.core" "clojure.core"} (namespace head)) (symbol (name head))
     :else nil))
 
-(defn- expand-1
-  "The `::ana/macroexpand-1` hook. Expands `form` with Scittle's `macroexpand-1`,
-  unless its head is not a core macro name, or is a local. A rejected head is
-  rejected first, and the bindings of a macro in `destructuring-heads` are
-  checked first. Any other form is returned unchanged."
-  [form env _opts]
+(defn macroexpand-1
+  "If form represents a macro form, returns its expansion, else returns form.
+  Expands with Scittle's `clojure.core/macroexpand-1`, unless the head is a local
+  (locals shadow macros) or is not a core macro name. A rejected head is rejected
+  first, and the bindings of a macro in `destructuring-heads` are checked first."
+  [form env opts]
   (let [head (when (seq? form) (first form))
         core (core-name head)]
     (if (and core (not (contains? (:locals env) head)))
@@ -104,27 +111,27 @@
                           {:form form})))
         (when (contains? destructuring-heads core)
           (check-destructuring core form))
-        (macroexpand-1 form))
+        (clojure.core/macroexpand-1 form))
       form)))
 
-(defn- unanalyzed
-  "An :unanalyzed node for `form`, which analyze-outer analyzes."
-  [form env _opts]
-  {:op :unanalyzed
-   ::ana/op ::ana/unanalyzed
-   :form form
-   :env env
-   ::ana/config {}})
+(defn resolve-ns
+  "Scittle has no namespace objects, so no symbol names a namespace."
+  [ns-sym env opts]
+  nil)
 
-(defn- analyze-outer
-  "Analyzes an :unanalyzed node, and returns every other node unchanged."
-  [ast opts]
-  (if (= :unanalyzed (:op ast))
-    (-> (ana/analyze-form (:form ast) (:env ast) opts)
-        (assoc ::ana/config (::ana/config ast)))
-    ast))
+(defn resolve-sym
+  "Qualifies `sym` in the current namespace of `env`, unless it is already qualified."
+  [sym env opts]
+  (if (qualified-symbol? sym)
+    sym
+    (symbol (str (:ns env)) (name sym))))
 
-(defn- parse
+(defn var->sym
+  "If given a symbol standing for a var, returns it, otherwise nil."
+  [v opts]
+  (when (symbol? v) v))
+
+(defn parse
   "Parses a special form or invocation. Rejects the forms in `rejected-heads`."
   [form env opts]
   (let [head (first form)]
@@ -133,26 +140,27 @@
                       {:form form})))
     (ana/-parse form env opts)))
 
-(defn- qualify
-  "Qualifies `sym` in the namespace of `env`, unless it is already qualified."
-  [env sym]
-  (if (qualified-symbol? sym)
-    sym
-    (symbol (str (:ns env)) (name sym))))
+(defn unanalyzed
+  "An :unanalyzed node for `form`, which analyze-outer analyzes."
+  [form env opts]
+  {:op :unanalyzed
+   ::ana/op ::ana/unanalyzed
+   :form form
+   :env env
+   ::ana/config {}})
 
-(defn default-opts
-  "The opts for typed.cljc.analyzer under Scittle. Each hook is a function of
-  the arguments the portable analyzer passes it."
-  []
-  {::ana/unanalyzed unanalyzed
-   ::ana/analyze-outer analyze-outer
-   ::ana/parse parse
-   ::ana/macroexpand-1 expand-1
-   ::ana/resolve-sym (fn [sym env _opts] (qualify env sym))
-   ::ana/var? (fn [x _opts] (symbol? x))
-   ::ana/var->sym (fn [v _opts] (when (symbol? v) v))
-   ::ana/resolve-ns (fn [_sym _env _opts] nil)
-   ::ana/current-ns-name (fn [env _opts] (:ns env))})
+(defn -analyze-outer
+  "If ast is :unanalyzed, then call analyze-form on it, otherwise returns ast."
+  [ast {::ana/keys [current-ns-name] :as opts}]
+  (case (:op ast)
+    :unanalyzed (let [{::ana/keys [config]
+                       :keys [form env]} ast
+                      ast (-> form
+                              (ana/analyze-form env opts)
+                              (assoc ::ana/config config)
+                              (assoc-in [:env :ns] (current-ns-name env opts)))]
+                  ast)
+    ast))
 
 (defn- expand
   "Analyzes the unanalyzed nodes of `ast` and of its children, to a fixed point."
@@ -160,12 +168,34 @@
   (-> (ana/analyze-outer-root ast opts)
       (ast/update-children #(expand % opts))))
 
+(declare default-opts)
+
 (defn analyze
-  "Returns the AST of `form`, analyzed in the current namespace, with every
-  child analyzed. Throws an ex-info for an unsupported form."
-  ([form] (analyze form {:ns (ns-name *ns*)
-                         :context :ctx/expr
-                         :locals {}}))
-  ([form env]
-   (let [opts (default-opts)]
+  "Returns the AST of `form`, analyzed in `env` (by default the current namespace),
+  with every child analyzed. Throws an ex-info for an unsupported form.
+
+  opts are merged into `default-opts`."
+  ([form] (analyze form (empty-env (ns-name *ns*)) {}))
+  ([form env] (analyze form env {}))
+  ([form env opts]
+   (let [opts (merge (default-opts) opts)]
      (expand (ana/analyze form env opts) opts))))
+
+(defn current-ns-name
+  "Returns the current namespace symbol of `env`."
+  [env opts]
+  (:ns env))
+
+(defn default-opts
+  "The opts for typed.cljc.analyzer under Scittle. Each hook is a function of
+  the arguments the portable analyzer passes it."
+  []
+  {::ana/resolve-ns resolve-ns
+   ::ana/current-ns-name current-ns-name
+   ::ana/parse parse
+   ::ana/unanalyzed unanalyzed
+   ::ana/macroexpand-1 macroexpand-1
+   ::ana/analyze-outer -analyze-outer
+   ::ana/var? (fn [x _opts] (symbol? x))
+   ::ana/var->sym var->sym
+   ::ana/resolve-sym resolve-sym})

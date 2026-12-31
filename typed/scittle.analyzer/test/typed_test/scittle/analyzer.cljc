@@ -266,3 +266,96 @@
     (let [[analyze-outer opts] (hook ::ana/analyze-outer)
           node {:op :const ::ana/op ::ana/const :val 1}]
       (is (identical? node (analyze-outer node opts))))))
+
+(deftest empty-env-test
+  (testing "empty-env is the expression context, with no locals, in the namespace"
+    (is (= {:context :ctx/expr :locals {} :ns 'foo} (an/empty-env 'foo)))))
+
+(deftest resolve-ns-test
+  (testing "Scittle has no namespace objects, so no symbol names a namespace"
+    (is (nil? (an/resolve-ns 'str (empty-env) {})))))
+
+(deftest resolve-sym-test
+  (testing "an unqualified symbol is qualified in the namespace of the env"
+    (is (= 'foo/x (an/resolve-sym 'x {:ns 'foo :locals {}} {}))))
+  (testing "a qualified symbol is kept"
+    (is (= 'bar/x (an/resolve-sym 'bar/x {:ns 'foo :locals {}} {})))))
+
+(deftest var->sym-test
+  (testing "a symbol standing for a var is returned"
+    (is (= 'foo/x (an/var->sym 'foo/x {}))))
+  (testing "anything else is nil"
+    (is (nil? (an/var->sym 1 {})))
+    (is (nil? (an/var->sym "x" {})))))
+
+(deftest current-ns-name-test
+  (testing "the namespace of the env is the current namespace"
+    (let [[current-ns-name opts] (hook ::ana/current-ns-name)]
+      (is (= 'foo (current-ns-name {:ns 'foo} opts))))))
+
+(deftest var?-test
+  (testing "a symbol is a var, anything else is not"
+    (let [[var? opts] (hook ::ana/var?)]
+      (is (true? (var? 'x opts)))
+      (is (false? (var? 1 opts))))))
+
+(deftest default-opts-test
+  (testing "default-opts has a hook for each of the portable analyzer's host hooks"
+    (is (= #{::ana/resolve-ns ::ana/current-ns-name ::ana/parse ::ana/unanalyzed
+             ::ana/macroexpand-1 ::ana/analyze-outer ::ana/var? ::ana/var->sym
+             ::ana/resolve-sym}
+           (set (keys (an/default-opts)))))))
+
+(deftest macroexpand-1-test
+  (let [env (empty-env)
+        opts (an/default-opts)
+        mexp (fn [form] (an/macroexpand-1 form env opts))]
+    (testing "a core macro is expanded with Scittle's macroexpand-1"
+      (is (= '(if true (do 1)) (mexp '(when true 1)))))
+    (testing "a form that is not a macro call is returned unchanged"
+      (let [form '(inc 1)]
+        (is (identical? form (mexp form))))
+      (is (= 'x (mexp 'x)))
+      (is (= 1 (mexp 1))))
+    (testing "a local shadows a macro of the same name"
+      (let [env {:ns 'user :locals {'when {}}}
+            form '(when 1)]
+        (is (identical? form (an/macroexpand-1 form env opts)))))
+    (testing "a qualified core macro name is expanded, as the expansions of and and if-let use"
+      (is (= 'let* (first (mexp (list #?(:clj 'clojure.core/let :cljs 'cljs.core/let) '[a 1] 'a))))))
+    (testing "a qualified name outside the core namespaces is returned unchanged"
+      (let [form '(foo/when true 1)]
+        (is (identical? form (mexp form)))))
+    (testing "a rejected macro is rejected, also when qualified by a core namespace"
+      (is (throws? #(mexp '(defn f [] 1))))
+      (is (throws? #(mexp '(cljs.core/ns foo)))))
+    (testing "destructuring is rejected in the bindings of each binding macro"
+      (is (throws? #(mexp '(loop [[a] [1]] a))))
+      (is (throws? #(mexp '(when-let [[a] [1]] a))))
+      (is (throws? #(mexp '(if-let [[a] [1]] a 2))))
+      (is (throws? #(mexp '(fn [[a]] a)))))
+    (testing "if-let takes exactly one binding"
+      (is (throws? #(mexp '(if-let [a 1 b 2] a 3)))))
+    (testing "when-let and loop take a binding vector of symbol/value pairs"
+      (is (throws? #(mexp '(when-let [a 1 b] a))))
+      (is (throws? #(mexp '(loop [a] a)))))
+    (testing "a fn with a name and several arities is accepted"
+      (is (= 'fn* (first (mexp '(fn f ([a] a) ([a b] b)))))))))
+
+(deftest parse-test
+  (testing "parse rejects the rejected special forms and macros"
+    (is (throws? #(an/parse '(def x 1) (empty-env) (an/default-opts))))
+    (is (throws? #(an/parse '(ns foo) (empty-env) (an/default-opts))))))
+
+(deftest analyze-arities-test
+  (testing "the one-argument analyze uses the current namespace"
+    (let [ast (an/analyze 1)]
+      (is (= :const (:op ast)))
+      (is (= (ns-name *ns*) (-> ast :env :ns)))))
+  (testing "the two-argument analyze is the three-argument analyze with no opts"
+    (is (= (:op (an/analyze '(inc x) (empty-env)))
+           (:op (an/analyze '(inc x) (empty-env) {})))))
+  (testing "opts are merged over the default opts"
+    (let [ast (an/analyze 'x (empty-env)
+                          {::ana/resolve-sym (fn [_sym _env _opts] 'custom/x)})]
+      (is (= 'custom/x (:var ast))))))
