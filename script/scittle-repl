@@ -1,0 +1,63 @@
+#!/usr/bin/env bb
+;; Starts a Scittle nREPL server in Node, for a typed.scittle module. Editors connect to
+;; the nREPL port (CIDER: cider-connect-cljs on that port). Scittle runs in a Node VM, so
+;; no browser is needed.
+;;
+;; Usage: script/scittle-repl <module-dir> [nrepl-port] <src.cljc>...
+;;
+;; The sources are evaluated in the order given, paths relative to the repository root.
+;; The port (default: a random free one, chosen again on each restart) is written to
+;; <module-dir>/.nrepl-port while the server runs. Scittle comes from script/fetch-scittle.
+;;
+;; The server runs under a restart loop: if it exits with the code in
+;; script/restart-exit-code (asked for by script/restart-repls), the whole startup runs
+;; again. Any other exit status ends the loop and is returned.
+
+(ns scittle-repl
+  (:require [babashka.fs :as fs]
+            [babashka.process :as p]
+            [clojure.string :as str])
+  (:import [java.net InetAddress ServerSocket]))
+
+(def root (-> *file* fs/absolutize fs/normalize fs/parent fs/parent))
+
+(defn- restart-code []
+  (parse-long (str/trim (slurp (fs/file root "script" "restart-exit-code")))))
+
+(defn- free-port []
+  (with-open [s (ServerSocket. 0 0 (InetAddress/getByName "127.0.0.1"))]
+    (.getLocalPort s)))
+
+(defn- start
+  "Runs one startup of the server, and returns its exit status."
+  [module port srcs]
+  (let [dir       (fs/path root module)
+        port      (or port (free-port))
+        port-file (fs/file dir ".nrepl-port")
+        scittle   (str/trim (:out (p/shell {:out :string :dir (str root)} "bb" "script/fetch-scittle")))
+        abs-srcs  (map #(str (fs/path root %)) srcs)]
+    (spit port-file (str port))
+    (.addShutdownHook (Runtime/getRuntime)
+                      (Thread. ^Runnable #(fs/delete-if-exists port-file)))
+    (println (str "Scittle nREPL on port " port))
+    (try
+      (:exit (apply p/shell {:dir (str dir) :env {"SCITTLE_DIR" scittle} :continue true}
+                    "node" (str (fs/path root "script" "scittle-nrepl.js")) (str port) abs-srcs))
+      (finally
+        (fs/delete-if-exists port-file)))))
+
+(defn -main [& [module port & srcs]]
+  (when-not (and module (seq srcs))
+    (binding [*out* *err*]
+      (println "usage: script/scittle-repl <module-dir> [nrepl-port] <src.cljc>..."))
+    (System/exit 2))
+  (let [port (not-empty port)
+        code (restart-code)]
+    (loop []
+      (let [status (start module (some-> port parse-long) srcs)]
+        (if (= status code)
+          (do (println "Restarting REPL...")
+              (recur))
+          (System/exit status))))))
+
+(when (= *file* (System/getProperty "babashka.file")) (apply -main *command-line-args*))

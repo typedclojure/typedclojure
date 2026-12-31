@@ -1,0 +1,41 @@
+#!/usr/bin/env bb
+;; Extracts the portable sources of the dependencies that Scittle loads from a jar into
+;; target/scittle-deps. Prints nothing on success.
+;;
+;; Scittle loads source files, so math.combinatorics (a normal dependency of
+;; typed/clj.checker, see its bb.edn) is taken from the jar that bb puts on the
+;; classpath of that module.
+
+(ns scittle-deps
+  (:require [babashka.fs :as fs]
+            [babashka.process :as p]
+            [clojure.java.io :as io]
+            [clojure.string :as str])
+  (:import [java.util.zip ZipFile]))
+
+(def root (-> *file* fs/absolutize fs/normalize fs/parent fs/parent))
+
+(defn- combinatorics-jar []
+  (let [cp (:out (p/shell {:out :string :dir (str (fs/path root "typed" "clj.checker"))}
+                          "bb" "print-deps" "--format" "classpath"))]
+    (->> (str/split (str/trim cp) (re-pattern (java.util.regex.Pattern/quote java.io.File/pathSeparator)))
+         (filter #(re-find #"/org/clojure/math\.combinatorics/[^/]*/math\.combinatorics-[^/]*\.jar$" %))
+         first)))
+
+(defn -main [& _]
+  (let [jar (or (combinatorics-jar)
+                (do (binding [*out* *err*]
+                      (println "math.combinatorics is not on the bb classpath (see typed/clj.checker/bb.edn)"))
+                    (System/exit 1)))
+        dir (fs/path root "target" "scittle-deps")
+        entry "clojure/math/combinatorics.cljc"
+        dest (fs/file dir entry)]
+    (fs/create-dirs (fs/parent dest))
+    (with-open [zip (ZipFile. ^String jar)]
+      (let [e (.getEntry zip entry)]
+        (with-open [in (.getInputStream zip e)
+                    out (io/output-stream dest)]
+          (io/copy in out))))
+    nil))
+
+(when (= *file* (System/getProperty "babashka.file")) (-main))

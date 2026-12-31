@@ -1,44 +1,54 @@
-#!/usr/bin/env bash
-# Runs the given Scittle test files under Node, after the given source files.
-# Usage: script/test-scittle <src.cljc>... -- <test.cljc|dir>...
-# A directory after -- stands for every .clj, .cljs and .cljc file under it
-# (recursively, sorted by path). bb_test_runner.clj is skipped: it is a JVM/bb
-# clojure.test runner, not a Scittle test.
-# Fetches Scittle into target/scittle/ on first run (see script/scittle.version).
-set -euo pipefail
+#!/usr/bin/env bb
+;; Runs the given Scittle test files under Node, after the given source files.
+;;
+;; Usage: script/test-scittle <src.cljc>... -- <test.cljc|dir>...
+;;
+;; A directory after -- stands for every .clj, .cljs and .cljc file under it (recursively,
+;; sorted by path). bb_test_runner.clj is skipped: it is a JVM/bb clojure.test runner, not a
+;; Scittle test. Scittle is fetched by script/fetch-scittle first (see script/scittle.version).
+;; The Scittle host itself is script/scittle-test.js, which runs in Node: Scittle is a
+;; JavaScript library, so babashka cannot run it.
 
-cd "$(dirname "$0")/.."
+(ns test-scittle
+  (:require [babashka.fs :as fs]
+            [babashka.process :as p]
+            [clojure.string :as str]))
 
-version=$(cat script/scittle.version)
-dest=target/scittle
-if [ ! -f "$dest/scittle.js" ] || [ ! -f "$dest/scittle.pprint.js" ]; then
-  mkdir -p "$dest"
-  base="https://cdn.jsdelivr.net/npm/scittle@${version}/dist"
-  for f in scittle.js scittle.pprint.js; do
-    curl -sfL -o "$dest/$f" "$base/$f"
-  done
-fi
+(def root (-> *file* fs/absolutize fs/normalize fs/parent fs/parent))
 
-args=()
-tests=()
-after_sep=false
-for arg in "$@"; do
-  if [ "$arg" = "--" ]; then
-    after_sep=true
-    args+=("$arg")
-  elif $after_sep && [ -d "$arg" ]; then
-    while IFS= read -r f; do
-      tests+=("$f")
-    done < <(find "$arg" -type f \( -name '*.clj' -o -name '*.cljs' -o -name '*.cljc' \) \
-               ! -name bb_test_runner.clj | sort)
-  else
-    if $after_sep; then tests+=("$arg"); else args+=("$arg"); fi
-  fi
-done
-if [ "${#tests[@]}" -eq 0 ]; then
-  echo "script/test-scittle: no test files given" >&2
-  exit 2
-fi
-args+=("${tests[@]}")
+(defn- sources-and-tests
+  "Splits the arguments at --. Directories among the tests are expanded to their sources."
+  [args]
+  (let [[srcs after] (split-with #(not= "--" %) args)
+        after        (rest after)
+        expand       (fn [arg]
+                       (if (fs/directory? (fs/path root arg))
+                         (->> (fs/glob (fs/path root arg) "**.{clj,cljs,cljc}")
+                              (remove #(= "bb_test_runner.clj" (str (fs/file-name %))))
+                              (map #(str (fs/relativize root %)))
+                              sort)
+                         [arg]))
+        tests        (mapcat expand after)]
+    {:srcs srcs
+     :tests tests
+     :sep? (seq after)}))
 
-node script/scittle-test.js "${args[@]}"
+(defn -main [args]
+  (let [{:keys [srcs tests sep?]} (sources-and-tests args)]
+    (when (empty? tests)
+      (binding [*out* *err*]
+        (println "script/test-scittle: no test files given"))
+      (System/exit 2))
+    (let [dir (str/trim (:out (p/shell {:out :string :dir (str root)}
+                                       "bb" "script/fetch-scittle")))
+          cmd (concat ["node" "script/scittle-test.js"]
+                      srcs
+                      (when sep? ["--"])
+                      tests)
+          {:keys [exit]} (apply p/shell {:dir (str root)
+                                         :env {"SCITTLE_DIR" dir}
+                                         :continue true}
+                                cmd)]
+      (System/exit exit))))
+
+(when (= *file* (System/getProperty "babashka.file")) (-main *command-line-args*))

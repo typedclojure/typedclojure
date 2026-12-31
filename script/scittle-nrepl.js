@@ -2,7 +2,7 @@
 // typed/*/script/repl). Usage: node script/scittle-nrepl.js <nrepl-port> [source-file...]
 // Source files are evaluated in the order given before the server starts.
 //
-// Loads Scittle from target/scittle/ (see script/test-scittle for the fetch) into
+// Loads Scittle from SCITTLE_DIR (set by the calling script, from script/fetch-scittle) into
 // a VM with a stub DOM, then serves the nREPL protocol (bencode over TCP) on the
 // port. Editors connect to that port. Supported ops: describe, clone, close,
 // ls-sessions, eval, load-file. Output printed while evaluating is sent back as
@@ -17,6 +17,10 @@ const vm = require('vm');
 const crypto = require('crypto');
 
 const root = path.resolve(__dirname, '..');
+// The directory script/fetch-scittle printed, which the calling shell script exports.
+const scittleDir = process.env.SCITTLE_DIR
+  ? path.resolve(process.env.SCITTLE_DIR)
+  : (() => { console.error('SCITTLE_DIR is not set. Run script/fetch-scittle and set SCITTLE_DIR to its output.'); process.exit(2); })();
 const port = parseInt(process.argv[2] || '1339', 10);
 
 // ---- Scittle VM -----------------------------------------------------------
@@ -34,7 +38,7 @@ ctx.navigator = { userAgent: 'node' };
 ctx.location = { href: 'http://localhost/' };
 vm.createContext(ctx);
 for (const f of ['scittle.js', 'scittle.pprint.js']) {
-  const p = path.join(root, 'target/scittle', f);
+  const p = path.join(scittleDir, f);
   if (!fs.existsSync(p)) {
     console.error(`Missing ${p}. Run script/test-scittle, which fetches Scittle.`);
     process.exit(2);

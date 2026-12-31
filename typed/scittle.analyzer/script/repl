@@ -1,56 +1,30 @@
-#!/usr/bin/env bash
-# Starts a Scittle nREPL server in Node, with typed.scittle.analyzer loaded. Editors
-# connect to the nREPL port (CIDER: cider-connect-cljs on that port). Scittle runs in
-# a Node VM, so no browser is needed. Usage: script/repl [nrepl-port]   (default: a
-# random free port). The JVM REPL is script/repl-clj.
-# The nREPL port is written to .nrepl-port in this directory and removed when the
-# server exits. Needs Node, and fetches Scittle into target/scittle on first run.
-#
-# Runs under the restart loop (script/restart-loop.sh): if the server exits with
-# the code in script/restart-exit-code, the whole startup runs again.
-set -euo pipefail
+#!/usr/bin/env bb
+;; Starts the typed.scittle.analyzer Scittle nREPL, with the analyzer and the portable
+;; analyzer it builds on loaded (see script/scittle-repl).
+;; Usage: script/repl [nrepl-port]   (default: a random free port)
+;; Needs Node.
 
-. "$(dirname "$0")/../../../script/restart-loop.sh"
+(ns typed.scittle.analyzer.repl
+  (:require [babashka.fs :as fs]
+            [babashka.process :as p]))
 
-cd "$(dirname "$0")/.."
+(def root (-> *file* fs/absolutize fs/normalize fs/parent fs/parent fs/parent fs/parent))
 
-start() {
-  # With no port given, pick a free one (chosen again on each restart).
-  local nrepl_port="${1:-}"
-  if [ -z "$nrepl_port" ]; then
-    nrepl_port=$(node -e 'const s = require("net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); });')
-  fi
-  # Fetch Scittle into the repo root's target/scittle, as script/test-scittle does.
-  (
-    cd ../..
-    version=$(cat script/scittle.version)
-    dest=target/scittle
-    if [ ! -f "$dest/scittle.js" ] || [ ! -f "$dest/scittle.pprint.js" ]; then
-      mkdir -p "$dest"
-      base="https://cdn.jsdelivr.net/npm/scittle@${version}/dist"
-      for f in scittle.js scittle.pprint.js; do
-        curl -fsSL "$base/$f" -o "$dest/$f"
-      done
-    fi
-  )
+;; The analyzer and the portable analyzer it builds on, in the order script/test-scittle loads them.
+(def srcs
+  ["typed/cljc.analyzer/src/typed/cljc/analyzer/utils.cljc"
+   "typed/cljc.analyzer/src/typed/cljc/analyzer/ast.cljc"
+   "typed/cljc.analyzer/src/typed/cljc/analyzer/env.cljc"
+   "typed/cljc.analyzer/src/typed/cljc/analyzer.cljc"
+   "typed/cljc.analyzer/src/typed/cljc/analyzer/passes/uniquify.cljc"
+   "typed/cljc.analyzer/src/typed/cljc/analyzer/passes/emit_form.cljc"
+   "typed/scittle.analyzer/src/typed/scittle/analyzer.cljc"
+   "typed/scittle.analyzer/src/typed/scittle/analyzer/passes/emit_form.cljc"])
 
-  # The analyzer and the portable analyzer it builds on, in the order script/test-scittle loads them.
-  local srcs=(
-    typed/cljc.analyzer/src/typed/cljc/analyzer/utils.cljc
-    typed/cljc.analyzer/src/typed/cljc/analyzer/ast.cljc
-    typed/cljc.analyzer/src/typed/cljc/analyzer/env.cljc
-    typed/cljc.analyzer/src/typed/cljc/analyzer.cljc
-    typed/scittle.analyzer/src/typed/scittle/analyzer.cljc
-  )
-  local abs_srcs=()
-  for f in "${srcs[@]}"; do
-    abs_srcs+=("$(cd ../.. && pwd)/$f")
-  done
+(defn -main [& [port]]
+  (System/exit
+    (:exit (apply p/shell {:dir (str root) :continue true}
+                  "bb" "script/scittle-repl" "typed/scittle.analyzer"
+                  (concat [(or port "")] srcs)))))
 
-  trap 'rm -f .nrepl-port' EXIT
-  echo "$nrepl_port" > .nrepl-port
-  echo "Scittle nREPL on port $nrepl_port"
-  node ../../script/scittle-nrepl.js "$nrepl_port" "${abs_srcs[@]}"
-}
-
-restart_loop start "$@"
+(when (= *file* (System/getProperty "babashka.file")) (apply -main *command-line-args*))

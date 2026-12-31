@@ -1,57 +1,25 @@
-#!/usr/bin/env bash
-# Starts a Scittle nREPL server in Node. Editors connect to the nREPL port (CIDER:
-# cider-connect-cljs on that port). Scittle runs in a Node VM, so no browser is
-# needed. Usage: script/repl [nrepl-port]   (default: a random free port)
-# The nREPL port is written to .nrepl-port in this directory and removed when the
-# server exits. Needs Node, and fetches Scittle into target/scittle on first run.
-#
-# Runs under the restart loop (script/restart-loop.sh): if the server exits with
-# the code in script/restart-exit-code, the whole startup runs again.
-set -euo pipefail
+#!/usr/bin/env bb
+;; Starts the typed.scittle.checker Scittle nREPL (see script/scittle-repl).
+;; Usage: script/repl [nrepl-port]   (default: a random free port)
+;; Needs Node. The checker and the sources it is built from are listed in
+;; script/scittle-checker-sources.txt, in dependency order, and math.combinatorics is
+;; extracted from the bb classpath (script/scittle-deps) first.
 
-. "$(dirname "$0")/../../../script/restart-loop.sh"
+(ns typed.scittle.checker.repl
+  (:require [babashka.fs :as fs]
+            [babashka.process :as p]
+            [clojure.string :as str]))
 
-cd "$(dirname "$0")/.."
+(def root (-> *file* fs/absolutize fs/normalize fs/parent fs/parent fs/parent fs/parent))
 
-start() {
-  # With no port given, pick a free one (chosen again on each restart).
-  local nrepl_port="${1:-}"
-  if [ -z "$nrepl_port" ]; then
-    nrepl_port=$(node -e 'const s = require("net").createServer().listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close(); });')
-  fi
-  # Fetch Scittle into the repo root's target/scittle, as script/test-scittle does.
-  (
-    cd ../..
-    version=$(cat script/scittle.version)
-    dest=target/scittle
-    if [ ! -f "$dest/scittle.js" ] || [ ! -f "$dest/scittle.pprint.js" ]; then
-      mkdir -p "$dest"
-      base="https://cdn.jsdelivr.net/npm/scittle@${version}/dist"
-      for f in scittle.js scittle.pprint.js; do
-        curl -fsSL "$base/$f" -o "$dest/$f"
-      done
-    fi
-  )
+(defn -main [& [port]]
+  (p/shell {:dir (str root)} "bb" "script/scittle-deps")
+  (let [srcs (->> (slurp (fs/file root "typed" "scittle.checker" "script" "scittle-checker-sources.txt"))
+                  str/split-lines
+                  (remove str/blank?))]
+    (System/exit
+      (:exit (apply p/shell {:dir (str root) :continue true}
+                    "bb" "script/scittle-repl" "typed/scittle.checker"
+                    (concat [(or port "")] srcs))))))
 
-  # Load the checker and its dependencies, as script/test-scittle does (paths are
-  # from the repo root). math.combinatorics comes from the jar on the bb classpath.
-  local srcs=()
-  (
-    cd ../..
-    comb_jar=$(cd typed/clj.checker && bb print-deps --format classpath | tr ':' '\n' \
-      | grep '/org/clojure/math\.combinatorics/[^/]*/math\.combinatorics-[^/]*\.jar$' | head -1)
-    [ -n "$comb_jar" ] || { echo "math.combinatorics is not on the bb classpath (see typed/clj.checker/bb.edn)" >&2; exit 1; }
-    mkdir -p target/scittle-deps
-    unzip -o -q "$comb_jar" clojure/math/combinatorics.cljc -d target/scittle-deps
-  ) || return 1
-  while read -r f; do
-    srcs+=("$(cd ../.. && pwd)/$f")
-  done < script/scittle-checker-sources.txt
-
-  trap 'rm -f .nrepl-port' EXIT
-  echo "$nrepl_port" > .nrepl-port
-  echo "Scittle nREPL on port $nrepl_port"
-  node ../../script/scittle-nrepl.js "$nrepl_port" "${srcs[@]}"
-}
-
-restart_loop start "$@"
+(when (= *file* (System/getProperty "babashka.file")) (apply -main *command-line-args*))

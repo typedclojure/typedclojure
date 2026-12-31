@@ -89,7 +89,6 @@ typed/clj.checker/src/typed/cljc/checker/check/unanalyzed.cljc
 typed/clj.runtime/src/clojure/core/typed/ast_ops.cljc
 typed/clj.runtime/src/typed/cljc/runtime/env_utils_annotations.cljc
 typed/scittle.analyzer/src/typed/scittle/analyzer.cljc
-typed/scittle.analyzer/src/typed/scittle/analyzer/passes/emit_form.cljc
 typed/clj.runtime/src/clojure/core/typed/special_form.cljc
 typed/cljc.analyzer/src/typed/cljc/analyzer/passes/constant_lifter.cljc
 typed/cljc.analyzer/src/typed/cljc/analyzer/passes/source_info.cljc
@@ -106,6 +105,7 @@ typed/clj.analyzer/src/typed/clj/analyzer/passes/infer_tag.cljc
 typed/clj.analyzer/src/typed/clj/analyzer/passes/validate.cljc
 typed/clj.analyzer/src/typed/clj/analyzer/passes/classify_invoke.cljc
 typed/cljc.analyzer/src/typed/cljc/analyzer/passes/emit_form.cljc
+typed/scittle.analyzer/src/typed/scittle/analyzer/passes/emit_form.cljc
 typed/clj.analyzer/src/typed/clj/analyzer/passes/emit_form.cljc
 typed/clj.analyzer/src/typed/clj/analyzer.cljc
 typed/clj.checker/src/typed/clj/checker/analyze_clj.cljc

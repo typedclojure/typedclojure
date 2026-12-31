@@ -1,44 +1,41 @@
-#!/usr/bin/env bash
-# Adds the typed.scittle REPL to a static site directory, for GitHub Pages (see
-# the deploy-docs job in .github/workflows/deploy.yml, which runs it after the
-# API docs are built into target/codox).
-#
-# The REPL is copied to the path it has in the repository, typed/scittle.checker/web/,
-# together with the .cljc sources its page loads from ../../, so the page works
-# at the same relative paths in the site as in the repository.
-#
-# Usage: script/web-site [out-dir]   (default target/codox)
-set -euo pipefail
+#!/usr/bin/env bb
+;; Adds the typed.scittle REPL to a static site directory, for GitHub Pages (see the
+;; deploy-docs job in .github/workflows/deploy.yml, which runs it after the API docs are
+;; built into target/codox).
+;;
+;; The REPL is copied to the path it has in the repository, typed/scittle.checker/web/,
+;; together with the .cljc sources its page loads from ../../, so the page works at the
+;; same relative paths in the site as in the repository.
+;;
+;; Usage: script/web-site [out-dir]   (default target/codox)
 
-cd "$(dirname "$0")/.."
+(ns web-site
+  (:require [babashka.fs :as fs]
+            [babashka.process :as p]
+            [clojure.string :as str]))
 
-out="${1:-target/codox}"
-web=typed/scittle.checker/web
-version=$(cat script/scittle.version)
+(def root (-> *file* fs/absolutize fs/normalize fs/parent fs/parent))
+(def web "typed/scittle.checker/web")
+(def sources
+  ["typed/clj.runtime/src/typed/cljc/runtime/env.cljc"
+   "typed/scittle.runtime/src/typed/scittle/runtime/env.cljc"
+   "typed/scittle.runtime/src/typed/scittle/runtime.cljc"
+   "typed/scittle.analyzer/src/typed/scittle/analyzer.cljc"
+   "typed/scittle.checker/src/typed/scittle/checker.cljc"])
 
-mkdir -p "$out/$web/app" "$out/$web/js"
-cp "$web/index.html" "$out/$web/"
-cp "$web/app/repl.cljs" "$out/$web/app/"
+(defn -main [& [out-arg]]
+  (let [out     (fs/path root (or out-arg "target/codox"))
+        scittle (str/trim (:out (p/shell {:out :string :dir (str root)} "bb" "script/fetch-scittle")))]
+    (fs/create-dirs (fs/path out web "app"))
+    (fs/create-dirs (fs/path out web "js"))
+    (fs/copy (fs/path root web "index.html") (fs/path out web "index.html") {:replace-existing true})
+    (fs/copy (fs/path root web "app" "repl.cljs") (fs/path out web "app" "repl.cljs") {:replace-existing true})
+    (doseq [f ["scittle.js" "scittle.pprint.js"]]
+      (fs/copy (fs/path scittle f) (fs/path out web "js" f) {:replace-existing true}))
+    (doseq [src sources]
+      (let [dest (fs/path out src)]
+        (fs/create-dirs (fs/parent dest))
+        (fs/copy (fs/path root src) dest {:replace-existing true})))
+    (println (str "Added the typed.scittle REPL to " (fs/path out web) "/"))))
 
-for f in scittle.js scittle.pprint.js; do
-  if [ -f "$web/js/$f" ]; then
-    cp "$web/js/$f" "$out/$web/js/$f"
-  elif [ -f "target/scittle/$f" ]; then
-    cp "target/scittle/$f" "$out/$web/js/$f"
-  else
-    curl -sfL -o "$out/$web/js/$f" "https://cdn.jsdelivr.net/npm/scittle@${version}/dist/$f"
-  fi
-done
-
-# The sources index.html loads, in the order it loads them.
-for src in \
-    typed/clj.runtime/src/typed/cljc/runtime/env.cljc \
-    typed/scittle.runtime/src/typed/scittle/runtime/env.cljc \
-    typed/scittle.runtime/src/typed/scittle/runtime.cljc \
-    typed/scittle.analyzer/src/typed/scittle/analyzer.cljc \
-    typed/scittle.checker/src/typed/scittle/checker.cljc; do
-  mkdir -p "$out/$(dirname "$src")"
-  cp "$src" "$out/$src"
-done
-
-echo "Added the typed.scittle REPL to $out/$web/"
+(when (= *file* (System/getProperty "babashka.file")) (apply -main *command-line-args*))
