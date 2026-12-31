@@ -865,9 +865,13 @@
        (TypeFn* names variances bnds (r/RClass-maker the-class poly? variances replacements unchecked-ancestors) opts)
        (r/RClass-maker the-class nil nil replacements unchecked-ancestors)))))
 
-#?(:scittle (defn isa-DataType? [_] (throw (ex-info "isa-DataType? is not supported under Scittle" {})))
-:default (do 
 (t/ann ^:no-check isa-DataType? [(t/U t/Sym Class) -> t/Any])
+#?(:scittle
+
+(defn isa-DataType? [_] (throw (ex-info "isa-DataType? is not supported under Scittle" {})))
+
+:default 
+
 (defn isa-DataType? [sym-or-cls]
   #_{:pre [((some-fn symbol? class?) sym-or-cls)]}
   (let [cls (if (symbol? sym-or-cls)
@@ -877,12 +881,15 @@
     (if (identical? cls clojure.lang.IType)
       false
       (#?(:cljr .IsAssignableFrom :default .isAssignableFrom) clojure.lang.IType cls))))
-))
+)
 
 (t/ann ^:no-check isa-Record? [(t/U t/Sym Class) -> t/Any])
 #?(:scittle
+
 (defn isa-Record? [_] (throw (ex-info "isa-Record? is not supported under Scittle" {})))
+
 :default
+
 (defn isa-Record? [sym-or-cls]
   #_{:pre [((some-fn symbol? class?) sym-or-cls)]}
   (let [cls (if (symbol? sym-or-cls)
