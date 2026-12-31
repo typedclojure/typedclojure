@@ -38,9 +38,6 @@
 (defmethod -check :default [expr expected opts]
   (check-impl/-check expr expected opts))
 
-(defmethod -check ::ana2/invoke [{:keys [form] :as expr} _expected _opts]
-  (throw (ex-info (str "No type checking for invoke in " (pr-str form)) {:form form})))
-
 (defmethod -check ::ana2/var [expr expected opts]
   (let [v (:var expr)]
     (if-some [syn (rt/annotation v)]
