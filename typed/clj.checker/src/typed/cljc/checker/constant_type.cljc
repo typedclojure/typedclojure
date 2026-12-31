@@ -90,16 +90,15 @@
 
 (defn- Pattern->Type [v opts]
   (impl/impl-case opts
-    :clojure (ret (c/RClass-of 'java.util.regex.Pattern opts))
-    :cljs (assert nil "TODO: CLJS pattern in ConstantType")))
+    :clojure (ret (c/RClass-of java.util.regex.Pattern opts))
+    :cljs (err/nyi-error "CLJS pattern in ConstantType" opts)))
 
 (defn- Object->Type [bse opts]
   (impl/impl-case opts
-    :clojure #?(:cljs (err/int-error "No cljs implementation of Object->Type for :clojure impl" opts)
-                :default (ret (c/RClass-of-with-unknown-params (class bse) opts)))
+    :clojure (ret (c/RClass-of-with-unknown-params (class bse) opts))
     :cljs (cond
             (number? bse) (ret (r/JSNumber-maker))
-            :else (assert nil "TODO: base case of constant-type"))))
+            :else (err/nyi-error "CLJS Object->Type" opts))))
 
 )) ;; :clj
 
@@ -130,7 +129,7 @@
 
 ;[Any -> Type]
 
-#?(:clj (do
+#?(:cljs nil :default (do
 (defmacro constant-type->val
   [& cls]
   (let [method `(constant-ret [v# opts#] (ret (r/-val v#)))]
@@ -168,4 +167,5 @@
 
   ;base case
   Object
-  (constant-ret [bse opts] (Object->Type bse opts)))))
+  (constant-ret [bse opts] (Object->Type bse opts)))
+)) ;; not :cljs
