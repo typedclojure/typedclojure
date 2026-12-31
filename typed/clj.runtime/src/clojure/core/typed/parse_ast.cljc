@@ -28,11 +28,7 @@
 (defn- parse-in-ns [opts]
   {:post [(symbol? %)]}
   (or (:typed.clj.checker.parse-unparse/parse-type-in-ns opts)
-      (assert nil (str "parse-in-ns unbound " (keys opts)))
-      (impl/impl-case opts
-        :clojure (ns-name *ns*)
-        :cljs #?(:scittle (ns-name *ns*)
-                 :default (t/tc-ignore ((requiring-resolve 'typed.cljs.checker.util/cljs-ns)))))))
+      (assert nil (str "parse-in-ns unbound " (keys opts)))))
 
 (t/ann ^:no-check clojure.core.typed.current-impl/assert-clojure
        [t/AnySeqable :? :-> nil])
@@ -43,11 +39,11 @@
 (defn- resolve-type-cljs-sym
   "The symbol `sym` as the parse dispatches on it, for the ClojureScript impl."
   [sym opts]
-  #?(:scittle ((requiring-resolve 'typed.scittle.runtime.resolve/resolve-type-scittle-sym) sym opts)
+  #?(:scittle (throw (ex-info "Type symbol resolution for ClojureScript is not supported by parse-ast under Scittle; use typed.clj.checker.parse-unparse" {}))
      :default sym))
 
-(t/ann resolve-type-clj [t/Sym t/Any -> (t/U t/AnyVar Class nil)])
-(defn- resolve-type-clj
+(t/ann resolve-type [t/Sym t/Any -> (t/U t/AnyVar Class nil)])
+(defn- resolve-type
   "Returns a var, class or nil"
   [sym opts]
   {:pre [(symbol? sym)]
@@ -58,9 +54,9 @@
       (ns-resolve ns sym)
       (err/int-error (str "Cannot find namespace: " sym) opts))))
 
-(def ^:private ns-rewrites-clj {'clojure.core.typed 'typed.clojure})
+(def ^:private ns-rewrites {'clojure.core.typed 'typed.clojure})
 
-(defn- resolve-type-alias-clj
+(defn- resolve-type-alias
   "Returns a symbol if sym maps to a type alias, otherwise nil"
   [sym opts]
   {:pre [(symbol? sym)]
@@ -77,7 +73,7 @@
                                     (find-ns nsp))
                                 ns-name)
                         (ns-name ns))]
-        (let [qual (ns-rewrites-clj qual qual)
+        (let [qual (ns-rewrites qual qual)
               _ (assert (and (symbol? qual)
                              (not (namespace qual))))
               qsym (symbol (name qual) (name sym))]
@@ -85,7 +81,7 @@
             qsym)))
       (err/int-error (str "Cannot find namespace: " sym) opts)))))
 
-(defn- resolve-type-clj->sym
+(defn- resolve-type->sym
   [sym opts]
   {:pre [(symbol? sym)]
    :post [(symbol? %)]}
@@ -97,7 +93,7 @@
           ('#{quote Array ReadOnlyArray Array2 List*} sym)
           (when-some [res (ns-resolve ns sym)]
             (or (when (var? res)
-                  (if-some [rewrite-nsym (ns-rewrites-clj (some-> res symbol namespace symbol))]
+                  (if-some [rewrite-nsym (ns-rewrites (some-> res symbol namespace symbol))]
                     (symbol (name rewrite-nsym) (-> res symbol name))
                     (coerce/var->symbol res)))
                 (when (class? res)
@@ -106,11 +102,11 @@
                                          (some-> (namespace sym)
                                                  symbol))
                                         ns-name)]
-            (symbol (name (ns-rewrites-clj alias-sym alias-sym))
+            (symbol (name (ns-rewrites alias-sym alias-sym))
                     (name sym)))
           (let [sym-nsym (or (some-> sym namespace symbol)
                              nsym)]
-            (symbol (name (ns-rewrites-clj sym-nsym sym-nsym)) (name sym))))
+            (symbol (name (ns-rewrites sym-nsym sym-nsym)) (name sym))))
       (err/int-error (str "Cannot find namespace: " sym) opts))))
 
 (declare parse parse-path-elem)
@@ -728,7 +724,7 @@
     {:post [((some-fn nil? symbol?) %)]}
     (when (symbol? n)
       (or (impl/impl-case opts
-            :clojure (resolve-type-clj->sym n opts)
+            :clojure (resolve-type->sym n opts)
             :cljs (resolve-type-cljs-sym n opts))
           n))))
 
@@ -1207,7 +1203,7 @@
   (fn [n opts]
     {:pre [(symbol? n)]}
     (or (impl/impl-case opts
-          :clojure (resolve-type-clj->sym n opts)
+          :clojure (resolve-type->sym n opts)
           :cljs (resolve-type-cljs-sym n opts))
         n)))
 
@@ -1252,7 +1248,7 @@
         (or (impl/impl-case opts
               :clojure #?(:scittle (throw (ex-info "Clojure type resolution is not supported under Scittle" {}))
                           :default (let [res (when (symbol? sym)
-                                   (resolve-type-clj sym opts))]
+                                   (resolve-type sym opts))]
                          (cond 
                            (class? res) (let [csym (coerce/Class->symbol res)
                                               dt? (contains? (impl/datatype-env checker) csym)]
@@ -1260,13 +1256,13 @@
                                            :form sym})
                            (var? res) (let [vsym (coerce/var->symbol res)
                                             vsym-nsym (-> vsym namespace symbol)
-                                            vsym (symbol (name (ns-rewrites-clj vsym-nsym vsym-nsym))
+                                            vsym (symbol (name (ns-rewrites vsym-nsym vsym-nsym))
                                                          (name vsym))]
                                         (if (contains? (impl/alias-env checker) vsym)
                                           {:op :Name :name vsym :form sym}
                                           {:op :Protocol :name vsym :form sym}))
                            (symbol? sym)
-                           (if-let [qsym (resolve-type-alias-clj sym opts)]
+                           (if-let [qsym (resolve-type-alias sym opts)]
                              ; a type alias without an interned var
                              {:op :Name :name qsym :form sym}
                              ;an annotated datatype that hasn't been defined yet
@@ -1275,13 +1271,8 @@
                              (let [qname (symbol (str (namespace-munge (parse-in-ns opts)) "." sym))]
                                (when (contains? (impl/datatype-env checker) qname)
                                  {:op :DataType :name qname :form sym}))))))
-              :cljs #?(:scittle ((requiring-resolve 'typed.scittle.runtime.resolve/scittle-type-symbol)
-                                 ((requiring-resolve 'typed.scittle.runtime.resolve/resolve-type-scittle-sym) sym opts)
-                                 opts)
-                       :default (assert nil))
-               #_(when-let [res (when (symbol? sym)
-                                      (resolve-type-cljs sym))]
-                       (:name res)))
+              :cljs #?(:scittle (throw (ex-info "Type symbol resolution for ClojureScript is not supported by parse-ast under Scittle; use typed.clj.checker.parse-unparse" {}))
+                       :default (assert nil)))
             (err/int-error (str "Cannot resolve type: " (pr-str sym)) opts)))))
 
 (defn parse-symbol [s opts]

@@ -120,7 +120,7 @@
 (deftest check-nil-const-test
   (testing "nil is JSnull, and checks against Nil-like and Any types"
     (is (= 'JSnull (ty nil)))
-    (tu/is-tc-e nil Any)
+    (tu/is-tc-e nil t/Any)
     (tu/is-tc-err nil String)))
 
 (deftest check-boolean-const-test

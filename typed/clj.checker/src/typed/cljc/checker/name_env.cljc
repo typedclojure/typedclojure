@@ -58,10 +58,7 @@
     (some->
       (or (find env sym)
           (when-some [sym-nsym (some-> (namespace sym) symbol
-                                       ((requiring-resolve
-                                          (impl/impl-case opts
-                                                          :clojure 'typed.clj.checker.parse-unparse/ns-rewrites-clj
-                                                          :cljs 'typed.clj.checker.parse-unparse/ns-rewrites-cljs))))]
+                                       ((requiring-resolve 'typed.clj.checker.parse-unparse/ns-rewrites)))]
             (find env (symbol (name sym-nsym) (name sym)))))
       (update 1 #(force-type % opts)))))
 
@@ -72,10 +69,7 @@
   (let [env (name-env (env/checker opts))]
     (or (env sym)
         (when-some [sym-nsym (some-> (namespace sym) symbol
-                                     ((requiring-resolve
-                                        (impl/impl-case opts
-                                          :clojure 'typed.clj.checker.parse-unparse/ns-rewrites-clj
-                                          :cljs 'typed.clj.checker.parse-unparse/ns-rewrites-cljs))))]
+                                     ((requiring-resolve 'typed.clj.checker.parse-unparse/ns-rewrites)))]
           (env (symbol (name sym-nsym) (name sym)))))))
 
 (t/ann ^:no-check get-type-name [t/Sym t/Any -> (t/U nil t/Kw r/Type)])

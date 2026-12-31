@@ -37,12 +37,17 @@
 (defn- tc-common*
   "Code that checks `frm` against the expected type syntax in opt, as the shared tc-e
   expects: it evaluates to {:ret :ex :type-errors}. A checker error becomes :ex, which the
-  shared tc-e throws. Scittle's checker takes forms and type syntax as data, so both are quoted."
+  shared tc-e throws. Scittle's checker takes forms and type syntax as data, so both are quoted.
+  The type syntax is parsed in the namespace being compiled (*ns*), so its aliases resolve
+  as they do under typed.clojure's tc-e."
   [frm {{:keys [syn]} :expected-syntax}]
-  `(let [r# (c/check-form '~frm '~syn (c/default-opts))]
-     {:ret (:type r#)
-      :ex (when-some [msg# (:error r#)] (ex-info msg# {}))
-      :type-errors nil}))
+  (let [parse-ns (ns-name *ns*)]
+    `(let [r# (c/check-form '~frm '~syn
+                            (assoc (c/default-opts)
+                                   :typed.clj.checker.parse-unparse/parse-type-in-ns '~parse-ns))]
+       {:ret (:type r#)
+        :ex (when-some [msg# (:error r#)] (ex-info msg# {}))
+        :type-errors nil})))
 
 (defmacro tc-e
   "Type checks an expression, and returns its inferred type. Throws if it does not check.

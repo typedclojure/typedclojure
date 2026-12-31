@@ -53,7 +53,10 @@
    (try
      (let [opts (assoc opts ::vs/type-errors (atom []))
            expected-tr (when (some? expected)
-                         (r/ret (prs/parse-type expected (assoc opts ::prs/parse-type-in-ns 'typed.scittle.checker))))
+                         ; the expected type is parsed in the namespace of opts, as
+                         ; typed.clojure parses it in *ns*; default to the checker's own ns
+                         (r/ret (prs/parse-type expected (assoc opts ::prs/parse-type-in-ns
+                                                                (get opts ::prs/parse-type-in-ns 'typed.scittle.checker)))))
            checked (chk/check-top-level form expected-tr opts)
            errors @(::vs/type-errors opts)]
        (cond-> {:type (r/ret-t (u/expr-type checked))}
