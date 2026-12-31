@@ -89,6 +89,7 @@ typed/clj.checker/src/typed/cljc/checker/check/unanalyzed.cljc
 typed/clj.runtime/src/clojure/core/typed/ast_ops.cljc
 typed/clj.runtime/src/typed/cljc/runtime/env_utils_annotations.cljc
 typed/scittle.analyzer/src/typed/scittle/analyzer.cljc
+typed/scittle.analyzer/src/typed/scittle/analyzer/passes/emit_form.cljc
 typed/clj.runtime/src/clojure/core/typed/special_form.cljc
 typed/cljc.analyzer/src/typed/cljc/analyzer/passes/constant_lifter.cljc
 typed/cljc.analyzer/src/typed/cljc/analyzer/passes/source_info.cljc

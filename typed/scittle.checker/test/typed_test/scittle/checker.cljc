@@ -14,9 +14,9 @@
             [typed.scittle.checker.test-utils :as tu]))
 
 ;; Annotations are registered when this namespace loads.
-(t/ann typed-test.scittle.checker/an-int Long)
-(t/ann typed-test.scittle.checker/an-vec (t/Vec Long))
-(t/ann typed-test.scittle.checker/an-maybe (U Long Nil))
+(t/ann typed-test.scittle.checker/an-int t/CLJSInteger)
+(t/ann typed-test.scittle.checker/an-vec (t/Vec t/CLJSInteger))
+(t/ann typed-test.scittle.checker/an-maybe (U t/CLJSInteger Nil))
 
 (def ^:private opts (c/default-opts))
 
@@ -52,20 +52,20 @@
 
 (deftest check-expected-test
   (testing "a constant is a subtype of its base type"
-    (is (nil? (:error (c/check-form 1 'Long opts))))
+    (is (nil? (:error (c/check-form 1 'CLJSInteger opts))))
     (is (nil? (:error (c/check-form 1 'Any opts)))))
   (testing "a constant that is not of the expected type is an error"
     (let [r (c/check-form 1 'String opts)]
       (is (some? (:type r)))
       (is (string? (:error r)))))
   (testing "a union accepts each member"
-    (is (nil? (:error (c/check-form 1 '(U Long String) opts))))
-    (is (some? (:error (c/check-form 1.5 '(U Long String) opts))))))
+    (is (nil? (:error (c/check-form 1 '(U CLJSInteger String) opts))))
+    (is (some? (:error (c/check-form 1.5 '(U CLJSInteger String) opts))))))
 
 (deftest check-annotated-var-test
   (testing "an annotated var has its annotated type"
     (is (= 'CLJSInteger (ty 'typed-test.scittle.checker/an-int)))
-    (is (nil? (:error (c/check-form 'typed-test.scittle.checker/an-int 'Long opts)))))
+    (is (nil? (:error (c/check-form 'typed-test.scittle.checker/an-int 'CLJSInteger opts)))))
   (testing "an annotated vector var checks against its annotation"
     (is (nil? (:error (c/check-form 'typed-test.scittle.checker/an-vec 'Any opts))))
     (is (some? (:error (c/check-form 'typed-test.scittle.checker/an-vec 'String opts)))))
@@ -101,15 +101,21 @@
 (deftest is-tc-e-test
   (testing "is-tc-e passes when the form type checks, against the expected type if given"
     (tu/is-tc-e (let [x 1] x))
-    (tu/is-tc-e 1 Long)
-    (tu/is-tc-e typed-test.scittle.checker/an-int Long)))
+    (tu/is-tc-e 1 t/CLJSInteger)
+    (tu/is-tc-e typed-test.scittle.checker/an-int t/CLJSInteger)))
+
+(defn- mismatch
+  "The message of a type mismatch between the expected and actual types."
+  [expected actual]
+  (str "Type mismatch:\n\nExpected: \t" expected "\n\nActual: \t" actual))
 
 (deftest is-tc-err-test
-  (testing "is-tc-err passes when the form does not type check, against the expected type"
-    (tu/is-tc-err 1 String)
-    (tu/is-tc-err (let [x 1] (if x x 2)) String))
-  (testing "is-tc-err-messages returns the error, with its message"
-    (is (re-find #"Actual" (:message (:ex (tu/is-tc-err-messages 1 String)))))))
+  (testing "is-tc-err-messages returns the type mismatch for a constant checked against Str"
+    (is (= (mismatch "typed.clojure/Str" "(typed.clojure/Val 1)")
+           (:message (:ex (tu/is-tc-err-messages 1 t/Str))))))
+  (testing "is-tc-err-messages returns the type mismatch for a refined if checked against Str"
+    (is (= (mismatch "typed.clojure/Str" "(typed.clojure/Val 1)")
+           (:message (:ex (tu/is-tc-err-messages (let [x 1] (if x x 2)) t/Str)))))))
 
 (deftest tc-t-test
   (testing "tc-t returns the inferred type of the form"
@@ -121,19 +127,22 @@
   (testing "nil is JSnull, and checks against Nil-like and Any types"
     (is (= 'JSnull (ty nil)))
     (tu/is-tc-e nil t/Any)
-    (tu/is-tc-err nil t/Str)))
+    (is (= (mismatch "typed.clojure/Str" "typed.clojure/JSnull")
+           (:message (:ex (tu/is-tc-err-messages nil t/Str)))))))
 
 (deftest check-boolean-const-test
   (testing "true and false are Boolean constants"
     (tu/is-tc-e true t/Any)
     (tu/is-tc-e false t/Any)
-    (tu/is-tc-err true t/Str)))
+    (is (= (mismatch "typed.clojure/Str" "true")
+           (:message (:ex (tu/is-tc-err-messages true t/Str)))))))
 
 (deftest check-keyword-const-test
   (testing "a keyword constant is its value type"
     (is (= '(Val :k) (ty :k)))
     (tu/is-tc-e :k t/Any)
-    (tu/is-tc-err :k t/Str)))
+    (is (= (mismatch "typed.clojure/Str" "(typed.clojure/Val :k)")
+           (:message (:ex (tu/is-tc-err-messages :k t/Str)))))))
 
 (deftest check-string-const-test
   (testing "a string constant is its value type"
@@ -142,24 +151,24 @@
 
 (deftest check-map-test
   (testing "a map literal is a heterogeneous map of its entries"
-    (tu/is-tc-e {:a 1} Any)
-    (tu/is-tc-err {:a 1} String)))
+    (tu/is-tc-e {:a 1} t/Any)
+    (tu/is-tc-err-messages {:a 1} t/Str)))
 
 (deftest check-set-test
   (testing "a set literal is a heterogeneous set"
-    (tu/is-tc-e #{1} Any)
-    (tu/is-tc-err #{1} String)))
+    (tu/is-tc-e #{1} t/Any)
+    (tu/is-tc-err-messages #{1} t/Str)))
 
 (deftest check-quote-test
   (testing "a quoted symbol is its value type"
     (is (= '(Val x) (ty '(quote x)))))
   (testing "a quoted list is a heterogeneous list of its elements"
-    (tu/is-tc-e '(1 2) Any)))
+    (tu/is-tc-e '(1 2) t/Any)))
 
 (deftest check-loop-test
   (testing "a loop has the type of its body"
     (is (= '(Val 1) (ty '(loop [x 1] x))))
-    (tu/is-tc-e (loop [x 1] x) Long)))
+    (tu/is-tc-e (loop [x 1] x) t/CLJSInteger)))
 
 (deftest check-or-and-when-cond-test
   (testing "macros that expand to if and let check"
