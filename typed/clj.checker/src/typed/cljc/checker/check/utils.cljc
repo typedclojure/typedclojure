@@ -226,6 +226,7 @@
                       _ (assert (class? c) s-nosuffix)]
                   c)]
           (r/PrimitiveArray-maker c t t)))))))
+)
 
 #?(:clj (do
 
