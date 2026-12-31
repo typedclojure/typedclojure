@@ -19,14 +19,14 @@
         (do (Thread/sleep 5) (recur))))))
 
 (defn- run-in-vthread
-  "Runs `(yield-point* opts)` on a virtual thread. Returns [thread result-volatile].
+  "Runs `(yield-point* opts ::test-event)` on a virtual thread. Returns [thread result-volatile].
   The result is ::pending until the thread finishes, then :ok or the Throwable."
   [yield-point* opts]
   (let [result (volatile! ::pending)
         t (Thread/startVirtualThread
             (reify Runnable
               (run [_]
-                (try (yield-point* opts)
+                (try (yield-point* opts ::test-event)
                      (vreset! result :ok)
                      (catch Throwable e
                        (vreset! result e))))))]
@@ -36,19 +36,19 @@
   (is (:macro (meta #'yield/yield-point))))
 
 (deftest yield-point-macro-expansion-follows-trace-property
-  (let [expansion (macroexpand-1 '(typed.clj.runtime.yield/yield-point {}))]
+  (let [expansion (macroexpand-1 '(typed.clj.runtime.yield/yield-point {} ::test-event))]
     (if (= "true" (System/getProperty "typed.cljc.checker.utils.trace"))
       (is (= 'typed.clj.runtime.yield/yield-point* (first expansion)))
       (is (nil? expansion)))))
 
 (deftest disabled-yield-point-is-a-noop
   (let [y (yield/make-instance)]
-    (is (nil? ((:yield-point* y) (expired-opts y))))))
+    (is (nil? ((:yield-point* y) (expired-opts y) ::test-event)))))
 
 (deftest enabled-yield-point-without-deadline-does-not-throw
   (let [{:keys [enable! yield-point*]} (yield/make-instance)]
     (enable!)
-    (is (nil? (yield-point* {})))))
+    (is (nil? (yield-point* {} ::test-event)))))
 
 (deftest expired-deadline-parks-until-resumed
   (let [{:keys [enable! resume! parked-threads yield-point*] :as y} (yield/make-instance)]
@@ -75,13 +75,13 @@
     (enable!)
     (destroy!)
     (is (instance? java.util.concurrent.CancellationException
-                   (try (yield-point* {}) (catch Throwable e e))))))
+                   (try (yield-point* {} ::test-event) (catch Throwable e e))))))
 
 (deftest resumed-run-ignores-expired-deadline
   (let [{:keys [enable! resume! yield-point*] :as y} (yield/make-instance)]
     (enable!)
     (resume!)
-    (is (nil? (yield-point* (expired-opts y))))))
+    (is (nil? (yield-point* (expired-opts y) ::test-event)))))
 
 (deftest begin-run-clears-destroyed-phase
   ;; After begin-run!, an expired deadline parks again instead of throwing. The park runs on a
@@ -101,14 +101,14 @@
   (let [{:keys [enable! disable! yield-point*] :as y} (yield/make-instance)]
     (enable!)
     (disable!)
-    (is (nil? (yield-point* (expired-opts y))))))
+    (is (nil? (yield-point* (expired-opts y) ::test-event)))))
 
 (deftest instances-do-not-share-state
   (let [a (yield/make-instance)
         b (yield/make-instance)]
     ((:enable! a))
-    (is (true? @(get-in a [:state :enabled?])))
-    (is (false? @(get-in b [:state :enabled?])))
+    (is (= :all @(get-in a [:state :enabled])))
+    (is (nil? @(get-in b [:state :enabled])))
     ((:destroy! a))
     (is (= :destroyed @(get-in a [:state :phase])))
     (is (= :run @(get-in b [:state :phase])))))
@@ -213,7 +213,7 @@
                  (reify Runnable
                    (run [_]
                      (dotimes [_ 2]
-                       (vswap! got conj (yield-point* opts))))))]
+                       (vswap! got conj (yield-point* opts ::test-event))))))]
       (is (wait-until #(contains? (parked-threads) t)) "the thread parks at its expired deadline")
       (is (true? (send! (::yield/thread-id opts) {:timeout-ms 10000})))
       (resume!)
@@ -264,3 +264,20 @@
                            (fn []
                              (is (= 'my.ns/a ((:current-label a))))
                              (is (nil? ((:current-label b)))))))))
+
+(deftest disabled-event-does-not-park
+  (let [{:keys [enable! parked-threads yield-point*] :as y} (yield/make-instance)]
+    (enable! #{:typed.clj.runtime.yield-test/other})
+    (let [[t result] (run-in-vthread yield-point* (expired-opts y))]
+      (.join ^Thread t 5000)
+      (is (= :ok @result) "a yield point for an event that is not enabled does nothing")
+      (is (not (contains? (parked-threads) t))))))
+
+(deftest enabled-event-parks
+  (let [{:keys [enable! destroy! parked-threads yield-point*] :as y} (yield/make-instance)]
+    (enable! #{:typed.clj.runtime.yield-test/other ::test-event})
+    (let [[t result] (run-in-vthread yield-point* (expired-opts y))]
+      (is (wait-until #(contains? (parked-threads) t)) "an enabled event parks")
+      (destroy!)
+      (.join ^Thread t 5000)
+      (is (instance? java.util.concurrent.CancellationException @result)))))

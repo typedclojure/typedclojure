@@ -27,7 +27,9 @@
   it is received, and lets the thread park again at that deadline, even after
   a resume.
 
-  Yield points are inert unless the switch is on (`enable!`). When on, a yield point:
+  Each yield point names itself with a qualified keyword (its event). A yield point is inert
+  unless its event is enabled: `(enable!)` enables every event, `(enable! #{::some/event ...})`
+  enables only those. When its event is on, a yield point:
   - receives the mailbox;
   - parks the virtual thread on a latch if its deadline has passed and it may
     park (the run is :run, or a message has given it a new deadline). It stays
@@ -75,7 +77,7 @@
 
        :state holds the atoms, the parked-thread set and the registry, for inspection."
        []
-       (let [enabled? (atom false)
+       (let [enabled (atom nil)
              phase    (atom :run)
              latch    (atom (java.util.concurrent.CountDownLatch. 1))
              parked   ^java.util.Set (java.util.concurrent.ConcurrentHashMap/newKeySet)
@@ -93,6 +95,9 @@
              ;; Guarded by a lock, not a CAS.
              registry-lock (java.util.concurrent.locks.ReentrantLock.)
              registry      ^java.util.HashMap (java.util.HashMap.)
+             ;; Events logged under a ::test-id (see record-test!), kept until begin-run!.
+             ;; Keyed by test, not by thread, so every thread a test starts can log to it.
+             test-logs     (atom {})
              locked (fn [f]
                       (.lock registry-lock)
                       (try (f)
@@ -172,9 +177,16 @@
              (fn [] (java.util.concurrent.CancellationException.
                       "typed yield point: run destroyed"))
 
-             enable!  (fn [] (reset! enabled? true) nil)
-             disable! (fn [] (reset! enabled? false) nil)
-             enabled?* (fn [] @enabled?)
+             ;; The switch: nil (off), :all, or a set of the event keywords that are on.
+             enable!
+             (fn
+               ([] (reset! enabled :all) nil)
+               ([events] (reset! enabled (if (= :all events) :all (set events))) nil))
+             disable! (fn [] (reset! enabled nil) nil)
+             enabled?* (fn [] (some? @enabled))
+             event-on? (fn [event]
+                         (let [e @enabled]
+                           (or (= :all e) (contains? e event))))
 
              begin-run!
              (fn []
@@ -182,6 +194,7 @@
                (reset! latch (java.util.concurrent.CountDownLatch. 1))
                (.clear parked)
                (locked #(.clear registry))
+               (reset! test-logs {})
                nil)
 
              ;; Releases the threads parked on the current latch and installs a fresh one, so
@@ -221,20 +234,31 @@
                        (update-entry! id #(assoc % :state :running :park-ok? false
                                                    :since (System/nanoTime))))))))
 
+             ;; Appends `event` to the log of the test `test-id` (the ::test-id opts key).
+             record-test!
+             (fn [test-id event]
+               (swap! test-logs update test-id (fnil conj []) event)
+               nil)
+
              ;; Records the caller's state (a fresh map each yield) and counts the yield,
              ;; so an overseer can tell that the thread has moved on since it last looked.
              record-snapshot!
-             (fn [id snapshot-fn]
-               (let [snap (snapshot-fn)]
-                 (update-entry! id #(assoc % :snapshot snap :yields (inc (:yields % 0))))))
+             (fn [id snap]
+               (update-entry! id #(assoc % :snapshot snap :yields (inc (:yields % 0)))))
 
+             ;; A yield point for `event` (a qualified keyword naming the point). It does
+             ;; nothing unless `event` is enabled. When it runs for a test (::test-id in opts),
+             ;; the event and its snapshot are appended to that test's log.
              yield-point*
-             (fn [opts & [snapshot-fn]]
-               (when @enabled?
+             (fn [opts event & [snapshot-fn]]
+               (when (event-on? event)
                  (when (= :destroyed @phase) (throw (destroyed-ex)))
                  (let [id       (::thread-id opts)
                        msgs     (receive opts)
-                       _        (when (and id snapshot-fn) (record-snapshot! id snapshot-fn))
+                       snap     (when snapshot-fn (snapshot-fn))
+                       _        (when (and id snapshot-fn) (record-snapshot! id snap))
+                       _        (when-let [test-id (::test-id opts)]
+                                  (record-test! test-id {:event event :snapshot snap}))
                        e        (when id (locked #(.get registry id)))
                        deadline (or (:deadline e) (::deadline opts))]
                    (when (and deadline
@@ -258,11 +282,13 @@
                      opts (if (::thread-id opts)
                             opts
                             (assoc opts ::thread-id (random-uuid)))]
-                 (when @enabled?
+                 (when @enabled
                    (register! (::thread-id opts)
                               {:test (or (current-label) (stack-test-label))
                                :form (::label opts)}))
                  opts))
+
+             test-log (fn [test-id] (get @test-logs test-id []))
 
              finish
              (fn [opts]
@@ -282,6 +308,7 @@
          {:enable! enable!
           :disable! disable!
           :enabled?* enabled?*
+          :event-on? event-on?
           :begin-run! begin-run!
           :resume! resume!
           :destroy! destroy!
@@ -294,9 +321,11 @@
           :with-timeout with-timeout
           :start start
           :finish finish
+          :record-test! record-test!
+          :test-log test-log
           :timeout-exception? timeout-exception?
           :yield-point* yield-point*
-          :state {:enabled? enabled? :phase phase :latch latch
+          :state {:enabled enabled :phase phase :latch latch
                   :parked parked :registry registry}}))
 
      (def ^:private global (make-instance))
@@ -307,9 +336,9 @@
        `(do ~@(for [n names]
                 `(def ~n (~(keyword (name n)) global)))))
 
-     (defglobal enable! disable! enabled?* begin-run! resume! destroy!
+     (defglobal enable! disable! enabled?* event-on? begin-run! resume! destroy!
        parked-threads thread-states send! receive run-with-label current-label
-       with-timeout start finish timeout-exception? yield-point*)
+       with-timeout start finish timeout-exception? yield-point* record-test! test-log)
 
      (defn- yield-points-compiled?
        "Read at macroexpansion time, like the checker's trace switch."
@@ -318,17 +347,21 @@
 
      (defmacro yield-point
        "A cooperative yield point. `opts` is the options map of the enclosing check.
+       `event` is a qualified keyword naming this yield point, for example ::check-expr.
+       It takes effect only when the event is enabled (see `enable!`).
        The optional `snapshot-fn` is a no-arg fn returning a map of the caller's state
-       (for example the current form). It is called only while the switch is on, and its
-       result is recorded in the thread's registry entry as :snapshot.
+       (for example the current form). It is called only when the event is enabled, and
+       its result is recorded in the thread's registry entry as :snapshot.
        Expands to nil unless the system property typed.cljc.checker.utils.trace is \"true\"
        when the calling namespace is compiled."
-       ([opts]
+       ([opts event]
+        (assert (qualified-keyword? event) "yield-point: event must be a qualified keyword")
         (when (yield-points-compiled?)
-          `(yield-point* ~opts)))
-       ([opts snapshot-fn]
+          `(yield-point* ~opts ~event)))
+       ([opts event snapshot-fn]
+        (assert (qualified-keyword? event) "yield-point: event must be a qualified keyword")
         (when (yield-points-compiled?)
-          `(yield-point* ~opts ~snapshot-fn))))))
+          `(yield-point* ~opts ~event ~snapshot-fn))))))
 
 #?(:clj nil
    :default
@@ -337,5 +370,5 @@
      (defn start [opts _ms] opts)
      (defn timeout-exception? [_] false)
      (defmacro yield-point
-       ([_opts] nil)
-       ([_opts _snapshot-fn] nil))))
+       ([_opts _event] nil)
+       ([_opts _event _snapshot-fn] nil))))

@@ -447,7 +447,7 @@
   ;; to keep :post condition
   (loop [expr expr]
     ;; One stepper step: the overseer sees the form, expected type and type env here.
-    (yield/yield-point opts (fn [] {:form (:form expr)
+    (yield/yield-point opts ::check-expr (fn [] {:form (:form expr)
                                     :expected expected
                                     :lexical-env (::vs/lexical-env opts)}))
     (assert (not (u/expr-type expr))

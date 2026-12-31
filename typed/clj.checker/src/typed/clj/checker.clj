@@ -52,7 +52,9 @@
   - :type-errors     A sequence of delayed errors."
   [form & {:as opt}]
   (load-if-needed)
-  (let [opts (yield/start (assoc (->opts) ::yield/label (form-label form))
+  (let [opts (yield/start (assoc (->opts) ::yield/label (form-label form)
+                                         ;; logs from this check go to this test
+                                         ::yield/test-id (::yield/test-id opt))
                           (::yield/timeout-ms opt))]
     (try
       (check-form-clj/check-form-info form (update opt :check-config #(into (default-check-config) %))
