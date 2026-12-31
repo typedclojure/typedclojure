@@ -189,7 +189,8 @@
                       (#?(:cljr .FullName :default .getName) (class ~that))))))
 
        ~@methods*)))
-))) ;; not :cljs
+) ;; tc-ignore
+)) ;; not :cljs
 
 (defn update-deftype-maker [maker compute-valAt fields meta-field clsym this cases]
   {:pre [(symbol? clsym)
@@ -482,7 +483,7 @@
 (defn internal-form? [expr kw]
   (= kw (:form (first (:statements expr)))))
 
-#?(:clj (t/tc-ignore
+#?(:cljs nil :default (t/tc-ignore
 ;; multimethods for dispatching on special forms like (do ::special-form ::foobar ...)
 
 
@@ -519,7 +520,7 @@
              (get-in opts# [::uvs/current-env :line])
              ~ss))))))
 
-))
+)) ;; not :cljs + tc-ignore
 
 (defn pad-right
   "Pad s with v until length cnt."
