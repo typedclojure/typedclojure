@@ -8,8 +8,8 @@
 
 (ns typed-test.scittle.internal
   "Tests of the destructuring blame forms of clojure.core.typed.internal under Scittle."
-  (:require #?(:clj [clojure.test :refer [deftest is testing]]
-               :cljs [scittle.testing :refer [deftest is testing]])
+  (:require #?(:scittle [scittle.testing :refer [deftest is testing]]
+               :default [clojure.test :refer [deftest is testing]])
             [clojure.core.typed.internal :as internal]))
 
 (deftest add-fn-destructure-blame-form-test

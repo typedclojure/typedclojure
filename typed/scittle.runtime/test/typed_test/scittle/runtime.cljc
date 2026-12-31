@@ -7,8 +7,8 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns typed-test.scittle.runtime
-  (:require #?(:clj [clojure.test :refer [deftest is testing]]
-               :cljs [scittle.testing :refer [deftest is testing]])
+  (:require #?(:scittle [scittle.testing :refer [deftest is testing]]
+               :default [clojure.test :refer [deftest is testing]])
             [typed.scittle :as t]
             [typed.scittle.runtime :as rt]))
 

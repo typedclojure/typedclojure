@@ -31,7 +31,8 @@
       (assert nil (str "parse-in-ns unbound " (keys opts)))
       (impl/impl-case opts
         :clojure (ns-name *ns*)
-        :cljs (t/tc-ignore ((requiring-resolve 'typed.cljs.checker.util/cljs-ns))))))
+        :cljs #?(:scittle (ns-name *ns*)
+                 :default (t/tc-ignore ((requiring-resolve 'typed.cljs.checker.util/cljs-ns)))))))
 
 (t/ann ^:no-check clojure.core.typed.current-impl/assert-clojure
        [t/AnySeqable :? :-> nil])

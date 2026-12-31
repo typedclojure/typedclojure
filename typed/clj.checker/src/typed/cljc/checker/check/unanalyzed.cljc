@@ -18,7 +18,8 @@
   [impl op impl-sym]
   (let [{::env/keys [checker] :as opts} (case impl
                                           :clojure ((requiring-resolve 'typed.clj.runtime.env/clj-opts))
-                                          :cljs ((requiring-resolve 'typed.cljs.runtime.env/cljs-opts)))
+                                          :cljs #?(:scittle ((requiring-resolve 'typed.scittle.runtime.env/scittle-opts))
+                                                   :default ((requiring-resolve 'typed.cljs.runtime.env/cljs-opts))))
         info impl-sym
         prev (-> (env/swap-checker-vals! checker assoc-in [impl/unanalyzed-special-kw op] impl-sym)
                  first

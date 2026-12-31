@@ -128,7 +128,8 @@
                       :default (or (rcls/get-rclass checker sym opts)
                                    (when (class? (resolve sym))
                                      (c/RClass-of-with-unknown-params sym opts))))
-          :cljs ((requiring-resolve 'typed.cljs.checker.jsnominal-env/get-jsnominal) sym opts))
+          :cljs #?(:scittle nil ; Scittle has no JS nominal types
+                   :default ((requiring-resolve 'typed.cljs.checker.jsnominal-env/get-jsnominal) sym opts)))
         ; during the definition of RClass's that reference
         ; themselves in their definition, a temporary TFn is
         ; added to the declared kind env which is enough to determine

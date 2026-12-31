@@ -91,7 +91,8 @@
           (-> % u/expr-type r/TCResult?)]}
   (let [-invoke-special (impl/impl-case opts
                           :clojure (requiring-resolve 'typed.clj.checker.check/-invoke-special)
-                          :cljs (requiring-resolve 'typed.cljs.checker.check/invoke-special))]
+                          :cljs #?(:scittle (fn [_expr _expected _opts] nil) ; no special invokes under Scittle
+                                   :default (requiring-resolve 'typed.cljs.checker.check/invoke-special)))]
     (or (-invoke-special expr expected opts)
         (if (and (keyword? (:form fexpr))
                  (<= 1 (count args) 2))

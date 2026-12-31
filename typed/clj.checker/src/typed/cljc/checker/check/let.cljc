@@ -86,7 +86,8 @@
    :post [(r/Type? %)]}
   (or (when (r/Value? t)
         (let [{:keys [val]} t]
-          #?(:cljs (err/nyi-error "widen-loop-init cljs" opts)
+          #?(:scittle (when (integer? val) r/-integer-cljs) ; Scittle integers are CLJS integers
+             :cljs (err/nyi-error "widen-loop-init cljs" opts)
              :default (when (or (instance? Long val)
                                 (instance? Double val))
                         (c/RClass-of (class val) opts)))))

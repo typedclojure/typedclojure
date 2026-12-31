@@ -7,7 +7,8 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns typed-test.scittle.checker
-  (:require [scittle.testing :refer [deftest is testing]]
+  (:require #?(:scittle [scittle.testing :refer [deftest is testing]]
+               :default [clojure.test :refer [deftest is testing]])
             [typed.scittle :as t]
             [typed.scittle.checker :as c]
             [typed.scittle.checker.test-utils :as tu]))

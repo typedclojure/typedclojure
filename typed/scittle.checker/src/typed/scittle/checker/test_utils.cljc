@@ -12,7 +12,7 @@
   a form and options to the code that checks it; tc-common* below is that function."
   (:require [clojure.string :as str]
             [clojure.walk :as walk]
-            [scittle.testing :as st]
+            #?(:scittle [scittle.testing :as st] :default [clojure.test :as st])
             [typed.cljc.checker.test-utils :as common-test]
             [typed.scittle.checker :as c]))
 

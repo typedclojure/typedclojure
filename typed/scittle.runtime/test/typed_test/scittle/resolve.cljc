@@ -9,7 +9,8 @@
 (ns typed-test.scittle.resolve
   "Tests for typed.scittle.runtime.resolve (type symbol resolution under Scittle).
   Scittle only: the namespace is loaded only when checking Scittle."
-  (:require [scittle.testing :refer [deftest is testing]]
+  (:require #?(:scittle [scittle.testing :refer [deftest is testing]]
+               :default [clojure.test :refer [deftest is testing]])
             [typed.scittle :as t]
             [typed.scittle.runtime :as rt]
             [typed.scittle.runtime.resolve :as resolve]))

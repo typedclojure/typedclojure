@@ -9,6 +9,7 @@
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.check-impl
   (:refer-clojure :exclude [#?(:clj requiring-resolve)])
   (:require [clojure.core.typed.current-impl :as impl]
+            [clojure.core.typed.errors :as err]
             #?(:clj [io.github.frenchy64.fully-satisfies.requiring-resolve :refer [requiring-resolve]])
             [typed.cljc.analyzer :as ana2]
             [typed.cljc.checker.check.binding :as binding]
@@ -70,5 +71,7 @@
   [expr expected opts]
   ((impl/impl-case opts
     :clojure (requiring-resolve 'typed.clj.checker.check/check-def)
-    :cljs (requiring-resolve 'typed.cljs.checker.check/check-def))
+    :cljs #?(:scittle (fn [_expr _expected opts]
+                        (err/nyi-error "def is not checked under Scittle: Scittle analysis rejects def" opts))
+             :default (requiring-resolve 'typed.cljs.checker.check/check-def)))
    expr expected opts))

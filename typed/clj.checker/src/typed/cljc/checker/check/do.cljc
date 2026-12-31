@@ -43,7 +43,9 @@
   (let [internal-special-form
         (impl/impl-case opts
           :clojure (requiring-resolve 'typed.clj.checker.check/internal-special-form)
-          :cljs (requiring-resolve 'typed.cljs.checker.check/internal-special-form))]
+          :cljs #?(:scittle (fn [_expr _expected opts]
+                              (err/nyi-error "internal special forms are not supported under Scittle" opts))
+                   :default (requiring-resolve 'typed.cljs.checker.check/internal-special-form)))]
     (cond
       (internal-form? expr)
       (internal-special-form expr expected opts)

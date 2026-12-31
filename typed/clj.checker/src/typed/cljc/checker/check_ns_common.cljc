@@ -115,7 +115,9 @@
             ;-------------------------
             (let [check-ns (impl/impl-case opts
                              :clojure chk-clj/check-ns-and-deps
-                             :cljs    (requiring-resolve 'typed.cljs.checker.check/check-ns-and-deps))]
+                             :cljs    #?(:scittle (fn [_nsym opts]
+                                                    (err/nyi-error "check-ns is not supported under Scittle; check forms with t/cf" opts))
+                                         :default (requiring-resolve 'typed.cljs.checker.check/check-ns-and-deps)))]
               (if (= 1 (count nsym-coll))
                 (check-ns (nth nsym-coll 0) opts)
                 (let [check-ns (bound-fn*
