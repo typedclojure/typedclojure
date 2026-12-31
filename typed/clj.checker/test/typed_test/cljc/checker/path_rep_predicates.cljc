@@ -6,6 +6,7 @@
 ;;   the terms of this license.
 ;;   You must not remove this notice, or any other, from this software.
 
+;; TODO merge with typed-test.cljc.checker.path-rep after it supports :scittle
 (ns typed-test.cljc.checker.path-rep-predicates
   "Platform-independent tests for typed.cljc.checker.path-rep: the path element
   types, their constructors and the PathElem? predicate. The same assertions run

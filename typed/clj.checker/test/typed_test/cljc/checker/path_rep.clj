@@ -1,4 +1,4 @@
-;; TODO port to scittle
+;; TODO port to scittle and merge with typed-test.cljc.checker.path-rep-predicates
 (ns ^:typed.clojure typed-test.cljc.checker.path-rep
   (:require [clojure.test :refer [deftest is testing]]
             [typed.clj.checker.test-utils :refer [is-tc-e]]
