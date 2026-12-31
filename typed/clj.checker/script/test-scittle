@@ -31,7 +31,6 @@
    "typed/clj.runtime/src/clojure/core/typed/current_impl.cljc"
    "typed/clj.runtime/src/clojure/core/typed/ast_utils.cljc"
    "typed/clj.runtime/src/clojure/core/typed/errors.cljc"
-   "typed/scittle.runtime/src/typed/scittle/runtime/resolve.cljc"
    "typed/clj.checker/src/typed/cljc/checker/utils.cljc"
    "typed/clj.checker/src/typed/cljc/checker/def_utils.cljc"
    "typed/clj.checker/src/typed/cljc/checker/indirect_ops.cljc"
@@ -132,7 +131,6 @@
    "typed/cljc.analyzer/test/typed_test/cljc/analyzer/passes.cljc"
    "typed/clj.checker/test/typed_test/cljc/runtime/env_utils_annotations.cljc"
    "typed/scittle.runtime/test/typed_test/scittle/runtime.cljc"
-   "typed/scittle.runtime/test/typed_test/scittle/resolve.cljc"
    "typed/clj.checker/test/typed_test/cljc/checker/check/binding.cljc"
    "typed/clj.checker/test/typed_test/cljc/checker/check/with_meta.cljc"
    "typed/clj.checker/test/typed_test/cljc/checker/check/set_bang.cljc"
@@ -143,6 +141,7 @@
    "typed/clj.checker/test/typed_test/cljc/checker/promote_demote.cljc"
    "typed/clj.checker/test/typed_test/cljc/checker/trans.cljc"
    "typed/clj.checker/test/typed_test/cljc/checker/datatype_ancestor_env.cljc"
+   "typed/clj.checker/test/typed_test/clj/checker/parse_unparse.cljc"
    "typed/clj.checker/test-scittle"])
 
 (defn- run

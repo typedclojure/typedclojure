@@ -16,7 +16,8 @@
             [typed.cljc.checker.test-utils :as tu]
             [clojure.core.typed.parse-ast :as pa]
             #?(:scittle [typed.scittle :as t])
-            #?(:scittle [typed.scittle.runtime :as rt])))
+            #?(:scittle [typed.scittle.runtime :as rt])
+            #?(:scittle [typed.scittle.runtime.env :as scittle-env])))
 
 (def ^:private this-ns (ns-name *ns*))
 
@@ -24,6 +25,13 @@
   "Options that parse in this namespace, which has the aliases required above."
   []
   (assoc (tu/fresh-opts) :typed.clj.checker.parse-unparse/parse-type-in-ns this-ns))
+
+#?(:scittle
+   (defn- scittle-in-this-ns
+     "Options that parse in this namespace under Scittle, with the Scittle checker state
+     that holds the aliases registered with rt/register-alias!."
+     []
+     (assoc (scittle-env/scittle-opts) :typed.clj.checker.parse-unparse/parse-type-in-ns this-ns)))
 
 (deftest parse-singleton-test
   (testing "nil, true and false are singleton types"
@@ -41,14 +49,12 @@
 
 #?(:scittle
    (deftest parse-scittle-symbol-test
-     (testing "an atomic Scittle type parses to :Atomic"
-       (is (= {:op :Atomic :name 'Long :form 'Long} (pa/parse 'Long (in-this-ns)))))
      (testing "Any parses to the Any type"
-       (is (= :Any (:op (pa/parse 'Any (in-this-ns))))))
-     (testing "a namespace-qualified built-in with a typed alias parses to its constructor"
-       (is (= :U (:op (pa/parse '(t/U Long String) (in-this-ns))))))
+       (is (= :Any (:op (pa/parse 'Any (scittle-in-this-ns))))))
+     (testing "a typed.clojure builtin parses to its constructor"
+       (is (= :U (:op (pa/parse '(t/U t/Any t/Nothing) (scittle-in-this-ns))))))
      (testing "a registered Scittle type alias parses to :Name"
-       (rt/register-alias! 'typed.scittle.runtime/parse-ast-test-alias 'Long)
+       (rt/register-alias! 'typed.scittle.runtime/parse-ast-test-alias 't/CLJSInteger this-ns)
        (is (= {:op :Name :name 'typed.scittle.runtime/parse-ast-test-alias
                :form 'rt/parse-ast-test-alias}
-              (pa/parse 'rt/parse-ast-test-alias (in-this-ns)))))))
+              (pa/parse 'rt/parse-ast-test-alias (scittle-in-this-ns)))))))

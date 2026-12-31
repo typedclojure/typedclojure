@@ -31,7 +31,6 @@
    "typed/clj.runtime/src/clojure/core/typed/current_impl.cljc"
    "typed/clj.runtime/src/clojure/core/typed/ast_utils.cljc"
    "typed/clj.runtime/src/clojure/core/typed/errors.cljc"
-   "typed/scittle.runtime/src/typed/scittle/runtime/resolve.cljc"
    "typed/clj.checker/src/typed/cljc/checker/utils.cljc"
    "typed/clj.checker/src/typed/cljc/checker/def_utils.cljc"
    "typed/clj.checker/src/typed/cljc/checker/indirect_ops.cljc"

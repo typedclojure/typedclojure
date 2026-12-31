@@ -23,6 +23,5 @@ script/test-scittle \
   typed/clj.runtime/src/clojure/core/typed/current_impl.cljc \
   typed/clj.runtime/src/clojure/core/typed/ast_utils.cljc \
   typed/clj.runtime/src/clojure/core/typed/errors.cljc \
-  typed/scittle.runtime/src/typed/scittle/runtime/resolve.cljc \
   -- typed/scittle.runtime/test
 

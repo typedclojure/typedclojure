@@ -10,6 +10,13 @@
   {impl/current-impl-kw #?(:scittle impl/clojurescript :default impl/clojure)
    ::env/checker (env/init-checker)})
 
+(defmacro throws-tc-error?
+  "Whether body throws a type error, rather than returning."
+  [& body]
+  `(try ~@body false
+        (catch #?(:scittle :default :default Throwable) e#
+          (err/tc-error? (ex-data e#)))))
+
 (defn tc-e 
   "Type check an an expression in namespace that :refer's
   all of clojure.core.typed (aliased to t) and aliases clojure.core
