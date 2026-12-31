@@ -1384,11 +1384,6 @@
     (or free
         (primitives sym)
         (parse-type-symbol sym opts)
-        (impl/impl-case opts
-          :clojure nil
-          ;; a name declared in the parse namespace takes precedence over an atomic name
-          :cljs (when-not (declared-name? (resolve-type->sym sym opts) opts)
-                  (atomic-type sym)))
         (cond
           rsym (r/Name-maker rsym)
           :else (prs-error (str "Cannot resolve type: " (pr-str sym)
@@ -1400,18 +1395,6 @@
         :or {parse-type-symbol-default -parse-type-symbol-default}
         :as opts}]
   (parse-type-symbol-default sym opts))
-
-(defn- atomic-type
-  "The type of the atomic type name `sym` of the ClojureScript types it corresponds to,
-  or nil. Backwards compatibility for the bare names of Scittle, which has no classes."
-  [sym]
-  (case sym
-    Nil r/-nil
-    Boolean (r/JSBoolean-maker)
-    Long (r/CLJSInteger-maker)
-    Double (r/JSNumber-maker)
-    String (r/JSString-maker)
-    nil))
 
 (defn- declared-name?
   "Whether the canonical name qsym is a declared type name in the checker's name env."
