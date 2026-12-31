@@ -146,11 +146,8 @@
                                opts)))))
 
 (defn resolve-name*
-  "Resolves the type name sym, as resolve-name-now does. Under Scittle, an alias that has
-  not been parsed yet is returned as a name, and is expanded when it is used, since the
-  aliases of the Scittle base environment refer to each other through protocols."
+  "Resolves the type name sym, as resolve-name-now does."
   [sym opts]
   {:pre [(symbol? sym)]
    :post [(r/Type? %)]}
-  (or #?(:scittle (when (fn? (get-type-name* sym opts)) (c/-name sym)))
-      (resolve-name-now sym opts)))
+  (resolve-name-now sym opts))

@@ -25,23 +25,14 @@
   (env/deref-checker scittle-env/scittle-checker-atom))
 
 (defn- declare-alias!
-  "Declares the alias qsym for the type syntax syn, written in ns-sym. An alias that refers
-  back to itself through other aliases and protocols, as the base annotations do (Seqable
-  and ISeqable, for example), refers to the alias by name where the cycle returns to it.
-  The name is resolved when the type is used."
+  "Declares the alias qsym for the type syntax syn, written in ns-sym. The type is parsed
+  when it is first used, as the JVM's defalias does (delay-parse-type)."
   [checker qsym syn ns-sym opts]
-  (let [parsing? (volatile! false)]
-    (impl/add-tc-type-name
-      checker
-      qsym
-      (env-utils/delay-type*
-        (fn []
-          (if @parsing?
-            (c/-name qsym)
-            (do (vreset! parsing? true)
-                (try
-                  (prs/parse-type syn (assoc opts ::prs/parse-type-in-ns ns-sym))
-                  (finally (vreset! parsing? false))))))))))
+  (impl/add-tc-type-name
+    checker
+    qsym
+    (env-utils/delay-type*
+      (fn [] (prs/parse-type syn (assoc opts ::prs/parse-type-in-ns ns-sym))))))
 
 (defn- declare-protocol!
   "Declares the protocol qsym, with the binder syntax and method type syntaxes mths, as
