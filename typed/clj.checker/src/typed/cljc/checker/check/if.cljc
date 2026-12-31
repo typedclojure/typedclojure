@@ -104,14 +104,14 @@
                                                                                                            ex (volatile! nil)
                                                                                                            out (with-out-str
                                                                                                                  (try (vreset! res (chk-els))
-                                                                                                                      (catch #?(:cljr System.Exception :default Throwable) e (vreset! ex e))))]
+                                                                                                                      (catch #?(:cljr System.Exception :scittle :default :default Throwable) e (vreset! ex e))))]
                                                                                                        {:out out
                                                                                                         :ex @ex
                                                                                                         :els @res}))
                                                                   fut (.submit check-threadpool f)
                                                                   thn (chk-thn)
                                                                   {:keys [ex out els]} (try (.get fut)
-                                                                                            (catch #?(:cljr System.Exception :default java.util.concurrent.ExecutionException) e
+                                                                                            (catch #?(:cljr System.Exception :scittle :default :default java.util.concurrent.ExecutionException) e
                                                                                               (throw (or (.getCause e) e))))]
                                                               (some-> out str/trim not-empty println)
                                                               (some-> ex throw)

@@ -148,7 +148,9 @@
   {:post [(map? %)]}
   (get (env/deref-checker checker) impl/cljs-jsvar-annotations-kw {}))
 
-(def clj-var-providers (delay (configs/clj-config-var-providers)))
+(def clj-var-providers
+  (delay #?(:scittle (err/int-error "clj-var-providers in scittle")
+            :default (configs/clj-config-var-providers))))
 
 (defn lookup-Var-nofail [nsym opts]
   {:pre [(symbol? nsym)]
@@ -168,10 +170,8 @@
                                  :clojure @clj-var-providers)))]
           (let [chosen-entry (first ts)
                 _ (when (< 1 (count ts))
-                    (println (format "WARNING: multiple type providers for var %s (%s), using %s"
-                                     nsym
-                                     (vec (keys ts))
-                                     (key chosen-entry))))]
+                    (println (str "WARNING: multiple type providers for var " nsym
+                                  " (" (vec (keys ts)) "), using " (key chosen-entry))))]
             (val chosen-entry))))))
 
 (defn lookup-Var [nsym opts]

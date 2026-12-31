@@ -8,7 +8,7 @@
 
 (ns ^:typed.clojure ^:no-doc 
   typed.cljc.checker.tvar-bnds
-  (:require [typed.clojure :as t]
+  (:require #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
             [clojure.core.typed.contract-utils :as con]
             [typed.cljc.checker.type-rep :as r]
             [typed.cljc.runtime.perf-utils :as perf])

@@ -2,8 +2,7 @@
   (:refer-clojure :exclude [run!])
   (:require [clojure.test :refer :all]
             ;[criterium.core :as bench]
-            [clojure.core.typed :as t]
-            [clj-java-decompiler.core :refer [decompile]])
+            [clojure.core.typed :as t])
   (:import [java.util IdentityHashMap]))
 
 (set! *warn-on-reflection* true)
@@ -42,11 +41,6 @@
     (unchecked-add
       (unchecked-multiply 100 (unchecked-inc (.get ih t1))) ;; add two zeros on the right
       (unchecked-inc (.get ih t2)))))
-
-(comment
-  (decompile
-    )
-  )
 
 (defmacro multi-dispatch-tests [n]
   {:pre [(integer? n)]}

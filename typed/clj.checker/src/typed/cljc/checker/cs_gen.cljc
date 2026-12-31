@@ -8,7 +8,7 @@
 
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.cs-gen
   (:refer-clojure :exclude [#?(:clj requiring-resolve)])
-  (:require [clojure.core.typed :as t :refer [letfn>]]
+  (:require #?(:scittle [typed.scittle :as t :refer [letfn>]] :default [clojure.core.typed :as t :refer [letfn>]])
             [clojure.core.typed.coerce-utils :as coerce]
             [clojure.core.typed.contract-utils :as con]
             [clojure.core.typed.current-impl :as impl]
@@ -39,6 +39,7 @@
                                         Mu Name NotType Poly PrimitiveArray Protocol RClass Regex Result Satisfies Scope SymbolicClosure TApp
                                         TCError TCResult Top TopFunction TopHSequential TopKwArgsSeq TypeFn TypeOf Unchecked Union Value Wildcard)))
 
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
 (t/ann ^:no-check typed.clj.checker.subtype/subtype? [r/AnyType r/AnyType t/Any -> Boolean])
 (t/ann ^:no-check clojure.core.typed.current-impl/current-impl [t/Any -> t/Any])
 (t/ann ^:no-check clojure.core.typed.current-impl/checking-clojure? [t/Any -> t/Any])
@@ -868,11 +869,11 @@
                                opts)]
                   (c/In [(impl/impl-case opts
                            :clojure (case (:kind S)
-                                      :vector (c/RClass-of clojure.lang.APersistentVector [ss] opts)
-                                      :seq (c/RClass-of clojure.lang.ISeq [ss] opts)
-                                      :list (c/RClass-of clojure.lang.IPersistentList [ss] opts)
-                                      :sequential (c/In [(c/RClass-of clojure.lang.IPersistentCollection [ss] opts)
-                                                         (c/RClass-of clojure.lang.Sequential opts)]
+                                      :vector (c/RClass-of 'clojure.lang.APersistentVector [ss] opts)
+                                      :seq (c/RClass-of 'clojure.lang.ISeq [ss] opts)
+                                      :list (c/RClass-of 'clojure.lang.IPersistentList [ss] opts)
+                                      :sequential (c/In [(c/RClass-of 'clojure.lang.IPersistentCollection [ss] opts)
+                                                         (c/RClass-of 'clojure.lang.Sequential opts)]
                                                         opts))
                            :cljs (throw (Exception. "TODO CLJS HSequential cs-gen")))
                          ((if (or (:rest S) (:drest S)) r/make-CountRange r/make-ExactCountRange)

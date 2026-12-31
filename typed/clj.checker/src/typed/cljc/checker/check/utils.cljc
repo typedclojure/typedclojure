@@ -7,7 +7,7 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.check.utils
-  (:require [clojure.core.typed :as t]
+  (:require #?(:scittle [typed.scittle :as t] :default [clojure.core.typed :as t])
             [typed.cljc.checker.object-rep :as obj]
             [typed.cljc.checker.utils :as u]
             [typed.clj.checker.analyze-clj :as ana]
@@ -34,7 +34,9 @@
             [clojure.core.typed.ast-utils :as ast-u]
             [clojure.set :as set]
             [clojure.string :as str])
-  (:import (clojure.lang MultiFn)))
+  #?(:clj (:import (clojure.lang MultiFn))))
+
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
 
 ;(t/ann expr-ns [Any t/Any -> t/Sym])
 (defn expr-ns [expr opts]
@@ -205,6 +207,7 @@
               opts))
       (err/tc-delayed-error (str "Method or field symbol " sym " does not resolve to a type") opts)))
 
+#?(:clj
 ;[t/Sym Boolean -> (Option Type)]
 (defn- symbol->PArray [sym nilable? opts]
   {:pre [(symbol? sym)
@@ -222,6 +225,9 @@
                       _ (assert (class? c) s-nosuffix)]
                   c)]
           (r/PrimitiveArray-maker c t t))))))
+)
+
+#?(:clj (do
 
 ;[clojure.reflect.Field - Type]
 (defn Field->Type [{:keys [type flags] :as field} opts]
@@ -616,3 +622,5 @@
 
 (defn maybe-map->TCResult [m opts]
   (some-> m map->TCResult opts))
+
+)) ;; :clj

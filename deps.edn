@@ -21,13 +21,13 @@
     "typed/lib.core.async/test"
     "typed/lib.spec.alpha/test"
     "typed/malli/test"
+    "typed/malli/test-resources"
     "typed/scittle.analyzer/test"
     "typed/scittle.checker/test"
     "typed/scittle.runtime/test"],
    :extra-deps
    {babashka/fs {:mvn/version "0.5.34"},
     com.clojure-goes-fast/clj-async-profiler {:mvn/version "1.7.0"},
-    com.clojure-goes-fast/clj-java-decompiler {:mvn/version "0.3.0"},
     com.gfredericks/test.chuck {:mvn/version "0.2.12"},
     criterium/criterium {:mvn/version "0.4.5"},
     io.github.cognitect-labs/test-runner
@@ -93,13 +93,13 @@
     "typed/lib.core.async/test"
     "typed/lib.spec.alpha/test"
     "typed/malli/test"
+    "typed/malli/test-resources"
     "typed/scittle.analyzer/test"
     "typed/scittle.checker/test"
     "typed/scittle.runtime/test"],
    :extra-deps
    {babashka/fs {:mvn/version "0.5.34"},
     com.clojure-goes-fast/clj-async-profiler {:mvn/version "1.7.0"},
-    com.clojure-goes-fast/clj-java-decompiler {:mvn/version "0.3.0"},
     com.gfredericks/test.chuck {:mvn/version "0.2.12"},
     criterium/criterium {:mvn/version "0.4.5"},
     lambdaisland/kaocha
@@ -133,7 +133,6 @@
   {:extra-deps
    {babashka/fs {:mvn/version "0.5.34"},
     com.clojure-goes-fast/clj-async-profiler {:mvn/version "1.7.0"},
-    com.clojure-goes-fast/clj-java-decompiler {:mvn/version "0.3.0"},
     com.gfredericks/test.chuck {:mvn/version "0.2.12"},
     criterium/criterium {:mvn/version "0.4.5"},
     org.clojure/test.check {:mvn/version "1.1.3"},
@@ -149,6 +148,7 @@
     "typed/lib.core.async/test"
     "typed/lib.spec.alpha/test"
     "typed/malli/test"
+    "typed/malli/test-resources"
     "typed/scittle.analyzer/test"
     "typed/scittle.checker/test"
     "typed/scittle.runtime/test"],
@@ -198,6 +198,7 @@
      "typed/lib.core.async/test"
      "typed/lib.spec.alpha/test"
      "typed/malli/test"
+     "typed/malli/test-resources"
      "typed/scittle.analyzer/test"
      "typed/scittle.checker/test"
      "typed/scittle.runtime/test"),
