@@ -221,3 +221,48 @@
     (is (= :let (:op (analyze1 '(let [when 1] when))))))
   (testing "() is a constant, as in typed.cljc.analyzer"
     (is (= :const (:op (analyze1 '()))))))
+
+(defn- hook
+  "The default opts hook named by `k`, and the opts it is called with."
+  [k]
+  (let [opts (an/default-opts)]
+    [(get opts k) opts]))
+
+(deftest unanalyzed-test
+  (testing "unanalyzed makes an :unanalyzed node holding the form and its env"
+    (let [[unanalyzed opts] (hook ::ana/unanalyzed)
+          env (empty-env)
+          node (unanalyzed '(f 1) env opts)]
+      (is (= :unanalyzed (:op node)))
+      (is (= ::ana/unanalyzed (::ana/op node)))
+      (is (= '(f 1) (:form node)))
+      (is (= env (:env node)))
+      (is (= {} (::ana/config node)))))
+  (testing "the node is not analyzed until analyze-outer is applied"
+    (let [[unanalyzed opts] (hook ::ana/unanalyzed)]
+      (is (= :unanalyzed (:op (unanalyzed 1 (empty-env) opts)))))))
+
+(deftest analyze-outer-test
+  (testing "an :unanalyzed node is analyzed from its form and env"
+    (let [[unanalyzed opts] (hook ::ana/unanalyzed)
+          [analyze-outer _] (hook ::ana/analyze-outer)
+          node (unanalyzed 1 (empty-env) opts)
+          ast (analyze-outer node opts)]
+      (is (= :const (:op ast)))
+      (is (= 1 (:val ast)))))
+  (testing "a macro form is expanded one step: the expansion is left :unanalyzed"
+    (let [[unanalyzed opts] (hook ::ana/unanalyzed)
+          [analyze-outer _] (hook ::ana/analyze-outer)
+          node (analyze-outer (unanalyzed '(when true 1) (empty-env) opts) opts)]
+      (is (= :unanalyzed (:op node)))
+      (is (= '(if true (do 1)) (:form node)))))
+  (testing "the config of the :unanalyzed node is kept on the analyzed node"
+    (let [[analyze-outer opts] (hook ::ana/analyze-outer)
+          node (assoc ((get (an/default-opts) ::ana/unanalyzed) 1 (empty-env) opts)
+                      ::ana/config {:k :v})
+          ast (analyze-outer node opts)]
+      (is (= {:k :v} (::ana/config ast)))))
+  (testing "a node that is not :unanalyzed is returned unchanged"
+    (let [[analyze-outer opts] (hook ::ana/analyze-outer)
+          node {:op :const ::ana/op ::ana/const :val 1}]
+      (is (identical? node (analyze-outer node opts))))))
