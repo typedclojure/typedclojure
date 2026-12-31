@@ -7,13 +7,10 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure typed.cljc.checker.check.invoke
-  (:refer-clojure :exclude [#?(:clj requiring-resolve)])
   (:require [clojure.string :as str]
             [typed.cljc.analyzer :as ana2]
-            [clojure.core.typed.current-impl :as impl]
             [typed.cljc.checker.utils :as u]
             [clojure.core.typed.contract-utils :as con]
-            #?(:clj [io.github.frenchy64.fully-satisfies.requiring-resolve :refer [requiring-resolve]])
             [clojure.core.typed.errors :as err]
             [clojure.core.typed.util-vars :as vs]
             [typed.cljc.checker.check :as check]
@@ -85,30 +82,34 @@
            :args cargs
            u/expr-type actual)))
 
-(defn check-invoke [{fexpr :fn :keys [args env] :as expr} expected {::check/keys [check-expr] :as opts}]
+(defn check-invoke
+  "Type checks an unanalyzed :invoke expression.
+
+  Extension point: ::-invoke-special, an optional key at the top level of opts, holds a
+  function (or multimethod) of [expr expected opts] that returns either a checked
+  expression with a u/expr-type entry, or nil to fall through to the default checking.
+  Each type checker implementation passes its own in opts (see check-top-level). If the
+  key is absent, checking falls through to the default checking."
+  [{fexpr :fn :keys [args env] :as expr} expected {::check/keys [check-expr] ::keys [-invoke-special] :as opts}]
   {:pre [(= :unanalyzed (:op fexpr))]
    :post [(map? %)
           (-> % u/expr-type r/TCResult?)]}
-  (let [-invoke-special (impl/impl-case opts
-                          :clojure (requiring-resolve 'typed.clj.checker.check/-invoke-special)
-                          :cljs #?(:scittle (fn [_expr _expected _opts] nil) ; no special invokes under Scittle
-                                   :default (requiring-resolve 'typed.cljs.checker.check/invoke-special)))]
-    (or (-invoke-special expr expected opts)
-        (if (and (keyword? (:form fexpr))
-                 (<= 1 (count args) 2))
-          (let [{cfexpr :fn
-                 [ctarget cdefault] :args
-                 :as expr}
-                (-> expr
-                    (update :fn check-expr nil opts)
-                    (update :args #(mapv (fn [e] (check-expr e nil opts)) %)))]
-            (assoc expr
-                   u/expr-type (invoke-kw/invoke-keyword 
-                                 expr
-                                 (u/expr-type cfexpr)
-                                 (u/expr-type ctarget)
-                                 (some-> cdefault u/expr-type) 
-                                 expected
-                                 opts)))
-          (normal-invoke expr fexpr args expected nil opts)))))
+  (or (when -invoke-special (-invoke-special expr expected opts))
+      (if (and (keyword? (:form fexpr))
+               (<= 1 (count args) 2))
+        (let [{cfexpr :fn
+               [ctarget cdefault] :args
+               :as expr}
+              (-> expr
+                  (update :fn check-expr nil opts)
+                  (update :args #(mapv (fn [e] (check-expr e nil opts)) %)))]
+          (assoc expr
+                 u/expr-type (invoke-kw/invoke-keyword 
+                               expr
+                               (u/expr-type cfexpr)
+                               (u/expr-type ctarget)
+                               (some-> cdefault u/expr-type) 
+                               expected
+                               opts)))
+        (normal-invoke expr fexpr args expected nil opts))))
 ))

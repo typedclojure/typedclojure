@@ -189,7 +189,7 @@
                             opts))))))
 
 (defn delay-parse-type [s opts]
-  ((resolve `parse-type) s opts))
+  (parse-type s opts))
 
 (defn parse-clj
   ([s] (parse-clj s (assoc ((requiring-resolve 'typed.clj.runtime.env/clj-opts))

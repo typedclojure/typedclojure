@@ -65,6 +65,7 @@
             [typed.cljc.checker.check.cache :as cache]
             [typed.cljc.checker.check.cli :as cli]
             [typed.cljc.checker.check.get :as get]
+            [typed.cljc.checker.check.invoke :as invoke]
             [typed.cljc.checker.check.isa :as isa?]
             [typed.cljc.checker.check.meta-ann :as meta-ann]
             [typed.cljc.checker.check.monitor :as monitor]
@@ -497,6 +498,7 @@
                          (:after nil) true)
          opts (-> opts
                   (assoc ::check/check-expr check-expr)
+                  (assoc ::invoke/-invoke-special -invoke-special)
                   (assoc ::vs/lexical-env (lex/init-lexical-env))
                   ;; also copied to typed.cljs.checker.check/check-top-level
                   (assoc ::c/Un-cache (atom c/initial-Un-cache))

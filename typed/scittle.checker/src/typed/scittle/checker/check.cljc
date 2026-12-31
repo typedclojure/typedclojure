@@ -23,6 +23,7 @@
             [typed.cljc.checker.check :as check]
             [typed.cljc.checker.check-below :as below]
             [typed.cljc.checker.check-impl :as check-impl]
+            [typed.cljc.checker.check.invoke :as invoke]
             [typed.cljc.checker.lex-env :as lex-env]
             [typed.cljc.checker.type-rep :as r]
             [typed.cljc.checker.utils :as u]
@@ -37,6 +38,20 @@
 
 (defmethod -check :default [expr expected opts]
   (check-impl/-check expr expected opts))
+
+(defmulti -invoke-special
+  "Checks a special invoke, like typed.clj.checker.check/-invoke-special. Returns nil when
+  the invoke is not special, and so falls through to the default invoke checking.
+  Scittle has no special invokes yet, so only the default method exists."
+  (fn [{{:keys [form env] :as fexpr} :fn :as expr} expected opts]
+    {:pre [(= :invoke (:op expr))
+           (= :unanalyzed (:op fexpr))]
+     :post [((some-fn nil? symbol?) %)]}
+    (-> form
+        (ana2/resolve-sym env opts)
+        (ana2/var->sym opts))))
+
+(defmethod -invoke-special :default [expr expected opts])
 
 (defmethod -check ::ana2/var [expr expected opts]
   (let [v (:var expr)]
@@ -63,5 +78,6 @@
   [form expected opts]
   (let [opts (-> opts
                  (assoc ::check/check-expr check-expr)
+                 (assoc ::invoke/-invoke-special -invoke-special)
                  (assoc ::vs/lexical-env (lex-env/init-lexical-env)))]
     (check-expr (an/analyze form) expected opts)))
