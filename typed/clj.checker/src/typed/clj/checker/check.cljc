@@ -60,7 +60,8 @@
             [typed.cljc.analyzer :as ana2]
             [typed.cljc.analyzer.env :as env]
             [typed.cljc.checker.check :as check]
-            [typed.cljc.checker.check-impl :refer [-check]]
+            [typed.cljc.checker.check-impl :as check-impl :refer [-check]]
+            [typed.cljc.checker.check.do :as chk-do]
             [typed.cljc.checker.check.apply :as apply]
             [typed.cljc.checker.check.cache :as cache]
             [typed.cljc.checker.check.cli :as cli]
@@ -316,6 +317,11 @@
 
 ;(ann internal-special-form [Expr (U nil TCResult) -> Expr])
 (u/special-do-op spec/special-form internal-special-form)
+
+;; the JVM implementation of ::chk-do/-do-special: internal forms are special
+(defn -do-special [expr expected opts]
+  (when (chk-do/internal-form? expr)
+    (internal-special-form expr expected opts)))
 (defmulti -host-call-special #'host-call-qname)
 (defmulti -invoke-apply (fn [{[{:keys [op form env] :as fexpr} :as args] :args :as expr} expected opts]
                           {:pre [(= :invoke (:op expr))]
@@ -499,6 +505,8 @@
          opts (-> opts
                   (assoc ::check/check-expr check-expr)
                   (assoc ::invoke/-invoke-special -invoke-special)
+                  (assoc ::check-impl/check-def def/check-def)
+                  (assoc ::chk-do/-do-special -do-special)
                   (assoc ::vs/lexical-env (lex/init-lexical-env))
                   ;; also copied to typed.cljs.checker.check/check-top-level
                   (assoc ::c/Un-cache (atom c/initial-Un-cache))

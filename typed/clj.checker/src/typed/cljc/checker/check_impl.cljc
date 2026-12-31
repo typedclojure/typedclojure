@@ -7,10 +7,7 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.check-impl
-  (:refer-clojure :exclude [#?(:clj requiring-resolve)])
-  (:require [clojure.core.typed.current-impl :as impl]
-            [clojure.core.typed.errors :as err]
-            #?(:clj [io.github.frenchy64.fully-satisfies.requiring-resolve :refer [requiring-resolve]])
+  (:require [clojure.core.typed.errors :as err]
             [typed.cljc.analyzer :as ana2]
             [typed.cljc.checker.check.binding :as binding]
             [typed.cljc.checker.check.catch :as catch]
@@ -68,10 +65,9 @@
 ;; TODO
 
 (defmethod -check ::ana2/def
-  [expr expected opts]
-  ((impl/impl-case opts
-    :clojure (requiring-resolve 'typed.clj.checker.check/check-def)
-    :cljs #?(:scittle (fn [_expr _expected opts]
-                        (err/nyi-error "def is not checked under Scittle: Scittle analysis rejects def" opts))
-             :default (requiring-resolve 'typed.cljs.checker.check/check-def)))
-   expr expected opts))
+  [expr expected {::keys [check-def] :as opts}]
+  ;; ::check-def is passed at the top level of opts by each implementation.
+  ;; There is no default to fall back to, so a missing ::check-def is an error.
+  (if check-def
+    (check-def expr expected opts)
+    (err/nyi-error "No ::check-def in opts: the type checker implementation must pass one" opts)))

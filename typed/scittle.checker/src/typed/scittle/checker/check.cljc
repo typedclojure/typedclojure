@@ -24,6 +24,8 @@
             [typed.cljc.checker.check-below :as below]
             [typed.cljc.checker.check-impl :as check-impl]
             [typed.cljc.checker.check.invoke :as invoke]
+            [typed.cljc.checker.check.do :as chk-do]
+            [clojure.core.typed.errors :as err]
             [typed.cljc.checker.lex-env :as lex-env]
             [typed.cljc.checker.type-rep :as r]
             [typed.cljc.checker.utils :as u]
@@ -53,6 +55,11 @@
 
 (defmethod -invoke-special :default [expr expected opts])
 
+;; ::chk-do/-do-special: internal special forms are not supported under Scittle
+(defn -do-special [expr expected opts]
+  (when (chk-do/internal-form? expr)
+    (err/nyi-error "internal special forms are not supported under Scittle" opts)))
+
 (defmethod -check ::ana2/var [expr expected opts]
   (let [v (:var expr)]
     (if-some [syn (rt/annotation v)]
@@ -79,5 +86,9 @@
   (let [opts (-> opts
                  (assoc ::check/check-expr check-expr)
                  (assoc ::invoke/-invoke-special -invoke-special)
+                 (assoc ::check-impl/check-def
+                        (fn [_expr _expected opts]
+                          (err/nyi-error "def is not checked under Scittle: Scittle analysis rejects def" opts)))
+                 (assoc ::chk-do/-do-special -do-special)
                  (assoc ::vs/lexical-env (lex-env/init-lexical-env)))]
     (check-expr (an/analyze form) expected opts)))
