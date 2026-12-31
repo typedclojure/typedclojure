@@ -20,7 +20,6 @@
             [typed.clj.runtime.hmap-utils :as hmap-utils]
             clojure.core.typed.contract-ann))
 
-#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
 (t/defalias SeqNumber Long)
 
 (t/defalias ValidHMapKey
@@ -51,7 +50,7 @@
      :default (instance? typed.cljc.checker.impl_protocols.TCType a)))
 
 (defn assert-Type [t]
-  (assert (Type? t) [#?(:scittle (type t) :default (class t)) t])
+  (assert (Type? t) [(class t) t])
   t)
 
 ; similar for AnyType
@@ -335,14 +334,17 @@
   :compare-self
   {poly? vec})
 
-#?(:scittle nil :default (do
+#?(:scittle
+(defn RClass->Class [_]
+  (throw (ex-info "RClass->Class is not supported under Scittle" {})))
+
+:default (do
+
 (t/ann RClass->Class [(t/U RClass Instance) -> Class])
 (defn ^#?(:cljr Type :default Class) RClass->Class [rcls]
   {:pre [((some-fn RClass? Instance?) rcls)]}
   (coerce/symbol->Class (:the-class rcls)))
 ))
-#?(:scittle (defn RClass->Class [_]
-  (throw (ex-info "RClass->Class is not supported under Scittle" {}))))
 
 (u/def-type JSNominal [variances :- (t/U nil (t/NonEmptySeqable Variance))
                        kind :- (t/U ':interface ':class)
@@ -391,13 +393,16 @@
   :methods
   [p/TCType])
 
-#?(:scittle nil :default (do
+#?(:scittle
+(defn DataType->Class [_]
+  (throw (ex-info "DataType->Class is not supported under Scittle" {})))
+   
+:default (do
+
 (t/ann DataType->Class [DataType -> #?(:cljr Type :default Class)])
 (defn ^#?(:cljr Type :default Class) DataType->Class [dt]
   (coerce/symbol->Class (:the-class dt)))
 ))
-#?(:scittle (defn DataType->Class [_]
-  (throw (ex-info "DataType->Class is not supported under Scittle" {}))))
 
 (t/ann Record? [t/Any -> t/Bool])
 (defn Record? [a]
@@ -656,7 +661,9 @@
     (boolean? v) [4 :boolean]
     (number? v) [5 :number]
     (char? v) [6 :char]
-    #?@(:clj [(class? v) [7 :class]])
+    #?@(:clj [
+    (class? v) [7 :class]
+    ])
     (map? v) [8 :map]
     (vector? v) [9 :vector]
     (seq? v) [10 :seq]
@@ -872,7 +879,7 @@
 (defn -hset [fixed & {:keys [complete?] :or {complete? true}}]
   (HSet-maker fixed complete?))
 
-#?(:scittle nil :default (do
+#?(:scittle nil :default
 (u/def-type PrimitiveArray [jtype :- #?(:cljr Type :default Class),
                             input-type :- Type
                             output-type :- Type]
@@ -884,7 +891,7 @@
   [p/TCType]
   :compare-self
   {jtype #(.getName ^#?(:cljr Type :default Class) %)})
-))
+)
 
 ;; Heterogeneous ops
 
@@ -1074,8 +1081,7 @@
      :pdot pdot
      :prest prest
      :regex regex
-     (throw #?(:scittle (js/Error. (str "Bad Function :kind " (pr-str kind)))
-               :default (Exception. (str "Bad Function :kind " (pr-str kind))))))
+     (throw (#?(:scittle js/Error. :default Exception.) (str "Bad Function :kind " (pr-str kind)))))
    (or (nil? rest)
        (Type? rest))
    (or (nil? drest)

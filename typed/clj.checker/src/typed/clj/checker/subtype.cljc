@@ -589,6 +589,8 @@
                   (report-not-subtypes {:cat s-types} {:cat t-types}))))))))))
 
 (defn subtype-heterogeneous-map [A s t opts]
+  {:pre [(r/HeterogeneousMap? s)
+         (r/HeterogeneousMap? t)]}
   (let [; convention: prefix things on left with l, right with r
         ltypes (:types s)
         labsent (:absent-keys s)
@@ -784,7 +786,7 @@
   Instance (subtypeA*-same [s t A opts] (subtype-RClass A s t opts))
   DataType (subtypeA*-same [s t A opts] (subtype-datatypes-or-records A s t opts))
   Result (subtypeA*-same [s t A opts] (subtype-Result A s t opts))
-#?@(:clj [PrimitiveArray (subtypeA*-same [s t A opts] (subtype-PrimitiveArray A s t opts))])
+  PrimitiveArray (subtypeA*-same [s t A opts] (subtype-PrimitiveArray A s t opts))
   TypeFn (subtypeA*-same [s t A opts] (subtype-TypeFn A s t opts))
   HSet (subtypeA*-same [s t A opts] (subtype-HSet A s t))
   HeterogeneousMap (subtypeA*-same [s t A opts] (subtype-heterogeneous-map A s t opts))
@@ -1022,9 +1024,9 @@
               (r/Satisfies? t))
           (subtype-rclass-or-datatype-with-protocol A s t opts)))
 
-#?@(:clj [PrimitiveArray
+  PrimitiveArray
   (subtypeA*-for-s [s t A opts]
-    (subtypeA* A (c/upcast-PrimitiveArray s opts) t opts))])
+    (subtypeA* A (c/upcast-PrimitiveArray s opts) t opts))
 
   typed.cljc.checker.type_rep.JSNull
   (subtypeA*-for-s [s t A opts] (subtypeA* A r/-nil t opts))
@@ -1055,7 +1057,7 @@
                     ; this is after the nil <: Protocol case, so just add non-protocol ancestors here
                     (subtypeA* A (r/make-ExactCountRange 0) t opts)
                     (subtypeA* A
-                               (c/In (cons (c/RClass-of #?(:scittle (type sval) :default (class sval)) opts)
+                               (c/In (cons (c/RClass-of (#?(:scittle type :default class) sval) opts)
                                            (cond
                                              ;keyword values are functions
                                              (keyword? sval) [(c/keyword->Fn sval opts)]
@@ -1216,6 +1218,11 @@
 
 ;;TODO replace hardcoding cases for unfolding Mu? etc. with a single case for unresolved types.
 ;;[(t/Set '[Type Type]) Type Type -> (t/Nilable (t/Set '[Type Type]))]
+(defn- obj-class
+  "The class of x, or its type under Scittle, which has no .getClass."
+  [^Object x]
+  (#?(:cljr .GetType :scittle type :default .getClass) x))
+
 (defn ^:private subtypeA* [A s t opts]
   {:pre [(r/AnyType? s)
          (r/AnyType? t)]
@@ -1237,7 +1244,7 @@
           (contains? A [s t]))
     A
     (let [A (conj A [s t])
-          short-circuit-same (if (identical? (#?(:cljr .GetType :scittle type :default .getClass) ^Object s) (#?(:cljr .GetType :scittle type :default .getClass) ^Object t))
+          short-circuit-same (if (identical? (obj-class s) (obj-class t))
                                (subtypeA*-same s t A opts)
                                unknown-result)]
       ;(prn "short-circuit-same" short-circuit-same)
@@ -1789,6 +1796,8 @@
 
 (defn subtype-TApp
   [A s t opts]
+  {:pre [(r/TApp? s)
+         (r/TApp? t)]}
   (let [s (update s :rator c/fully-resolve-type opts)
         t (update t :rator c/fully-resolve-type opts)
         _ (assert (= (:rator s) (:rator t)))]
@@ -1859,6 +1868,8 @@
 
 (defn subtype-PrimitiveArray
   [A s t opts]
+  {:pre [(r/PrimitiveArray? s)
+         (r/PrimitiveArray? t)]}
   (if (and ;(= (:jtype s) (:jtype t))
            ;contravariant
            (subtypeA* A
@@ -1895,7 +1906,7 @@
                                                       (map coerce/Class->symbol)
                                                       (filter #{(:the-class s)}))
                                                 (c/Protocol-normal-extenders t opts))))
-                                 :cljs false)
+                                 :cljs (err/nyi-error "Protocol extenders under ClojureScript" opts))
         relevant-ancestor (some (fn [p] 
                                   (let [p (c/fully-resolve-type p opts)]
                                     (when (and ((some-fn r/Protocol? r/Satisfies?) p)
@@ -2007,11 +2018,13 @@
 ;[RClass RClass -> Boolean]
 (defn coerce-RClass-primitive
   [s t opts]
+  {:pre [((some-fn r/RClass? r/Instance?) s)
+         ((some-fn r/RClass? r/Instance?) t)]}
   (impl/assert-clojure opts)
   (cond
     ; (U Integer Long) <: (U int long)
     (and 
-      (#{(c/RClass-of 'java.lang.Integer opts) (c/RClass-of 'java.lang.Long opts)} s)
+      (#{(c/RClass-of '#?(:cljr System.Int32 :default java.lang.Integer) opts) (c/RClass-of '#?(:cljr System.Int64 :default java.lang.Long) opts)} s)
       (#{(c/RClass-of 'int opts) (c/RClass-of 'long opts)} t))
     true
 

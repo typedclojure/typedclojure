@@ -11,6 +11,8 @@
             [typed.clj.runtime.env :as clj-env]
             [typed.clj.analyzer :as ana]))
 
-#?(:clj (defn ->opts []
+#?(:clj
+(defn ->opts []
   (into (clj-env/clj-opts)
-        (ana/default-opts))))
+        (ana/default-opts)))
+)

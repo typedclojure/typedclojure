@@ -15,8 +15,7 @@
             [clojure.set :as set]))
 
 (t/ann cs-gen-exn Exception)
-#?(:scittle (def cs-gen-exn (js/Error. "Constraint generation failed."))
-   :default (def cs-gen-exn (Exception. "Constraint generation failed.")))
+(def cs-gen-exn (#?(:scittle js/Error. :default Exception.) "Constraint generation failed."))
 
 (defmacro handle-cs-gen-failure [& body]
   `(try
@@ -52,9 +51,10 @@
                                      [~@(map #(nth % 2) (partition 3 fields)) (t/Option (t/Map t/Any t/Any)) :? :-> ~nme])
             (with-meta (meta &form)))))
 
-#?(:clj (t/def ^:const default-xor :- Long, 1))
+#?(:cljs nil :default (do
+(t/def ^:const default-xor :- Long, 1)
 
-#?(:clj (t/tc-ignore
+(t/tc-ignore
 
 (defmacro or-non-zero
   ([] 0)
@@ -189,8 +189,8 @@
                       (#?(:cljr .FullName :default .getName) (class ~that))))))
 
        ~@methods*)))
-
-))
+) ;; tc-ignore
+)) ;; not :cljs
 
 (defn update-deftype-maker [maker compute-valAt fields meta-field clsym this cases]
   {:pre [(symbol? clsym)
@@ -247,7 +247,7 @@
           (recur out (nnext fields))
           (recur (conj out fst) (next fields)))))))
 
-#?(:clj (t/tc-ignore
+#?(:cljs nil :default (do
 
 (defn emit-deftype [original-ns def-kind name-sym fields invariants {methods* :methods :keys [computed-fields ctor-meta compute-valAt compare-self] :as opt}]
   (assert (symbol? name-sym))
@@ -296,7 +296,7 @@
             ~@assertions
             (~->ctor ~@fields nil meta#)))))))
 
-))
+)) ;; not :cljs
 
 #?(:scittle (do
 
@@ -443,10 +443,11 @@
   (-> ns meta :core.typed))
 
 (t/ann demunge-ns [(t/U t/Sym t/Str) -> t/Sym])
-#?(:scittle (defn demunge-ns [nsym]
-  (symbol (str nsym)))
-   :default (defn demunge-ns [nsym]
-  (symbol (repl/demunge (str nsym)))))
+(defn demunge-ns [nsym]
+  (-> nsym
+      str
+      #?@(:scittle [] :default [repl/demunge])
+      symbol))
 
 (def expr-type ::expr-type)
 
@@ -482,7 +483,7 @@
 (defn internal-form? [expr kw]
   (= kw (:form (first (:statements expr)))))
 
-#?(:clj (t/tc-ignore
+#?(:cljs nil :default (t/tc-ignore
 ;; multimethods for dispatching on special forms like (do ::special-form ::foobar ...)
 
 
@@ -519,7 +520,7 @@
              (get-in opts# [::uvs/current-env :line])
              ~ss))))))
 
-))
+)) ;; not :cljs + tc-ignore
 
 (defn pad-right
   "Pad s with v until length cnt."
@@ -530,9 +531,8 @@
   (concat s
           (repeat (- cnt (count s)) v)))
 
-#?(:clj (t/tc-ignore
-
-(defn core-typed-ns-meta 
+#?(:cljs nil :default (t/tc-ignore
+(defn core-typed-ns-meta
   "Returns the :core.typed entry in the given namespace's
   metadata"
   [ns]
@@ -551,7 +551,4 @@
 (defn should-runtime-infer-ns?
   [ns]
   (ns-has-feature? ns :runtime-infer))
-
-(defn expr->checker [expr]
-  (get-in expr ))
-))
+)) ;; not :cljs

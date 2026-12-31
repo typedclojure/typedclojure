@@ -12,7 +12,7 @@
             [clojure.core.typed.contract-utils :as con]
             [typed.cljc.checker.type-rep :as r]
             #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t]))
-  #?(:clj (:import (typed.cljc.checker.type_rep Bounds F))))
+  (:import (typed.cljc.checker.type_rep Bounds F)))
 
 (u/def-type t-subst [type :- r/Type,
                      bnds :- Bounds]

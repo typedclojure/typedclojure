@@ -89,7 +89,7 @@
           #?(:clj (when (or (instance? Long val)
                             (instance? Double val))
                     (c/RClass-of (class val) opts))
-             :default nil)))
+             :default (err/nyi-error "Value literal that is not a Long or Double" opts))))
       t))
 
 (defn check-let

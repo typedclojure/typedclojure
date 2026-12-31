@@ -35,7 +35,6 @@
            (typed.cljc.checker.object_rep Path EmptyObject NoObject)
            (typed.cljc.checker.path_rep NthPE NextPE ClassPE CountPE KeyPE KeysPE ValsPE KeywordPE SeqPE)))
 
-#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
 #?(:clj (set! *warn-on-reflection* true))
 
 ;; private to this namespace, for performance
@@ -43,11 +42,12 @@
 ; idxs : VarianceMap
 (defrecord FreesResult [frees idxs])
 
-(defn- freesresult? [x] (instance? FreesResult x))
+(defn- FreesResult? [x] (instance? FreesResult x))
 
 (def ^:private -empty-frees-result (->FreesResult {} {}))
 
 (defn ^:private empty-frees-result? [fr]
+  {:pre [(FreesResult? fr)]}
   (and (empty? (:frees fr))
        (empty? (:idxs fr))))
 
@@ -99,9 +99,7 @@
 (defn free-variances
   "Variances of all type and index variables in type"
   [t opts]
-  {:post [((con/hmap-c? :frees variance-map? :idxs variance-map?) %)]}
-  (let [f (frees t opts)]
-    {:frees (:frees f) :idxs (:idxs f)}))
+  (select-keys (frees t opts) [:frees :idxs]))
 
 (t/ann fv+idx-variances [r/AnyType t/Any -> (t/Set t/Sym)])
 (defn fv+idx-variances
@@ -145,26 +143,27 @@
 
 (t/ann flip-variances [FreesResult -> FreesResult])
 (defn ^:private flip-variances [fr]
-  {:pre [(freesresult? fr)]
-   :post [(freesresult? %)]}
+  {:pre [(FreesResult? fr)]
+   :post [(FreesResult? %)]}
   (->FreesResult (flip-variance-map (:frees fr))
-                (flip-variance-map (:idxs fr))))
+                 (flip-variance-map (:idxs fr))))
 
 (defn ^:private invariant-variances [fr]
-  {:pre [(freesresult? fr)]
-   :post [(freesresult? %)]}
+  {:pre [(FreesResult? fr)]
+   :post [(FreesResult? %)]}
   (let [inv (fn [vs]
               (zipmap (keys vs) (repeat :invariant)))]
     (->FreesResult (inv (:frees fr))
-                  (inv (:idxs fr)))))
+                   (inv (:idxs fr)))))
 
 (t/ann combine-freesresults [FreesResult :* :-> FreesResult])
 (defn ^:private combine-freesresults [& frees]
-  {:post [(freesresult? %)]}
+  {:pre [(every? FreesResult? frees)]
+   :post [(FreesResult? %)]}
   (reduce 
     (fn [r1 r2]
       (->FreesResult (combine-frees (:frees r1) (:frees r2))
-                    (combine-frees (:idxs r1) (:idxs r2))))
+                     (combine-frees (:idxs r1) (:idxs r2))))
     -empty-frees-result
     frees))
 
@@ -318,11 +317,13 @@
                   (:variances tfn)
                   (map #(frees % opts) rands)))))
 
-#?@(:clj [PrimitiveArray
+#?@(:clj [
+  PrimitiveArray
   (frees
     [{:keys [input-type output-type]} opts]
     (combine-freesresults (flip-variances (frees input-type opts))
-                          (frees output-type opts)))])
+                          (frees output-type opts)))
+  ])
 
   HeterogeneousMap
   (frees 
