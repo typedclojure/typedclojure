@@ -14,9 +14,9 @@
             [typed.cljc.checker.type-ctors :as c]
             [clojure.core.typed.contract-utils :as con]
             [typed.clj.checker.subtype :as sub]
-            [typed.clojure :as t]
+            #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
             [clojure.core.typed.errors :as err])
-  (:import (clojure.lang Keyword Symbol)))
+  #?(:clj (:import (clojure.lang Keyword Symbol))))
 
 ; ported from Typed Racket, originally by Andrew Kent
 ;; returns the result of following a path into a type
@@ -28,6 +28,7 @@
 ;; It is intentionally reset each time we decrease the
 ;; paths size on a recursive call, and maintained/extended
 ;; when the path does not decrease on a recursive call.
+#?(:clj (do
 (defn path-type
   ([t ps opts] (path-type t ps #{} opts))
   ([t ps resolved opts]
@@ -166,3 +167,4 @@
          opts)
 
        :else (err/int-error (str "Bad call to path-type: " (pr-str t) ", " (pr-str ps) ", " (mapv class ps)) opts)))))
+))

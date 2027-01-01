@@ -8,6 +8,7 @@
             [typed.cljc.checker.subst :as subst]
             [typed.cljc.checker.cs-rep :as crep]
             [typed.cljc.checker.free-ops :as free-ops]
+            [typed.cljc.checker.utils :as u]
             [typed.clj.checker.parse-unparse :refer [parse-clj]]
             [clojure.test :refer [deftest is testing]]
             [typed.clojure :as t]))
@@ -590,3 +591,11 @@
                   f :- (t/All [x] [(t/Deref x) :-> (t/Deref x)])]
                :- t/Nothing
                (f a))))
+
+(deftest cs-gen-poly-left-bounded-tvar-test
+  (testing "constraining a bounded polymorphic type on the left uses the bounds of its fresh names, so it does not throw an internal error"
+    (is-tc-e 1) ;load type system
+    (let [opts (clj-opts)
+          S (parse-clj `(t/All [[x# :< t/Num]] (t/U x# t/Str)))
+          T (parse-clj `t/Num)]
+      (is (nil? (u/handle-cs-gen-failure (sut/cs-gen #{} {} {} S T opts)))))))

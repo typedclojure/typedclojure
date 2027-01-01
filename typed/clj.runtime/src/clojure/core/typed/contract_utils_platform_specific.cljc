@@ -6,25 +6,20 @@
 ;;   the terms of this license.
 ;;   You must not remove this notice, or any other, from this software.
 
-;; moved outside clojure.core.typed.contract-utils so we can
-;; use that namespace in clj-kondo hooks, which seems to only recognize
-;; reader conditions in .clj files, and where PersistentArrayMap doesn't
-;; exist.
 (ns ^:typed.clojure ^:no-doc clojure.core.typed.contract-utils-platform-specific
-  #?(:clj (:require [clojure.core.typed.contract-utils :as con])
-     :cljr (:require [clojure.core.typed.contract-utils :as con]))
-  #?(:clj (:import (clojure.lang PersistentArrayMap))
-     :cljr (:import (clojure.lang PersistentArrayMap))))
+  (:require [clojure.core.typed.contract-utils :as con]))
 
-#?(:bb nil
-   :clj (def namespace? #(instance? clojure.lang.Namespace %))
-   :cljr (def namespace? #(instance? clojure.lang.Namespace %)))
+;; Scittle has no exported name for its namespace class (sci.lang.Namespace is
+;; minified in the bundle), so take it from the current namespace object.
+#?(:scittle (def ^:private namespace-type (type *ns*)))
 
-#?(:clj (defn array-map-c? [ks-c? vs-c?]
-          (every-pred #(instance? PersistentArrayMap %)
-                      (con/every-c? (con/hvector-c? ks-c? vs-c?))))
-   :cljr (defn array-map-c? [ks-c? vs-c?]
-          (every-pred #(instance? PersistentArrayMap %)
-                      (con/every-c? (con/hvector-c? ks-c? vs-c?)))))
+(defn namespace? [ns]
+  (instance? #?(:scittle namespace-type :default clojure.lang.Namespace) ns))
 
-(defn atom? [v] (instance? #?(:clj clojure.lang.IAtom2 :cljs Atom) v))
+(defn array-map-c? [ks-c? vs-c?]
+  (every-pred #(instance? #?(:scittle cljs.core/PersistentArrayMap :default clojure.lang.PersistentArrayMap) %)
+              (con/every-c? (con/hvector-c? ks-c? vs-c?))))
+
+(defn atom? [v]
+  #?(:scittle (satisfies? cljs.core/IAtom v)
+     :default (instance? clojure.lang.IAtom2 v)))

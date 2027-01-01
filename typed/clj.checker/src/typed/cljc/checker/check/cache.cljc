@@ -21,6 +21,7 @@
             [typed.cljc.checker.type-rep :as r]
             [typed.cljc.analyzer :as ana2]))
 
+#?(:clj (do
 (defn monitored-checker-map [m callback path]
   (reify
     clojure.lang.IPersistentMap
@@ -251,3 +252,4 @@
     ;; Cache not active: skip monitoring overhead, check directly
     (let [check-expr (::check/check-expr opts)]
       (check-expr expr expected opts))))
+))

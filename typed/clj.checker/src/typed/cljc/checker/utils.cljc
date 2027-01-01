@@ -9,18 +9,18 @@
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.utils
   (:refer-clojure :exclude [defrecord defprotocol])
   (:require [typed.clojure :as t]
-            [clojure.core.typed.util-vars :as uvs]
-            [typed.cljc.runtime.env-utils :as env-utils]
-            [clojure.repl :as repl]
+            [clojure.core.typed.util-vars #?(:scittle :as-alias :default :as) uvs]
+            #?(:clj [typed.cljc.runtime.env-utils :as env-utils])
+            #?(:clj [clojure.repl :as repl])
             [clojure.set :as set]))
 
 (t/ann cs-gen-exn Exception)
-(def cs-gen-exn (Exception. "Constraint generation failed."))
+(def cs-gen-exn (#?(:scittle js/Error. :default Exception.) "Constraint generation failed."))
 
 (defmacro handle-cs-gen-failure [& body]
   `(try
      (do ~@body)
-     (catch Exception e#
+     (catch #?(:scittle js/Error :default Exception) e#
        (when-not (identical? cs-gen-exn e#)
          (throw e#)))))
 
@@ -51,6 +51,7 @@
                                      [~@(map #(nth % 2) (partition 3 fields)) (t/Option (t/Map t/Any t/Any)) :? :-> ~nme])
             (with-meta (meta &form)))))
 
+#?(:cljs nil :default (do
 (t/def ^:const default-xor :- Long, 1)
 
 (t/tc-ignore
@@ -188,6 +189,8 @@
                       (#?(:cljr .FullName :default .getName) (class ~that))))))
 
        ~@methods*)))
+) ;; tc-ignore
+)) ;; not :cljs
 
 (defn update-deftype-maker [maker compute-valAt fields meta-field clsym this cases]
   {:pre [(symbol? clsym)
@@ -231,6 +234,20 @@
                              fields)
                  (. ~gthis ~(symbol (str "-" meta-field))))
          ~gthis))))
+
+(defn- unannotated-field-names
+  "The fields in `fields`, without the keyword options that follow some of them, such as :- Type."
+  [fields]
+  (loop [out []
+         fields (seq fields)]
+    (if (nil? fields)
+      out
+      (let [fst (first fields)]
+        (if (keyword? fst)
+          (recur out (nnext fields))
+          (recur (conj out fst) (next fields)))))))
+
+#?(:cljs nil :default (do
 
 (defn emit-deftype [original-ns def-kind name-sym fields invariants {methods* :methods :keys [computed-fields ctor-meta compute-valAt compare-self] :as opt}]
   (assert (symbol? name-sym))
@@ -279,21 +296,123 @@
             ~@assertions
             (~->ctor ~@fields nil meta#)))))))
 
-(defmacro mk [original-ns def-kind name-sym fields invariants & {:keys [methods computed-fields maker-name] :as opts}]
+)) ;; not :cljs
+
+#?(:scittle (do
+
+(defn- emit-deftype-scittle
+  "Emits a deftype for Scittle. The type implements the ClojureScript protocols
+  IEquiv, IHash, IMeta, IWithMeta, ILookup and IComparable, which are what the JVM
+  version gets from clojure.lang.IHashEq, IObj, ILookup and Comparable. Its
+  constructor is ->name-sym. Fields are read as locals inside its methods."
+  [original-ns def-kind name-sym fields invariants {methods* :methods :keys [computed-fields ctor-meta compute-valAt compare-self] :as opt}]
+  (assert (symbol? name-sym))
+  (let [->ctor (symbol (str "->" name-sym))
+        maker (with-meta (or (:maker-name opt) (symbol (str name-sym "-maker")))
+                         ctor-meta)
+        ;; qualified so update-* macros expand to the maker in the defining namespace
+        qmaker (symbol (-> *ns* ns-name name) (name maker))
+        pred (or (:pred-name opt) (symbol (str name-sym "?")))
+        this (gensym 'this)
+        that (gensym 'that)
+        gs (gensym 'gs)
+        k (gensym 'k)
+        else* (gensym 'else)
+        acc (gensym 'acc)
+        ax (gensym 'x)
+        ay (gensym 'y)
+        meta-field '_meta
+        assertions (map #(do `(assert ~% [~@fields])) invariants)
+        ;; Scittle's deftype does not implement protocols for a type with a field named
+        ;; `type`, so such a field is named `type__` in the deftype. Keys and the
+        ;; maker's arguments keep the field's name.
+        slot (fn [fld] (if (= 'type fld) 'type__ fld))
+        ;; The value of field fld of obj: the local when obj is this, a computed
+        ;; lookup when there is one, and otherwise a field access.
+        field-of (fn [obj fld]
+                   (cond
+                     (contains? compute-valAt (keyword fld)) ((eval (get compute-valAt (keyword fld))) obj)
+                     (= obj this) (symbol (str (slot fld)))
+                     :else (list '. obj (symbol (str "-" (slot fld))))))]
+    `(do
+       (declare ~maker)
+       (deftype ~name-sym [~@(map slot fields) ~meta-field]
+         ~'IEquiv
+         (~'-equiv [~this ~that]
+           (boolean (and (instance? ~name-sym ~that)
+                         ~@(for [f fields]
+                             `(= ~(field-of this f) ~(field-of that f))))))
+         ~'IHash
+         (~'-hash [~this] (hash [~@(map #(field-of this %) fields)]))
+         ~'IMeta
+         (~'-meta [~this] ~meta-field)
+         ~'IWithMeta
+         (~'-with-meta [~this ~gs] (~->ctor ~@(map #(field-of this %) fields) ~gs))
+         ~'ILookup
+         ;; Like the JVM version, a key that is not a field throws, even with a default.
+         (~'-lookup [~this ~k]
+           (case ~k
+             ~@(mapcat (fn [f] [(keyword f) (field-of this f)]) fields)
+             (throw (ex-info (str "lookup on " '~name-sym " " ~k) {}))))
+         (~'-lookup [~this ~k ~else*]
+           (case ~k
+             ~@(mapcat (fn [f] [(keyword f) (field-of this f)]) fields)
+             (throw (ex-info (str "lookup on " '~name-sym " " ~k) {}))))
+         ~'IAssociative
+         ;; Like the JVM version, a field key rebuilds the value, and not reconstructed when unchanged.
+         (~'-assoc [~this ~k ~gs]
+           (case ~k
+             ~@(mapcat (fn [f]
+                         [(keyword f)
+                          `(if (identical? ~gs ~(field-of this f))
+                             ~this
+                             (~maker ~@(map (fn [f'] (if (= f f') gs (field-of this f'))) fields)
+                                     ~(field-of this meta-field)))])
+                       fields)
+             (throw (ex-info (str "assoc on " '~name-sym " " ~k) {}))))
+         ~'IComparable
+         (~'-compare [~this ~that]
+           (if (= ~this ~that)
+             0
+             (if (instance? ~name-sym ~that)
+               (reduce (fn [~acc [~ax ~ay]] (if (zero? ~acc) (compare ~ax ~ay) ~acc)) 0
+                       [~@(for [f fields
+                                :let [coerce (get compare-self f 'identity)]]
+                            `[(~coerce ~(field-of this f)) (~coerce ~(field-of that f))])])
+               (compare (str (type ~this)) (str (type ~that))))))
+         ~@methods*)
+       (swap! ~(symbol (str original-ns) (str "all-" def-kind "s")) conj '~name-sym)
+       (defn ~pred [a#] (instance? ~name-sym a#))
+       (let [gcompute-valAt# ~compute-valAt]
+         (defmacro ~(symbol (str "update-" (name name-sym)))
+           [this# & cases#]
+           (update-deftype-maker '~qmaker gcompute-valAt# '~fields '~meta-field '~name-sym this# cases#)))
+       (defn ~maker
+         ([~@fields]
+          (let [~@computed-fields]
+            ~@assertions
+            (~->ctor ~@fields nil)))
+         ([~@fields meta#]
+          (let [~@computed-fields]
+            ~@assertions
+            (~->ctor ~@fields meta#)))))))
+
+))
+
+(defmacro mk
+  "Defines the type `name-sym` of kind `def-kind` unless it is already defined. The
+  JVM expansion is a deftype with its annotations; the Scittle expansion is a
+  deftype implementing the ClojureScript protocols."
+  [original-ns def-kind name-sym fields invariants & {:keys [methods computed-fields maker-name] :as opts}]
   (when-not (resolve name-sym)
-    (let [unannotated-fields (loop [out []
-                                    fields (seq fields)]
-                               (if (nil? fields)
-                                 out
-                                 (let [fst (first fields)]
-                                   (if (keyword? fst)
-                                     (recur out (nnext fields))
-                                     (recur (conj out fst) (next fields))))))]
-      `(t/tc-ignore
-         (ann-record ~name-sym ~fields
-                     ~@(when maker-name [:maker-name maker-name]))
-         (env-utils/invalidate-parsed-types!)
-         ~(emit-deftype original-ns def-kind name-sym unannotated-fields invariants opts)))))
+    (let [unannotated-fields (unannotated-field-names fields)]
+      #?(:scittle (emit-deftype-scittle original-ns def-kind name-sym unannotated-fields invariants opts)
+         :default `(t/tc-ignore
+                    (ann-record ~name-sym ~fields
+                                ~@(when maker-name [:maker-name maker-name]))
+                    (env-utils/invalidate-parsed-types!)
+                    ~(emit-deftype original-ns def-kind name-sym unannotated-fields invariants opts))))))
+
 
 (defmacro defspecial [name]
   (let [all-entries (symbol (str "all-" name "s"))]
@@ -319,37 +438,19 @@
 (defspecial object)
 (defspecial path)
 
-)
-
 (t/ann typed-ns-opts [t/Any -> t/Any])
 (defn typed-ns-opts [ns]
   (-> ns meta :core.typed))
 
 (t/ann demunge-ns [(t/U t/Sym t/Str) -> t/Sym])
 (defn demunge-ns [nsym]
-  (symbol (repl/demunge (str nsym))))
-
-(t/tc-ignore
-;; multimethods for dispatching on special forms like (do ::special-form ::foobar ...)
-(defn internal-dispatch-val [expr]
-  (:form (second (:statements expr))))
-
-
-(defmacro special-do-op
-  "Define a multimethod that takes an expr and an expected type
-  and dispatches on the second statement"
-  [kw nme]
-  `(defmulti ~nme (fn [expr# _expected# _opts#] (internal-dispatch-val expr#))))
-
-(defn internal-form? [expr kw]
-  (= kw (:form (first (:statements expr)))))
-
-(defn ns? [n]
-  (instance? clojure.lang.Namespace n))
+  (-> nsym
+      str
+      #?@(:scittle [] :default [repl/demunge])
+      symbol))
 
 (def expr-type ::expr-type)
 
-(t/ann tc-warning [t/Any t/Any :-> nil])
 (defn tc-warning [msg opts]
   {:pre [(map? opts)]}
   (let [env (::uvs/current-env opts)]
@@ -361,7 +462,42 @@
              "): " msg))
       (flush))))
 
-(defn- trace? [] (= "true" (#?(:cljr System.Environment/GetEnvironmentVariable :default System/getProperty) "typed.cljc.checker.utils.trace")))
+(defn- trace? []
+  #?(:scittle false
+     :default (= "true" (#?(:cljr System.Environment/GetEnvironmentVariable :default System/getProperty) "typed.cljc.checker.utils.trace"))))
+
+(defmacro trace-when-let [p ss opts]
+  (when (trace?)
+    `(let [opts# ~opts]
+       (when (::uvs/trace opts#)
+         (when-let ~p
+           (println 
+             "TRACE: "
+             " "
+             (get-in opts# [::uvs/current-env :line])
+             ~ss))))))
+
+(defn internal-dispatch-val [expr]
+  (:form (second (:statements expr))))
+
+(defn internal-form? [expr kw]
+  (= kw (:form (first (:statements expr)))))
+
+#?(:cljs nil :default (t/tc-ignore
+;; multimethods for dispatching on special forms like (do ::special-form ::foobar ...)
+
+
+(defmacro special-do-op
+  "Define a multimethod that takes an expr and an expected type
+  and dispatches on the second statement"
+  [kw nme]
+  `(defmulti ~nme (fn [expr# _expected# _opts#] (internal-dispatch-val expr#))))
+
+(defn ns? [n]
+  (instance? clojure.lang.Namespace n))
+
+(t/ann tc-warning [t/Any t/Any :-> nil])
+
 
 (defmacro trace [ss opts]
   (when (trace?)
@@ -384,16 +520,7 @@
              (get-in opts# [::uvs/current-env :line])
              ~ss))))))
 
-(defmacro trace-when-let [p ss opts]
-  (when (trace?)
-    `(let [opts# ~opts]
-       (when (::uvs/trace opts#)
-         (when-let ~p
-           (println 
-             "TRACE: "
-             " "
-             (get-in opts# [::uvs/current-env :line])
-             ~ss))))))
+)) ;; not :cljs + tc-ignore
 
 (defn pad-right
   "Pad s with v until length cnt."
@@ -404,7 +531,8 @@
   (concat s
           (repeat (- cnt (count s)) v)))
 
-(defn core-typed-ns-meta 
+#?(:cljs nil :default (t/tc-ignore
+(defn core-typed-ns-meta
   "Returns the :core.typed entry in the given namespace's
   metadata"
   [ns]
@@ -423,7 +551,4 @@
 (defn should-runtime-infer-ns?
   [ns]
   (ns-has-feature? ns :runtime-infer))
-
-(defn expr->checker [expr]
-  (get-in expr ))
-)
+)) ;; not :cljs

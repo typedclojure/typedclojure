@@ -20,6 +20,7 @@
             [typed.cljs.runtime.env :as cljs-env]))
 
 ;; copied to typed.clj.runtime.env, clojure.core.typed.type-contract
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
 (def clojure :clojure.core.typed.current-impl/clojure)
 ;; copied to typed.cljs.runtime.env
 (def clojurescript ::clojurescript)
@@ -37,8 +38,6 @@
 ;; :cljs = ::clojurescript
 ;; :cljr = ::cljr
 ;; :unknown = ::unknown
-#?(:cljs :ignore
-:default
 (defmacro impl-case [opts & {clj-case :clojure cljs-case :cljs cljr-case :cljr unknown :unknown :as opt}]
   (let [bad (set/difference (set (keys opt)) #{:clojure :cljs :cljr :unknown})
         _ (assert (empty? bad) (str "Incorrect cases to impl-case: " (pr-str bad)))
@@ -56,7 +55,6 @@
             `(throw (ex-info (str "No case matched for impl-case: " ~gimpl
                                   " " ^:typed.clojure/ignore (-> ~gopts keys vec))
                              {})))))))
-)
 
 
 ;; copied to typed.clj{s}.runtime.env
@@ -305,8 +303,9 @@
 (def cljs-checker-atom cljs-env/cljs-checker-atom)
 
 (defn cljs-checker []
-  {:post [#?(:clj (instance? clojure.lang.IAtom %)
-             :cljs (instance? Atom %))]}
+  {:post #?(:scittle [(satisfies? IAtom %)]
+            :cljs [(instance? Atom %)]
+            :default [(instance? clojure.lang.IAtom %)])}
   cljs-checker-atom)
 
 (defn implementation-specified? [opts]
@@ -367,7 +366,7 @@
           (str (.sym var)))))
 
 #?(:cljs :ignore :default
-(defn Class->symbol [^#?(:cljr Type :clj Class) cls]
+(defn Class->symbol [^#?(:cljr Type :default Class) cls]
   {:pre [(class? cls)]
    :post [(simple-symbol? %)]}
   (symbol (#?(:cljr .FullName :clj .getName) cls))))

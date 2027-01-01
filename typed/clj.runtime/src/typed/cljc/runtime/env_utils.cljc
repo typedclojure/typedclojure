@@ -18,6 +18,7 @@
 (defn random-uuid []
   #?(:clj (java.util.UUID/randomUUID) ;;clojure 1.10 support
      :cljr (System.Guid/NewGuid)
+     :scittle (clojure.core/random-uuid)
      :default (throw (ex-info "TODO random-uuid" {}))))
 
 (defonce ^{:doc "Internal use only"} ^:no-doc parsed-types-invalidation-id (atom (str (random-uuid))))
@@ -31,15 +32,15 @@
   "Manual bound-fn"
   [f]
   (let [this-invalidation-id (volatile! @parsed-types-invalidation-id)
-        def-ns-vol (volatile! (#?(:cljr identity :default SoftReference.) *ns*))
+        def-ns-vol (volatile! (#?(:cljr identity :scittle identity :default SoftReference.) *ns*))
         ->f-delay (fn [] (delay (f)))
         ;;global cache
         d (atom (->f-delay))
         id (gensym)]
     (fn [{::keys [type-cache] :as _opts}]
       (when-some [^#?(:cljr Object :default SoftReference) sr @def-ns-vol]
-        (when-some [def-ns #?(:cljr sr :default (.get sr))]
-          (assert (instance? clojure.lang.Namespace def-ns))
+        (when-some [def-ns #?(:cljr sr :scittle sr :default (.get sr))]
+          #?(:scittle nil :default (assert (instance? clojure.lang.Namespace def-ns)))
           (if (identical? def-ns (find-ns (ns-name def-ns)))
             (if type-cache
               (force @(or (get @type-cache id)
@@ -74,5 +75,5 @@
 (defn force-type [v opts]
   (let [res (force (if (fn? v) (v opts) v))]
     (assert (not (or (delay? res) (fn? res)))
-            (class res))
+            #?(:scittle (type res) :default (class res)))
     res))

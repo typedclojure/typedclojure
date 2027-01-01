@@ -7,7 +7,7 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.check.utils
-  (:require [clojure.core.typed :as t]
+  (:require #?(:scittle [typed.scittle :as t] :default [clojure.core.typed :as t])
             [typed.cljc.checker.object-rep :as obj]
             [typed.cljc.checker.utils :as u]
             [typed.clj.checker.analyze-clj :as ana]
@@ -34,7 +34,9 @@
             [clojure.core.typed.ast-utils :as ast-u]
             [clojure.set :as set]
             [clojure.string :as str])
-  (:import (clojure.lang MultiFn)))
+  #?(:clj (:import (clojure.lang MultiFn))))
+
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
 
 ;(t/ann expr-ns [Any t/Any -> t/Sym])
 (defn expr-ns [expr opts]
@@ -119,30 +121,40 @@
   (or expected
       (r/ret (r/TCError-maker))))
 
-;[Type -> '[Type (Seqable t/Sym) (Seqable F) (Seqable (U Bounds Regex)) (Option (U :Poly :PolyDots))]
-; Opts
-; -> Type]
+;[Type Opts -> '{:body Type :frees (Option (Seqable F)) :bnds (Option (Seqable (U Bounds Regex)))
+;                  :kind (Option (U :Poly :PolyDots)) :opts Opts}]
 (defn unwrap-poly
-  "Return a pair vector of the instantiated body of the possibly polymorphic
-  type and the names used"
+  "Instantiate the possibly polymorphic type t with fresh type variables. Returns a map:
+  :body   the instantiated body
+  :frees  the fresh type variables, or nil if t is not polymorphic
+  :bnds   their bounds, or nil if t is not polymorphic
+  :kind   :Poly, :PolyDots, or nil if t is not polymorphic
+  :opts   opts with the type variables in scope under their original (user-facing) names,
+          bound to their bounds. Use :opts for checking :body, not the outer opts."
   [t opts]
   {:pre [(r/Type? t)]
-   :post [((con/hvector-c? r/Type? 
-                           (some-fn nil? (con/every-c? r/F?))
-                           (some-fn nil? (con/every-c? (some-fn r/Bounds? r/Regex?)))
-                           (some-fn nil? #{:Poly :PolyDots})) %)]}
-  (cond
-    (r/Poly? t) (let [new-nmes (c/Poly-fresh-symbols* t)
-                      new-frees (mapv r/make-F new-nmes)
-                      bnds (c/Poly-bbnds* new-nmes t opts)
-                      opts (free-ops/with-bounded-frees opts new-nmes bnds)]
-                  [(c/Poly-body* new-nmes t opts) new-frees bnds :Poly])
-    (r/PolyDots? t) (let [new-nmes (c/PolyDots-fresh-symbols* t)
-                          new-frees (mapv r/make-F new-nmes)
-                          bnds (c/PolyDots-bbnds* new-nmes t opts)
-                          opts (free-ops/with-bounded-frees opts new-nmes bnds)]
-                      [(c/PolyDots-body* new-nmes t opts) new-frees bnds :PolyDots])
-    :else [t nil nil nil]))
+   :post [(map? %)
+          (r/Type? (:body %))
+          ((some-fn nil? (con/every-c? r/F?)) (:frees %))
+          ((some-fn nil? (con/every-c? (some-fn r/Bounds? r/Regex?))) (:bnds %))
+          ((some-fn nil? #{:Poly :PolyDots}) (:kind %))]}
+  (let [poly? (or (r/Poly? t) (r/PolyDots? t))
+        {:keys [names bbnds body]} (cond
+                                     (r/Poly? t) (c/Poly-open* t opts)
+                                     (r/PolyDots? t) (c/PolyDots-open* t opts)
+                                     :else nil)
+        frees (when poly? (mapv r/make-F names))
+        ;; scope the fresh variables under their original names, for users of the body
+        opts (if poly?
+               (free-ops/with-free-mappings opts
+                 (zipmap (map r/F-original-name frees)
+                         (map #(hash-map :F %1 :bnds %2) frees bbnds)))
+               opts)]
+    {:body (if poly? body t)
+     :frees frees
+     :bnds (when poly? bbnds)
+     :kind (cond (r/Poly? t) :Poly (r/PolyDots? t) :PolyDots)
+     :opts opts}))
 
 (def not-special :default)
 
@@ -195,11 +207,14 @@
               opts))
       (err/tc-delayed-error (str "Method or field symbol " sym " does not resolve to a type") opts)))
 
+#?(:clj
 ;[t/Sym Boolean -> (Option Type)]
 (defn- symbol->PArray [sym nilable? opts]
   {:pre [(symbol? sym)
          (boolean? nilable?)]
-   :post [((some-fn nil? r/PrimitiveArray?) %)]}
+   :post [((some-fn nil? #?(:scittle any? :default r/PrimitiveArray?)) %)]}
+  #?(:scittle (throw (ex-info "Primitive array types are not supported under Scittle" {:sym sym}))
+  :default
   (let [s (str sym)]
     (when (str/ends-with? s "<>")
       (let [^String s-nosuffix (apply str (drop-last 2 s))]
@@ -211,7 +226,10 @@
                             (resolve (symbol s-nosuffix)))
                       _ (assert (class? c) s-nosuffix)]
                   c)]
-          (r/PrimitiveArray-maker c t t))))))
+          (r/PrimitiveArray-maker c t t)))))))
+)
+
+#?(:clj (do
 
 ;[clojure.reflect.Field - Type]
 (defn Field->Type [{:keys [type flags] :as field} opts]
@@ -260,10 +278,7 @@
                    %)))
 
     (r/Poly? expected)
-    (let [names (c/Poly-fresh-symbols* expected)
-          bbnds (c/Poly-bbnds* names expected opts)
-          opts (free-ops/with-bounded-frees opts names bbnds)
-          body (c/Poly-body* names expected opts)
+    (let [{:keys [names bbnds body opts]} (c/Poly-open* expected opts)
           body (extend-method-expected target-type body opts)]
       (c/Poly* names
                bbnds
@@ -272,10 +287,7 @@
                opts))
 
     (r/PolyDots? expected)
-    (let [names (c/PolyDots-fresh-symbols* expected)
-          bbnds (c/PolyDots-bbnds* names expected opts)
-          opts (free-ops/with-bounded-frees opts names bbnds)
-          body (c/PolyDots-body* names expected opts)
+    (let [{:keys [names bbnds body opts]} (c/PolyDots-open* expected opts)
           body (extend-method-expected target-type body opts)]
       (c/PolyDots* names 
                    bbnds
@@ -535,7 +547,7 @@
    :post [((some-fn nil? class?) %)]}
   (cond
     (r/RClass? t) (r/RClass->Class t)
-    (r/Value? t) (class (:val t))))
+    (r/Value? t) (#?(:scittle clojure.core/type :default class) (:val t))))
 
 (defn should-rewrite? [{::vs/keys [in-check-form can-rewrite] :as opts}]
   (and in-check-form can-rewrite))
@@ -612,3 +624,5 @@
 
 (defn maybe-map->TCResult [m opts]
   (some-> m map->TCResult opts))
+
+)) ;; :clj

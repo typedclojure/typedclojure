@@ -27,8 +27,10 @@
             [typed.clj.analyzer.utils :as ju]
             #?(:clj [io.github.frenchy64.fully-satisfies.requiring-resolve :refer [requiring-resolve]])
             #?(:clj [io.github.frenchy64.fully-satisfies.safe-locals-clearing :refer [delay]]))
-  (:import [clojure.lang IObj RT Var Compiler]))
+  #?@(:cljs [] :default [(:import [clojure.lang IObj RT Var Compiler])]))
 
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
+#?(:cljs nil :default (do
 (set! *warn-on-reflection* true)
 
 (def specials
@@ -707,3 +709,4 @@
    ::ana/var->sym var->sym
    ::ana/resolve-sym resolve-sym
    })
+))

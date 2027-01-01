@@ -8,7 +8,7 @@
 
 (ns ^:typed.clojure ^:no-doc typed.clj.checker.subtype
   "Use [[subtype?]] to check if s <: t, and [[subtype-proposition?]] for filters."
-  (:refer-clojure :exclude [every? #?(:clj requiring-resolve) repeatedly some])
+  (:refer-clojure :exclude [every? #?(:clj requiring-resolve) repeatedly some #?@(:scittle [class?])])
   (:require [clojure.core.typed.coerce-utils :as coerce]
             [clojure.core.typed.current-impl :as impl]
             [clojure.core.typed.errors :as err]
@@ -36,12 +36,13 @@
                                         Protocol JSObj B F Top NotType SymbolicClosure
                                         TopKwArgsSeq TopHSequential MergeType Wildcard MatchType
                                         GetType JSNumber FnIntersection JSBoolean JSSymbol JSString JSNull JSUndefined
-                                        Regex CountRange Instance DataType Result PrimitiveArray TypeFn
+                                        Regex CountRange Instance DataType Result TypeFn
                                         Satisfies HSet Value Union Name Unchecked TCError TypeOf
                                         CLJSInteger Mu TopFunction Function DottedPretype Scope JSNominal KwArgs
-                                        KwArgsSeq HSequential KwArgsArray ArrayCLJS JSObject)))
+                                        KwArgsSeq HSequential KwArgsArray ArrayCLJS JSObject)
+           #?(:clj (typed.cljc.checker.type_rep PrimitiveArray))))
 
-(set! *warn-on-reflection* true)
+#?(:clj (set! *warn-on-reflection* true))
 
 (defn ^:private gen-repeat [times repeated]
   (reduce into [] (repeat times repeated)))
@@ -177,7 +178,7 @@
       (ind/infer X Y S T R opts))))
 
 (declare protocol-extenders
-         subtype-datatypes-or-records subtype-Result subtype-PrimitiveArray
+         subtype-datatypes-or-records subtype-Result #?@(:scittle [] :default [subtype-PrimitiveArray])
          subtype-CountRange subtype-TypeFn subtype-RClass subtype-rclass-or-datatype-with-protocol
          subtype-datatype-rclass subtype-TApp
          subtype-Satisfies has-Type-kind?)
@@ -328,7 +329,7 @@
                                (assoc ::vs/type-errors type-errors)
                                (assoc ::sub-current-seen A)
                                (into (select-keys (:opts s) [::vs/lexical-env]))))
-               (catch clojure.lang.ExceptionInfo e
+               (catch #?(:scittle :default :default clojure.lang.ExceptionInfo) e ; non-ex-info is rethrown below either way
                  ;(prn e) ;;tmp
                  (when-not (-> e ex-data err/tc-error?)
                    (throw e))))
@@ -588,6 +589,8 @@
                   (report-not-subtypes {:cat s-types} {:cat t-types}))))))))))
 
 (defn subtype-heterogeneous-map [A s t opts]
+  {:pre [(r/HeterogeneousMap? s)
+         (r/HeterogeneousMap? t)]}
   (let [; convention: prefix things on left with l, right with r
         ltypes (:types s)
         labsent (:absent-keys s)
@@ -653,6 +656,7 @@
   {:pre [(r/Union? s)]}
   (let [good? (if false #_(and check-threadpool (< 1 (count types)))
                 #?(:cljr (err/nyi-error "TODO CLR parallelism")
+                   :scittle (err/nyi-error "TODO Scittle parallelism")
                    :default
                    (let [fs (mapv (fn [s] (fn [] (subtypeA* A s t opts))) types)
                          bs (get-thread-bindings)]
@@ -694,7 +698,7 @@
   (let [opts (assoc opts ::sub-current-seen A)]
     (subtypeA* A (c/unfold s opts) t opts)))
 
-(defonce unknown-result (Object.))
+(defonce unknown-result #?(:scittle (js-obj) :default (Object.)))
 
 (defprotocol SubtypeA*SameProtocol
   "When (identical? (class s) (class t))"
@@ -747,14 +751,14 @@
 
   AssocType
   (subtypeA*-same [s ^AssocType t A opts]
-    (if (AND (r/F? (.target s))
-             (r/F? (.target t))
-             (not (.dentries s))
-             (not (.dentries t)))
-      (if (= (.target s) (.target t))
+    (if (AND (r/F? (:target s))
+             (r/F? (:target t))
+             (not (:dentries s))
+             (not (:dentries t)))
+      (if (= (:target s) (:target t))
         (subtypeA* A
-                   (assoc-u/assoc-pairs-noret (c/-complete-hmap {} opts) (.entries s) opts)
-                   (assoc-u/assoc-pairs-noret (c/-complete-hmap {} opts) (.entries t) opts)
+                   (assoc-u/assoc-pairs-noret (c/-complete-hmap {} opts) (:entries s) opts)
+                   (assoc-u/assoc-pairs-noret (c/-complete-hmap {} opts) (:entries t) opts)
                    opts)
         (report-not-subtypes s t))
       unknown-result))
@@ -782,7 +786,9 @@
   Instance (subtypeA*-same [s t A opts] (subtype-RClass A s t opts))
   DataType (subtypeA*-same [s t A opts] (subtype-datatypes-or-records A s t opts))
   Result (subtypeA*-same [s t A opts] (subtype-Result A s t opts))
+  #?@(:scittle [] :default [
   PrimitiveArray (subtypeA*-same [s t A opts] (subtype-PrimitiveArray A s t opts))
+  ])
   TypeFn (subtypeA*-same [s t A opts] (subtype-TypeFn A s t opts))
   HSet (subtypeA*-same [s t A opts] (subtype-HSet A s t))
   HeterogeneousMap (subtypeA*-same [s t A opts] (subtype-heterogeneous-map A s t opts))
@@ -808,11 +814,11 @@
   Protocol
   (subtypeA*-same
     [s ^Protocol t A opts]
-    (let [var1 (.the-var s)
-          variances* (.variances s)
-          poly1 (.poly? s)
-          var2 (.the-var t)
-          poly2 (.poly? t)]
+    (let [var1 (:the-var s)
+          variances* (:variances s)
+          poly1 (:poly? s)
+          var2 (:the-var t)
+          poly2 (:poly? t)]
       ;(prn "protocols subtype" s t)
       (when (AND (= var1 var2)
                  (every?' (fn _prcol-variance [v l r]
@@ -841,8 +847,8 @@
   (subtypeA*-same
     [s ^JSObj t A opts]
     (let [; convention: prefix things on left with l, right with r
-          ltypes (.types s)
-          rtypes (.types t)]
+          ltypes (:types s)
+          rtypes (:types t)]
       (when (every? (fn [[k rt]]
                       (when-let [lt (get ltypes k)]
                         (subtypeA* A lt rt opts)))
@@ -884,7 +890,7 @@
 
   HSequential
   (subtypeA*-same [s ^HSequential t A opts]
-    (when (r/compatible-HSequential-kind? (.kind s) (.kind t))
+    (when (r/compatible-HSequential-kind? (:kind s) (:kind t))
       (subtype-compatible-HSequential A s t opts)))
 )
 
@@ -925,13 +931,13 @@
   (subtypeA*-for-s
     [s t A opts]
     (if (r/RClass? t)
-      (if (= 'clojure.lang.IPersistentMap (.the-class ^RClass t))
-        (let [target (.target s)
-              entries (.entries s)
-              dentries (.dentries s)
+      (if (= 'clojure.lang.IPersistentMap (:the-class t))
+        (let [target (:target s)
+              entries (:entries s)
+              dentries (:dentries s)
               ; (Map xx yy)
-              [l r] (.poly? ^RClass t)
-              the-class (.the-class ^RClass t)
+              [l r] (:poly? t)
+              the-class (:the-class t)
               ; _ (when-not (nil? dentries) (err/nyi-error (pr-str "NYI subtype of dentries AssocType " s) opts))
               ]
           (if (and (subtypeA* A target t opts)
@@ -942,17 +948,17 @@
             A
             (report-not-subtypes s t)))
         (report-not-subtypes s t))
-      (if (r/F? (.target s)) ; avoids infinite expansion because associng an F is a fixed point
+      (if (r/F? (:target s)) ; avoids infinite expansion because associng an F is a fixed point
         (let [bnds (free-ops/free-with-name-bnds (-> s .target :name) opts)
               _ (assert bnds
                         (str "Bounds not found for free variable: " (-> s .target :name)))]
           (if (subtypeA* A (:upper-bound bnds) t opts)
             (subtypeA* A
-                       (assoc-u/assoc-pairs-noret (c/-complete-hmap {} opts) (.entries s) opts)
+                       (assoc-u/assoc-pairs-noret (c/-complete-hmap {} opts) (:entries s) opts)
                        t
                        opts)
             (report-not-subtypes s t)))
-        (if-let [s-or-n (assoc-u/assoc-pairs-noret (.target s) (.entries s) opts)]
+        (if-let [s-or-n (assoc-u/assoc-pairs-noret (:target s) (:entries s) opts)]
           (subtypeA* A s-or-n t opts)
           (report-not-subtypes s t)))))
 
@@ -967,7 +973,7 @@
       A
       (when (impl/checking-clojure? opts)
         ;; hack for FnIntersection <: clojure.lang.IFn
-        (subtypeA* A (c/RClass-of clojure.lang.IFn opts) t opts))))
+        (subtypeA* A (c/RClass-of 'clojure.lang.IFn opts) t opts))))
 
   RClass
   (subtypeA*-for-s [s t A opts]
@@ -981,7 +987,7 @@
 
       ;; handles classes with FnIntersection ancestors
       (r/FnIntersection? t)
-      (if (= 'clojure.lang.Var (.the-class s))
+      (if (= 'clojure.lang.Var (:the-class s))
         ;; Var doesn't actually have an FnIntersection ancestor,
         ;; but this case simulates it.
         (let [args (:poly? s)
@@ -989,7 +995,7 @@
               _ (when-not (= 1 (count args))
                   (err/int-error
                    (str "clojure.lang.Var takes 1 argument, "
-                        "given " (count (.poly? s)))
+                        "given " (count (:poly? s)))
                    opts))]
           (subtypeA* A read-type t opts))
 
@@ -1020,9 +1026,11 @@
               (r/Satisfies? t))
           (subtype-rclass-or-datatype-with-protocol A s t opts)))
 
+  #?@(:scittle [] :default [
   PrimitiveArray
   (subtypeA*-for-s [s t A opts]
     (subtypeA* A (c/upcast-PrimitiveArray s opts) t opts))
+  ])
 
   typed.cljc.checker.type_rep.JSNull
   (subtypeA*-for-s [s t A opts] (subtypeA* A r/-nil t opts))
@@ -1047,13 +1055,13 @@
       A
 
       :else
-      (let [sval (.val s)]
+      (let [sval (:val s)]
         (impl/impl-case opts
          :clojure (if (nil? sval)
                     ; this is after the nil <: Protocol case, so just add non-protocol ancestors here
                     (subtypeA* A (r/make-ExactCountRange 0) t opts)
                     (subtypeA* A
-                               (c/In (cons (c/RClass-of (class sval) opts)
+                               (c/In (cons (c/RClass-of (#?(:scittle type :default class) sval) opts)
                                            (cond
                                              ;keyword values are functions
                                              (keyword? sval) [(c/keyword->Fn sval opts)]
@@ -1107,11 +1115,11 @@
   Poly
   (subtypeA*-for-s [s ^Poly t A opts]
     (if (r/-Poly? t)
-      (when (AND (= :PolyDots (.kind s))
-                 (= :PolyDots (.kind t))
-                 (= (.nbound s) (.nbound t)))
+      (when (AND (= :PolyDots (:kind s))
+                 (= :PolyDots (:kind t))
+                 (= (:nbound s) (:nbound t)))
         (let [;instantiate both sides with the same fresh variables
-              names (vrepeatedly (.nbound s) #(gensym "Poly-for-s"))
+              names (vrepeatedly (:nbound s) #(gensym "Poly-for-s"))
               bbnds1 (c/PolyDots-bbnds* names s opts)
               bbnds2 (c/PolyDots-bbnds* names t opts)
               b1 (c/PolyDots-body* names s opts)
@@ -1119,7 +1127,7 @@
           (when (= bbnds1 bbnds2)
             (subtypeA* A b1 b2 (free-ops/with-bounded-frees opts names bbnds1)))))
       (if (OR ;use unification to see if we can use the Poly type here
-              (case (.kind s) 
+              (case (:kind s) 
                 :Poly (let [names (c/Poly-fresh-symbols* s)
                             bnds (c/Poly-bbnds* names s opts)
                             opts (free-ops/with-bounded-frees opts names bnds)
@@ -1214,6 +1222,11 @@
 
 ;;TODO replace hardcoding cases for unfolding Mu? etc. with a single case for unresolved types.
 ;;[(t/Set '[Type Type]) Type Type -> (t/Nilable (t/Set '[Type Type]))]
+(defn- obj-class
+  "The class of x, or its type under Scittle, which has no .getClass."
+  [^Object x]
+  (#?(:cljr .GetType :scittle type :default .getClass) x))
+
 (defn ^:private subtypeA* [A s t opts]
   {:pre [(r/AnyType? s)
          (r/AnyType? t)]
@@ -1221,7 +1234,7 @@
    ;:post [(or (set? %) (nil? %))]
    }
   ;(prn "subtypeA*" s t)
-  (u/trace (str (pr-str s) " < " (pr-str t)) opts)
+  #?(:clj (u/trace (str (pr-str s) " < " (pr-str t)) opts)) ; JVM-only debug trace
   (let [subtypeA* (fn
                     ([A s t] (subtypeA* A s t opts))
                     ([A s t opts] (subtypeA* A s t opts)))]
@@ -1235,7 +1248,7 @@
           (contains? A [s t]))
     A
     (let [A (conj A [s t])
-          short-circuit-same (if (identical? (#?(:cljr .GetType :default .getClass) ^Object s) (#?(:cljr .GetType :default .getClass) ^Object t))
+          short-circuit-same (if (identical? (obj-class s) (obj-class t))
                                (subtypeA*-same s t A opts)
                                unknown-result)]
       ;(prn "short-circuit-same" short-circuit-same)
@@ -1380,6 +1393,8 @@
               (c/DataType-with-unknown-params name opts)))))
 
 
+#?(:scittle (defn- class? [_] (throw (ex-info "class? is not supported under Scittle" {}))))
+
 (defn protocol-extenders [p opts]
   {:pre [(r/Protocol? p)]
    :post [(every? r/Type? %)]}
@@ -1389,13 +1404,13 @@
                  (cond
                    (class? ext) (c/RClass-of-with-unknown-params ext opts)
                    (nil? ext) r/-nil
-                   :else (throw (Exception. (str "What is this?" ext))))))
+                   :else (throw (#?(:scittle js/Error. :default Exception.) (str "What is this?" ext))))))
     :cljs (let [exts ((requiring-resolve 'typed.clj.checker.analyze-cljs/extenders) (:the-var p))]
             (for [ext exts]
               (cond
                 (symbol? ext) (resolve-JS-reference ext opts)
                 (nil? ext) r/-nil
-                :else (throw (Exception. (str "What is this?" ext))))))))
+                :else (throw (#?(:scittle js/Error. :default Exception.) (str "What is this?" ext))))))))
 
 ;[(IPersistentSet '[Type Type]) (t/Seqable Type) (t/Seqable Type) (Option Type)
 ;  -> (IPersistentSet '[Type Type])]
@@ -1785,6 +1800,8 @@
 
 (defn subtype-TApp
   [A s t opts]
+  {:pre [(r/TApp? s)
+         (r/TApp? t)]}
   (let [s (update s :rator c/fully-resolve-type opts)
         t (update t :rator c/fully-resolve-type opts)
         _ (assert (= (:rator s) (:rator t)))]
@@ -1808,7 +1825,7 @@
                     (count (:rands t)))
                  (every?' (fn [variance bnd s t]
                             (when-not (r/Bounds? bnd)
-                              (err/nyi-error (str "TypeFn bounds " (class bnd)) opts))
+                              (err/nyi-error (str "TypeFn bounds " #?(:scittle (type bnd) :default (class bnd))) opts))
                             (let [{:keys [lower-bound upper-bound]} bnd
                                   chk (fn [s t]
                                         (and (subtypeA* A lower-bound s opts)
@@ -1853,9 +1870,12 @@
                                  sbnds))
       (report-not-subtypes S T))))
 
+#?(:scittle nil :default
 (defn subtype-PrimitiveArray
   [A s t opts]
-  (if (and ;(= (.jtype s) (.jtype t))
+  {:pre [(r/PrimitiveArray? s)
+         (r/PrimitiveArray? t)]}
+  (if (and ;(= (:jtype s) (:jtype t))
            ;contravariant
            (subtypeA* A
                       (:input-type t)
@@ -1868,7 +1888,7 @@
                       opts))
     A
     (report-not-subtypes s t)))
-
+)
 
 (defn ^:private subtype-rclass-or-datatype-with-protocol
   [A s t opts]
@@ -1883,13 +1903,15 @@
                  (r/DataType? s) :DataType
                  :else (err/int-error (str "what is this? " s) opts))
         ;first try and find the datatype in the protocol's extenders
-        in-protocol-extenders? (boolean
-                                 (seq
-                                   (sequence
-                                     (comp (filter class?)
-                                           (map coerce/Class->symbol)
-                                           (filter #{(:the-class s)}))
-                                     (c/Protocol-normal-extenders t opts))))
+        in-protocol-extenders? (impl/impl-case opts
+                                 :clojure (boolean
+                                            (seq
+                                              (sequence
+                                                (comp (filter class?)
+                                                      (map coerce/Class->symbol)
+                                                      (filter #{(:the-class s)}))
+                                                (c/Protocol-normal-extenders t opts))))
+                                 :cljs (err/nyi-error "Protocol extenders under ClojureScript" opts))
         relevant-ancestor (some (fn [p] 
                                   (let [p (c/fully-resolve-type p opts)]
                                     (when (and ((some-fn r/Protocol? r/Satisfies?) p)
@@ -1987,6 +2009,7 @@
 ;(IPersistentMap Class Class)
 (def boxed-primitives
   #?(:cljr {} ;; TODO anything to say here?
+     :scittle {} ; no primitive classes under Scittle
      :default
      {Byte/TYPE Byte
       Short/TYPE Short
@@ -2000,11 +2023,13 @@
 ;[RClass RClass -> Boolean]
 (defn coerce-RClass-primitive
   [s t opts]
+  {:pre [((some-fn r/RClass? r/Instance?) s)
+         ((some-fn r/RClass? r/Instance?) t)]}
   (impl/assert-clojure opts)
   (cond
     ; (U Integer Long) <: (U int long)
     (and 
-      (#{(c/RClass-of #?(:cljr Int32 :default Integer) opts) (c/RClass-of #?(:cljr Int64 :default Long) opts)} s)
+      (#{(c/RClass-of '#?(:cljr System.Int32 :default java.lang.Integer) opts) (c/RClass-of '#?(:cljr System.Int64 :default java.lang.Long) opts)} s)
       (#{(c/RClass-of 'int opts) (c/RClass-of 'long opts)} t))
     true
 

@@ -8,10 +8,10 @@
 
 (ns ^:typed.clojure ^:no-doc typed.ann.clojure
   "Type annotations for the base Clojure distribution."
-  #?(:cljs (:require-macros [typed.ann-macros.clojure :as macros]))
+  #?@(:scittle [] :cljs [(:require-macros [typed.ann-macros.clojure :as macros])])
   (:require [clojure.core :as cc]
             [typed.clojure :as t]
-            #?@(:cljs [] :default [[typed.ann-macros.clojure :as macros]])
+            #?@(:scittle [[typed.scittle :as macros]] :cljs [] :default [[typed.ann-macros.clojure :as macros]])
             #?@(:cljs [] :default [typed.ann.clojure.base]) ;; base annotations
             #?(:clj clojure.core.typed))
   #?(:clj
@@ -600,7 +600,7 @@
   (t/TFn [[k :variance :covariant]
           [v :variance :covariant]]
          #?(:clj (clojure.lang.IMapEntry k v)
-            :cljs (cc/IMapEntry k v)
+            :cljs (cljs.core/IMapEntry k v)
             :default t/UnsupportedPlatform)))
 
 (t/defalias
@@ -608,7 +608,7 @@
   (t/TFn [[k :variance :covariant]
           [v :variance :covariant]]
          #?(:clj (clojure.lang.AMapEntry k v)
-            :cljs (cc/IMapEntry k v)
+            :cljs (cljs.core/IMapEntry k v)
             :default t/UnsupportedPlatform)))
 
 (t/defalias
@@ -619,18 +619,18 @@
           [v :variance :covariant]]
          #?(:clj (clojure.lang.IPersistentMap k v)
             :cljs (t/I cljs.core/ICloneable
-                       (cljs.core/IIterable (cc/IMapEntry k v))
+                       (cljs.core/IIterable (cljs.core/IMapEntry k v))
                        cljs.core/IWithMeta
                        cljs.core/IMeta
-                       cc/ICollection
-                       cc/IEmptyableCollection
+                       cljs.core/ICollection
+                       cljs.core/IEmptyableCollection
                        cljs.core/IEquiv
                        cljs.core/IHash
-                       (t/Seqable (cc/IMapEntry k v))
-                       cc/ICounted
-                       (cc/ILookup v)
-                       (cc/IAssociative k v)
-                       (cc/IFind k v)
+                       (t/Seqable (cljs.core/IMapEntry k v))
+                       cljs.core/ICounted
+                       (cljs.core/ILookup v)
+                       (cljs.core/IAssociative k v)
+                       (cljs.core/IFind k v)
                        cljs.core/IMap
                        cljs.core/IKVReduce
                        ;; TODO IFn
