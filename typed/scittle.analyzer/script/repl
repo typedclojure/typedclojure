@@ -1,9 +1,30 @@
-#!/usr/bin/env bash
+#!/usr/bin/env bb
+;; Starts the typed.scittle.analyzer Scittle nREPL, with the analyzer and the portable
+;; analyzer it builds on loaded (see script/scittle-repl).
+;; Usage: script/repl [nrepl-port]   (default: a random free port)
+;; Needs Node.
 
-. "$(dirname "$0")/../../../script/restart-loop.sh"
+(ns typed.scittle.analyzer.repl
+  (:require [babashka.fs :as fs]
+            [babashka.process :as p]))
 
-start() {
-  clj "$@" -M:test:nREPL:scratchpad
-}
+(def root (-> *file* fs/absolutize fs/normalize fs/parent fs/parent fs/parent fs/parent))
 
-restart_loop start "$@"
+;; The analyzer and the portable analyzer it builds on, in the order script/test-scittle loads them.
+(def srcs
+  ["typed/cljc.analyzer/src/typed/cljc/analyzer/utils.cljc"
+   "typed/cljc.analyzer/src/typed/cljc/analyzer/ast.cljc"
+   "typed/cljc.analyzer/src/typed/cljc/analyzer/env.cljc"
+   "typed/cljc.analyzer/src/typed/cljc/analyzer.cljc"
+   "typed/cljc.analyzer/src/typed/cljc/analyzer/passes/uniquify.cljc"
+   "typed/cljc.analyzer/src/typed/cljc/analyzer/passes/emit_form.cljc"
+   "typed/scittle.analyzer/src/typed/scittle/analyzer.cljc"
+   "typed/scittle.analyzer/src/typed/scittle/analyzer/passes/emit_form.cljc"])
+
+(defn -main [& [port]]
+  (System/exit
+    (:exit (apply p/shell {:dir (str root) :continue true}
+                  "bb" "script/scittle-repl" "typed/scittle.analyzer"
+                  (concat [(or port "")] srcs)))))
+
+(when (= *file* (System/getProperty "babashka.file")) (apply -main *command-line-args*))
