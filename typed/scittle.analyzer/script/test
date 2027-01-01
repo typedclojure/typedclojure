@@ -1,3 +1,9 @@
-#!/bin/sh
+#!/usr/bin/env bash
 
-clojure "$@" -M:test:runner
+set -euo pipefail
+
+# Runs every test suite: JVM (Clojure CLI), Babashka, and Scittle (Node).
+# Clojure CLI args (e.g. -P -Sdeps from CI) go to test-clj only.
+script/test-clj "$@"
+script/test-bb
+script/test-scittle
