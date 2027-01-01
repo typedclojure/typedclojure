@@ -292,8 +292,8 @@
                                          "See also: :doc/metadata-caveats")
                               nil))
     (symbol? tsyn) (let [rsym (impl/impl-case opts
-                                :clojure (prs/resolve-type->sym tsyn opts)
-                                :cljs (prs/resolve-type->sym tsyn opts))]
+                                :clojure (prs/resolve-type-clj->sym tsyn opts)
+                                :cljs (prs/resolve-type-cljs tsyn opts))]
                      (if-some [[k {:keys [doc forms]}] (find special-doc rsym)]
                        (with-out-str
                          (println "Special type:" k)
@@ -314,7 +314,7 @@
                              (println "Class annotation for" rsym)
                              (pp/pprint (prs/unparse-type ty opts)))
                            (let [cls (impl/impl-case opts
-                                       :clojure (prs/resolve-type rsym opts)
+                                       :clojure (prs/resolve-type-clj rsym opts)
                                        :cljs nil)]
                              (if (class? cls)
                                (with-out-str
