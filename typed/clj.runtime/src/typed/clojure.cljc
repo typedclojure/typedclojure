@@ -7,10 +7,6 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 ;; experimental
-;; Under Scittle (the :scittle reader feature), each macro expands to its
-;; typed.scittle counterpart when there is one, and otherwise throws. Put the
-;; :scittle branch first in each reader conditional: the reader takes the first
-;; feature that matches, and :cljs is also set under Scittle.
 (ns ^{:doc "Wrapper macros that do the right thing for each platform.
            See typed.clojure.jvm for jvm-specific ops."}
   ^:typed.clojure/ignore
@@ -167,9 +163,7 @@
                 :clj `(clojure.core.typed/atom ~@args)
                 :cljs `(cljs.core.typed/atom ~@args))))
 
-#?(:scittle
-(defmacro ref [& args] `(typed.scittle/ref ~@args))
-:cljs nil :default
+#?(:cljs nil :default
 (defmacro ref [& args]
    (platform-case
      :clj `(clojure.core.typed/ref ~@args)
@@ -224,20 +218,6 @@
   #?(:scittle `(typed.scittle/cf ~@args)
      :default (platform-case
                 :clj `(cf-clj ~@args))))
-
-#?(:scittle
-(defmacro anns
-  "Annotates each var in the pairs `name type ...`, as typed.scittle/anns does."
-  [& args]
-  `(typed.scittle/anns ~@args))
-)
-
-#?(:scittle
-(defmacro letfn>
-  "Like letfn, but each function may be annotated as `name :- type`. See typed.scittle/letfn>."
-  [fnspecs & body]
-  `(typed.scittle/letfn> ~fnspecs ~@body))
-)
 
 (defmacro doc-clj
   "Pass any syntax fragment related to Typed Clojure to print documentation on it.
