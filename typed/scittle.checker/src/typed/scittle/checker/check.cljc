@@ -86,9 +86,6 @@
   (let [opts (-> opts
                  (assoc ::check/check-expr check-expr)
                  (assoc ::invoke/-invoke-special -invoke-special)
-                 (assoc ::check-impl/check-def
-                        (fn [_expr _expected opts]
-                          (err/nyi-error "def is not checked under Scittle: Scittle analysis rejects def" opts)))
                  (assoc ::chk-do/-do-special -do-special)
                  (assoc ::vs/lexical-env (lex-env/init-lexical-env)))]
     (check-expr (an/analyze form) expected opts)))

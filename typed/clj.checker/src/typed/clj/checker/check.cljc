@@ -505,7 +505,6 @@
          opts (-> opts
                   (assoc ::check/check-expr check-expr)
                   (assoc ::invoke/-invoke-special -invoke-special)
-                  (assoc ::check-impl/check-def def/check-def)
                   (assoc ::chk-do/-do-special -do-special)
                   (assoc ::vs/lexical-env (lex/init-lexical-env))
                   ;; also copied to typed.cljs.checker.check/check-top-level

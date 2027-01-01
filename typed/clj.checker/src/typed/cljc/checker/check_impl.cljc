@@ -41,13 +41,9 @@
 (defmethod -check ::ana2/catch     [expr expected opts] (catch/check-catch         expr expected opts))
 (defmethod -check ::ana2/const     [expr expected opts] (const/check-const         expr expected opts))
 (defmethod -check ::ana2/do        [expr expected opts] (do/check-do               expr expected opts))
-#?(:scittle (defmethod -check ::ana2/fn [expr expected opts]
-              (throw (ex-info "fn is not yet supported by the checker under Scittle" {})))
-   :default (defmethod -check ::ana2/fn        [expr expected opts] (fn/check-fn               expr expected opts)))
+(defmethod -check ::ana2/fn        [expr expected opts] (fn/check-fn               expr expected opts))
 (defmethod -check ::ana2/if        [expr expected opts] (if/check-if               expr expected opts))
-#?(:scittle (defmethod -check ::ana2/invoke [expr expected opts]
-              (throw (ex-info "check-invoke is not yet supported by the checker under Scittle" {})))
-   :default (defmethod -check ::ana2/invoke    [expr expected opts] (invoke/check-invoke       expr expected opts)))
+(defmethod -check ::ana2/invoke    [expr expected opts] (invoke/check-invoke       expr expected opts))
 (defmethod -check ::ana2/let       [expr expected opts] (let/check-let             expr expected opts))
 (defmethod -check ::ana2/letfn     [expr expected opts] (letfn/check-letfn         expr expected opts))
 (defmethod -check ::ana2/local     [expr expected opts] (local/check-local         expr expected opts))
@@ -61,13 +57,3 @@
 (defmethod -check ::ana2/try       [expr expected opts] (try/check-try             expr expected opts))
 (defmethod -check ::ana2/vector    [expr expected opts] (vec/check-vector          expr expected opts))
 (defmethod -check ::ana2/with-meta [expr expected opts] (with-meta/check-with-meta expr expected opts))
-
-;; TODO
-
-(defmethod -check ::ana2/def
-  [expr expected {::keys [check-def] :as opts}]
-  ;; ::check-def is passed at the top level of opts by each implementation.
-  ;; There is no default to fall back to, so a missing ::check-def is an error.
-  (if check-def
-    (check-def expr expected opts)
-    (err/nyi-error "No ::check-def in opts: the type checker implementation must pass one" opts)))
