@@ -13,7 +13,7 @@
             [typed.cljc.checker.type-ctors :as c]
             [typed.cljc.checker.frees :as frees]
             [typed.cljc.checker.free-ops :as free-ops]
-            #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
+            [typed.clojure :as t]
             [typed.cljc.checker.hset-utils :as hset]
             [clojure.set :as set]
             [typed.cljc.checker.impl-protocols :as p]

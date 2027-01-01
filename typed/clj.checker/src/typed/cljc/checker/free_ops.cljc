@@ -10,7 +10,7 @@
   typed.cljc.checker.free-ops
   (:require [clojure.core.typed.contract-utils :as con]
             [typed.cljc.checker.type-rep :as r]
-            #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
+            [typed.clojure :as t]
             [typed.cljc.checker.tvar-env :as tvar]
             [typed.cljc.checker.tvar-bnds :as bnds])
   #?(:clj (:import (typed.cljc.checker.type_rep F Bounds Regex TypeFn))))

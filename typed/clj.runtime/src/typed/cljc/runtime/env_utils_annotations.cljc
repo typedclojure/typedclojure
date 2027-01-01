@@ -7,7 +7,7 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure ^:no-doc typed.cljc.runtime.env-utils-annotations
-  (:require #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
+  (:require [typed.clojure :as t]
             [typed.cljc.runtime.env-utils :as env-utils]))
 
 (t/defalias env-utils/InvalidationId t/Str)
