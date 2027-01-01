@@ -8,7 +8,7 @@
 
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.proposition-rep
   (:refer-clojure :exclude [defrecord defprotocol])
-  (:require #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
+  (:require [typed.clojure :as t]
             [typed.cljc.checker.impl-protocols :as p]
             [typed.cljc.checker.indirect-ops :as ind]
             [typed.cljc.checker.path-rep :as pr]

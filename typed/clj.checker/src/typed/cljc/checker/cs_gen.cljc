@@ -589,7 +589,8 @@
     ;already been around this loop, is a subtype
     (cr/empty-cset X Y)
     (let [opts (assoc opts ::cs-current-seen (conj cs-current-seen cache-key))
-          short-circuit-same (when (identical? (.getClass ^Object S) (.getClass ^Object T))
+          short-circuit-same (when (identical? #?(:scittle (type S) :default (.getClass ^Object S))
+                                               #?(:scittle (type T) :default (.getClass ^Object T)))
                                (cs-gen-same* S T V X Y opts))]
       (cond
         (some? short-circuit-same) short-circuit-same

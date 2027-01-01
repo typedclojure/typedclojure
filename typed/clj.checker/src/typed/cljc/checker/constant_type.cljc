@@ -10,7 +10,7 @@
   (:require [clojure.core.typed.errors :as err]
             [typed.cljc.checker.type-rep :as r :refer [ret]]
             [typed.cljc.checker.type-ctors :as c]
-            #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
+            [typed.clojure :as t]
             [clojure.core.typed.current-impl :as impl]
             [typed.cljc.checker.hset-utils :as hset]
             [typed.clj.runtime.hmap-utils :as hmap-utils]

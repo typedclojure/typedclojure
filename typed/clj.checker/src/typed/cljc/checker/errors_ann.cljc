@@ -7,7 +7,7 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure typed.cljc.checker.errors-ann
-  (:require #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])))
+  (:require [typed.clojure :as t]))
 
 (t/ann ^:no-check clojure.core.typed.errors/deprecated-warn [t/Str t/Any -> nil])
 (t/ann ^:no-check clojure.core.typed.errors/int-error [t/Str -> t/Nothing])

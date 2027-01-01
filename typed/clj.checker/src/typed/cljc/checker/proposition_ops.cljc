@@ -10,7 +10,7 @@
   (:refer-clojure :exclude [#?(:clj delay)])
   (:require [clojure.set :as set]
             [clojure.core.typed.util-vars :as vs]
-            #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
+            [typed.clojure :as t]
             [typed.cljc.checker.proposition-rep :as fr]
             [typed.cljc.checker.object-rep :as or]
             [typed.cljc.checker.path-rep :as pr]

@@ -10,7 +10,7 @@
   (:refer-clojure :exclude [defrecord replace type #?(:clj requiring-resolve) repeatedly
                             #?@(:scittle [class? bases])])
   (:require #?(:clj [clojure.core.cache :as cache])
-            #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
+            [typed.clojure :as t]
             [clojure.string :as str]
             [typed.cljc.runtime.env-utils :as env-utils]
             [typed.cljc.runtime.env :as env]
@@ -2808,7 +2808,8 @@
   (extend MergeType p/IResolve {:-resolve resolve-Merge})
   (extend TypeOf p/IResolve {:-resolve resolve-TypeOf})
   (extend MatchType p/IResolve {:-resolve resolve-Match})
-  (extend #?(:scittle :default :default Object) p/IResolve {:-resolve (fn [t opts] t)}))
+  #?(:scittle (extend-type default p/IResolve (-resolve [t _] t))
+     :default (extend Object p/IResolve {:-resolve (fn [t opts] t)})))
 
 (t/tc-ignore
   (let [T (fn [_ _] true)
@@ -2821,7 +2822,8 @@
     (extend Mu p/IRequiresResolving {:-requires-resolving? T})
     (extend TypeOf p/IRequiresResolving {:-requires-resolving? T})
     (extend MatchType p/IRequiresResolving {:-requires-resolving? Match-can-resolve?})
-    (extend #?(:scittle :default :default Object) p/IRequiresResolving {:-requires-resolving? F})))
+    #?(:scittle (extend-type default p/IRequiresResolving (-requires-resolving? [_ _] false))
+       :default (extend Object p/IRequiresResolving {:-requires-resolving? F}))))
 
 ;; =====================================================
 ;; Fold defaults
