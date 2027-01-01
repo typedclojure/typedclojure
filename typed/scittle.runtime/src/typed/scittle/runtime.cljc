@@ -25,6 +25,25 @@
   (:require [typed.cljc.runtime.env :as env]
             [typed.scittle.runtime.env :as scittle-env]))
 
+(defn- namespace-sym [ns]
+  (if (symbol? ns) ns (ns-name ns)))
+
+(defn qualify-sym
+  "Qualifies the symbol `sym` as the annotation macros do, for the namespace
+  `current-ns` (a symbol or namespace) whose aliases are `aliases` (a map from
+  alias symbol to namespace symbol or namespace).
+
+  An unqualified `sym` is qualified in `current-ns`. A qualified `sym` whose
+  namespace part is an alias is qualified with the aliased namespace, so
+  `env/X` becomes `full.ns.name/X`. Any other qualified `sym` is returned as it
+  is."
+  [current-ns aliases sym]
+  (if (qualified-symbol? sym)
+    (if-let [target (get aliases (symbol (namespace sym)))]
+      (symbol (str (namespace-sym target)) (name sym))
+      sym)
+    (symbol (str (namespace-sym current-ns)) (name sym))))
+
 (defn register-ann!
   "Records that the qualified symbol `qsym` is annotated with the unevaluated
   type syntax `type-syntax`. Returns `qsym`."
@@ -32,6 +51,51 @@
   (env/swap-checker! (::env/checker (scittle-env/scittle-opts))
                      assoc-in [scittle-env/annotations-kw qsym] type-syntax)
   qsym)
+
+(defn- type-name-sym
+  "The name a type alias is registered under. Type names under typed.scittle are the
+  names of typed.clojure, as the checker's parser reads them (see resolve-type-scittle-sym)."
+  [qsym]
+  (if (= 'typed.scittle (symbol (namespace qsym)))
+    (symbol "typed.clojure" (name qsym))
+    qsym))
+
+(defn register-alias!
+  "Records that the qualified symbol `qsym` is a type alias for the unevaluated
+  type syntax `type-syntax`, written in the namespace `ns-sym`. Returns `qsym`."
+  [qsym type-syntax ns-sym]
+  (let [qsym (type-name-sym qsym)]
+    (env/swap-checker! (::env/checker (scittle-env/scittle-opts))
+                       (fn [st]
+                         (-> st
+                             (assoc-in [scittle-env/aliases-kw qsym] type-syntax)
+                             (assoc-in [scittle-env/alias-ns-kw qsym] ns-sym))))
+    qsym))
+
+(defn register-datatype!
+  "Records the datatype `qsym`, with the unevaluated binder `binder`, written in the
+  namespace `ns-sym`. Returns `qsym`."
+  [qsym ns-sym binder]
+  (env/swap-checker! (::env/checker (scittle-env/scittle-opts))
+                     assoc-in [scittle-env/datatypes-kw qsym]
+                     {:ns ns-sym :binder binder})
+  qsym)
+
+(defn register-protocol!
+  "Records the protocol `qsym`, with the unevaluated binder `binder` and method types
+  `mths` (a map from method name to type syntax), written in the namespace `ns-sym`.
+  Returns `qsym`."
+  [qsym ns-sym binder mths]
+  (env/swap-checker! (::env/checker (scittle-env/scittle-opts))
+                     assoc-in [scittle-env/protocols-kw qsym]
+                     {:ns ns-sym :binder binder :methods mths})
+  qsym)
+
+(defn alias
+  "Returns the type syntax of the type alias `qsym`, or nil."
+  [qsym]
+  (get-in (env/deref-checker scittle-env/scittle-checker-atom)
+          [scittle-env/aliases-kw qsym]))
 
 (defn annotation
   "Returns the type syntax annotated for the qualified symbol `qsym`, or nil."
@@ -51,16 +115,3 @@
   (env/swap-checker! scittle-env/scittle-checker-atom
                      dissoc scittle-env/annotations-kw)
   nil)
-
-(defmacro ann
-  "Annotates `varsym` with the type `type`, at runtime. Like typed.clojure/ann,
-  an unqualified `varsym` is qualified in the current namespace. `type` is not
-  evaluated.
-
-  eg. (ann foo Long)
-      (ann another.ns/bar (Vector Long))"
-  [varsym type]
-  (let [qsym (if (qualified-symbol? varsym)
-               varsym
-               (symbol (str (ns-name *ns*)) (name varsym)))]
-    `(register-ann! '~qsym '~type)))

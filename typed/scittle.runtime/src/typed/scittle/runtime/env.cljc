@@ -25,6 +25,15 @@
 ;; parsed types under clojure.core.typed.current-impl keys instead.
 (def annotations-kw ::annotations)
 
+;; Key in the checker state for the type aliases, from defalias.
+(def aliases-kw ::aliases)
+
+;; The namespace each alias and protocol was written in, and the protocols.
+;; Their syntax is parsed in that namespace, where the aliases it uses are defined.
+(def alias-ns-kw ::alias-ns)
+(def protocols-kw ::protocols)
+(def datatypes-kw ::datatypes)
+
 (let [-opts {::env/checker scittle-checker-atom
              :clojure.core.typed.current-impl/current-impl :clojure.core.typed.current-impl/clojurescript}]
   (defn scittle-opts [] -opts))
