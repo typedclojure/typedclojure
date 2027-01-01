@@ -12,7 +12,7 @@
 
 (load-file "dev/src/typed/dev/helpers.clj")
 
-(def excluded-submodules #{"typed/scittle.checker"})
+(def excluded-submodules #{})
 
 (def all-testable-submodules
   (into (sorted-set)
