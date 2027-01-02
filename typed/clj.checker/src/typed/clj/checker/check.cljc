@@ -8,6 +8,7 @@
 
 (ns ^:typed.clojure typed.clj.checker.check
   (:require [typed.clojure :as t]
+            [typed.clj.runtime.yield :as yield]
             #?(:cljr [clojure.clr.io :as io]
                :default [clojure.java.io :as io])
             [clojure.core.typed.coerce-utils :as coerce]
@@ -209,6 +210,8 @@
                                                                         :ns-form-string ns-form-str}
                                                               opts)
                                              (catch #?(:cljr System.Exception :default Throwable) e
+                                               (when (yield/timeout-exception? e)
+                                                 (throw e))
                                                (vreset! ex (err/form-internal-error e form {:file filename :ns ns})))))
                                   out (with-bindings bndings
                                         (if check-threadpool
@@ -443,6 +446,10 @@
   ;((requiring-resolve 'clojure.pprint/pprint) (emit-form/emit-form expr))
   ;; to keep :post condition
   (loop [expr expr]
+    ;; One stepper step: the overseer sees the form, expected type and type env here.
+    (yield/yield-point opts ::check-expr (fn [] {:form (:form expr)
+                                    :expected expected
+                                    :lexical-env (::vs/lexical-env opts)}))
     (assert (not (u/expr-type expr))
             (str "Expression already has type information when passed to check-expr"))
     (let [; update namespace, as it might have changed when evaluating a previous

@@ -107,23 +107,42 @@
 
 (defn run-test-nses
   "Loads the namespace symbols in `roots` (and their dependencies, in parallel when
-  `parallel-enabled` is true), then runs their tests with clojure.test. Returns the summary.
+  `parallel-enabled` is true), then runs their tests. Returns the summary.
   Tests marked :typed/skip-from-repo-root are not run. Throws if a namespace fails to load.
   Options:
-    :label  name for the error message (default \"the given namespaces\")."
+    :label       name for the error message (default \"the given namespaces\")
+    :timeout-ms  kill deadline per test, parallel runner only (default 600000)."
   ([roots] (run-test-nses roots {}))
-  ([roots {:keys [label] :or {label "the given namespaces"}}]
+  ([roots {:keys [label timeout-ms] :or {label "the given namespaces" timeout-ms 600000}}]
    (let [failed (into {} (remove #(= :ok (val %)))
                       (load-test-nses (preseed-nses roots)))]
      (when (seq failed)
        (throw (ex-info (str "Failed to load test namespaces of " label ": " (keys failed))
                        {:failed failed})))
-     (run-sequential roots module-test-skip-meta))))
+     (if (and @parallel-enabled
+              (= "true" (System/getProperty "typed.cljc.checker.utils.trace")))
+       (let [re (re-pattern (str "^(?:"
+                                 (str/join "|" (map #(java.util.regex.Pattern/quote (str %)) roots))
+                                 ")$"))]
+         ;; Same as pt/with-parked: destroy whatever is still parked, even if the run throws.
+         (try
+           (let [summary ((requiring-resolve 'typed.dev.parallel-test/run-tests-parallel)
+                          re {:timeout-ms timeout-ms
+                              :grace-ms 0
+                              ;; :typed/serial tests enable yield points for their own body.
+                              :skip-meta (conj module-test-skip-meta :typed/serial)})]
+             ((requiring-resolve 'typed.dev.parallel-test/resume-parked!))
+             summary)
+           (finally
+             ((requiring-resolve 'typed.dev.parallel-test/destroy-parked!)))))
+       (run-sequential roots module-test-skip-meta)))))
 
 (defn run-module-tests
-  "Requires and runs the tests of typed/<module>/test. Returns the summary."
-  [module]
-  (run-test-nses (module-test-nses module) {:label module}))
+  "Requires and runs the tests of typed/<module>/test. Returns the summary.
+  Options: see `run-test-nses`."
+  ([module] (run-module-tests module {}))
+  ([module {:keys [timeout-ms] :or {timeout-ms 600000}}]
+   (run-test-nses (module-test-nses module) {:label module :timeout-ms timeout-ms})))
 
 (defmacro ^:private defmodule-test
   "Defines (test-<name>) running the tests of typed/<module>/test."
