@@ -112,22 +112,22 @@
                  (assoc ::check/check-expr check-expr)
                  (assoc ::env/checker instrumented-checker)
                 ;; preserve the namespace resolutions that occur while parsing during type checking, like t/ann-form
-                 (assoc ::prs/resolve-type-clj->sym
-                        (let [resolve-type-clj->sym prs/-resolve-type-clj->sym]
-                          (fn __resolve-type-clj->sym [sym opts]
-                            (let [res (resolve-type-clj->sym sym opts)]
+                 (assoc ::prs/resolve-type->sym
+                        (let [resolve-type->sym prs/-resolve-type->sym]
+                          (fn __resolve-type->sym [sym opts]
+                            (let [res (resolve-type->sym sym opts)]
                               (when (not= res sym)
                                 (swap! type-syms assoc-in [(prs/parse-in-ns opts) sym] res))
                               res))))
-                 (assoc ::prs/resolve-type-clj
-                        (let [resolve-type-clj prs/-resolve-type-clj]
-                          (fn __resolve-type-clj [sym opts]
-                            (let [res (resolve-type-clj sym opts)]
+                 (assoc ::prs/resolve-type
+                        (let [resolve-type prs/-resolve-type]
+                          (fn __resolve-type [sym opts]
+                            (let [res (resolve-type sym opts)]
                               (when res
                                 (let [res (cond
                                             (var? res) (symbol res)
                                             (class? res) (-> ^#?(:cljr Type :default Class) res .getName symbol)
-                                            :else (assert nil (str "WIP prs/resolve-type-clj to sym: " sym " " res)))]
+                                            :else (assert nil (str "WIP prs/resolve-type to sym: " sym " " res)))]
                                   (assert (symbol? res))
                                   (when (not= res sym)
                                     (swap! type-syms assoc-in [(prs/parse-in-ns opts) sym] res))))

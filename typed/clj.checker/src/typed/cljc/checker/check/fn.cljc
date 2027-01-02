@@ -22,7 +22,7 @@
             [typed.cljc.checker.type-ctors :as c]
             [typed.cljc.checker.type-rep :as r]
             [typed.cljc.checker.utils :as u]
-            #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])))
+            [typed.clojure :as t]))
 
 ;[FnExpr (Option Type) -> Expr]
 #?(:clj (do

@@ -7,12 +7,10 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure typed.cljc.checker.check-ns-common
-  (:refer-clojure :exclude [#?(:clj requiring-resolve) #?(:clj delay)])
+  (:refer-clojure :exclude [#?(:clj delay)])
   (:require [clojure.core.cache :as cache]
             [clojure.string :as str]
-            #?(:clj [io.github.frenchy64.fully-satisfies.requiring-resolve :refer [requiring-resolve]])
             #?(:clj [io.github.frenchy64.fully-satisfies.safe-locals-clearing :refer [delay]])
-            [typed.clj.checker.check :as chk-clj]
             [typed.clj.checker.file-mapping :as file-map]
             [typed.cljc.checker.lex-env :as lex-env]
             [typed.cljc.checker.ns-deps-utils :as ns-deps-u]
@@ -113,9 +111,7 @@
             ;-------------------------
             ; Check phase
             ;-------------------------
-            (let [check-ns (impl/impl-case opts
-                             :clojure chk-clj/check-ns-and-deps
-                             :cljs    (requiring-resolve 'typed.cljs.checker.check/check-ns-and-deps))]
+            (let [check-ns (::check-ns-and-deps opts)]
               (if (= 1 (count nsym-coll))
                 (check-ns (nth nsym-coll 0) opts)
                 (let [check-ns (bound-fn*

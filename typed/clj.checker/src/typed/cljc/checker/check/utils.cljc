@@ -46,9 +46,12 @@
                    _ (assert (symbol? nsym) (str "Bug! " (pr-str (:op expr)) " expr has no associated namespace: "
                                                  (pr-str nsym)))]
                (ns-name nsym))
-    :cljs (or (-> expr :env :ns :name)
-              (do (prn "WARNING: No associated ns for ClojureScript expr, defaulting to cljs.user")
-                  'cljs.user))))
+    :cljs #?(:scittle (let [nsym (get-in expr [:env :ns])] ; the Scittle analyzer's env ns is a symbol
+                        (assert (symbol? nsym) (str "Bug! expr has no associated namespace: " (pr-str nsym)))
+                        nsym)
+             :default (or (-> expr :env :ns :name)
+                          (do (prn "WARNING: No associated ns for ClojureScript expr, defaulting to cljs.user")
+                              'cljs.user)))))
 
 (defn KeyPE->Type [k]
   {:pre [(pe/KeyPE? k)]
@@ -207,7 +210,6 @@
               opts))
       (err/tc-delayed-error (str "Method or field symbol " sym " does not resolve to a type") opts)))
 
-#?(:clj
 ;[t/Sym Boolean -> (Option Type)]
 (defn- symbol->PArray [sym nilable? opts]
   {:pre [(symbol? sym)
@@ -227,7 +229,6 @@
                       _ (assert (class? c) s-nosuffix)]
                   c)]
           (r/PrimitiveArray-maker c t t)))))))
-)
 
 #?(:clj (do
 

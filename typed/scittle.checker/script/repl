@@ -1,9 +1,27 @@
-#!/usr/bin/env bash
+#!/usr/bin/env bb
+;; Starts the typed.scittle.checker Scittle nREPL (see script/scittle-repl).
+;; Usage: script/repl [nrepl-port]   (default: a random free port)
+;; Needs Node. The checker and the sources it is built from are found by script/test-scittle,
+;; from the checker's own ns form, in dependency order. script/scittle/testing.cljs is loaded
+;; first, as the test shim. math.combinatorics is extracted from the bb classpath
+;; (script/scittle-deps) first.
 
-. "$(dirname "$0")/../../../script/restart-loop.sh"
+(ns typed.scittle.checker.repl
+  (:require [babashka.fs :as fs]
+            [babashka.process :as p]))
 
-start() {
-  clj "$@" -M:test:nREPL:scratchpad
-}
+(def root (-> *file* fs/absolutize fs/normalize fs/parent fs/parent fs/parent fs/parent))
 
-restart_loop start "$@"
+(defn -main [& [port]]
+  (p/shell {:dir (str root)} "bb" "script/scittle-deps")
+  (load-file (str (fs/file root "script" "test-scittle")))
+  (let [entry "typed/scittle.checker/src/typed/scittle/checker.cljc"
+        srcs  (concat ["script/scittle/testing.cljs"]
+                      ((resolve 'test-scittle/load-order) [] [entry])
+                      [entry])]
+    (System/exit
+      (:exit (apply p/shell {:dir (str root) :continue true}
+                    "bb" "script/scittle-repl" "typed/scittle.checker"
+                    (concat [(or port "")] srcs))))))
+
+(when (= *file* (System/getProperty "babashka.file")) (apply -main *command-line-args*))

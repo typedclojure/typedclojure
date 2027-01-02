@@ -8,7 +8,7 @@
 
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.name-env
   (:refer-clojure :exclude [#?(:clj requiring-resolve)])
-  (:require #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
+  (:require [typed.clojure :as t]
             [typed.cljc.runtime.env-utils :refer [force-type]]
             [clojure.core.typed.contract-utils :as con]
             [clojure.core.typed.current-impl :as impl]
@@ -58,10 +58,7 @@
     (some->
       (or (find env sym)
           (when-some [sym-nsym (some-> (namespace sym) symbol
-                                       ((requiring-resolve
-                                          (impl/impl-case opts
-                                                          :clojure 'typed.clj.checker.parse-unparse/ns-rewrites-clj
-                                                          :cljs 'typed.clj.checker.parse-unparse/ns-rewrites-cljs))))]
+                                       ((requiring-resolve 'typed.clj.checker.parse-unparse/ns-rewrites)))]
             (find env (symbol (name sym-nsym) (name sym)))))
       (update 1 #(force-type % opts)))))
 
@@ -72,10 +69,7 @@
   (let [env (name-env (env/checker opts))]
     (or (env sym)
         (when-some [sym-nsym (some-> (namespace sym) symbol
-                                     ((requiring-resolve
-                                        (impl/impl-case opts
-                                          :clojure 'typed.clj.checker.parse-unparse/ns-rewrites-clj
-                                          :cljs 'typed.clj.checker.parse-unparse/ns-rewrites-cljs))))]
+                                     ((requiring-resolve 'typed.clj.checker.parse-unparse/ns-rewrites)))]
           (env (symbol (name sym-nsym) (name sym)))))))
 
 (t/ann ^:no-check get-type-name [t/Sym t/Any -> (t/U nil t/Kw r/Type)])
@@ -114,7 +108,9 @@
   (= impl/datatype-name-type (get-type-name sym opts)))
 
 (t/ann ^:no-check resolve-name* [t/Sym t/Any -> r/Type])
-(defn resolve-name* [sym opts]
+(defn resolve-name*
+  "Resolves the type name sym: the type it names, expanded if it is an alias."
+  [sym opts]
   {:pre [(symbol? sym)]
    :post [(r/Type? %)]}
   (let [checker (env/checker opts)
@@ -126,7 +122,8 @@
                       :default (or (rcls/get-rclass checker sym opts)
                                    (when (class? (resolve sym))
                                      (c/RClass-of-with-unknown-params sym opts))))
-          :cljs ((requiring-resolve 'typed.cljs.checker.jsnominal-env/get-jsnominal) sym opts))
+          :cljs #?(:scittle nil ; Scittle has no JS nominal types
+                   :default ((requiring-resolve 'typed.cljs.checker.jsnominal-env/get-jsnominal) sym opts)))
         ; during the definition of RClass's that reference
         ; themselves in their definition, a temporary TFn is
         ; added to the declared kind env which is enough to determine

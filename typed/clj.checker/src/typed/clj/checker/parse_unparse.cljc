@@ -9,7 +9,7 @@
 (ns ^:typed.clojure ^:no-doc typed.clj.checker.parse-unparse
   (:refer-clojure :exclude [#?(:clj requiring-resolve) type])
   (:require [clojure.core.typed.coerce-utils :as coerce]
-            #?(:scittle [typed.scittle :as t] :default [typed.clojure :as t])
+            [typed.clojure :as t]
             [clojure.core.typed.contract-utils :as con]
             [clojure.core.typed.contract-utils-platform-specific :as plat-con]
             [clojure.core.typed.current-impl :as impl]
@@ -155,7 +155,7 @@
                            ([x writer options] (-> x ((resolve `massage-before-fipp-pprint)) (fipp-pretty writer options)))))))
      (System/setProperty "typed.clj.checker.parse-unparse.fipp-override" "false")))
 
-(declare parse-type* resolve-type-clj->sym resolve-type-clj resolve-type-cljs)
+(declare parse-type* resolve-type->sym resolve-type)
 
 (defn tsyn->env [s]
   (let [m (meta s)]
@@ -189,18 +189,11 @@
                             opts))))))
 
 (defn delay-parse-type [s opts]
-  ((resolve `parse-type) s opts))
+  (parse-type s opts))
 
 (defn parse-clj
   ([s] (parse-clj s (assoc ((requiring-resolve 'typed.clj.runtime.env/clj-opts))
                            ::parse-type-in-ns (ns-name *ns*))))
-  ([s opts] (parse-type s opts)))
-
-(def ^:private cljs-ns #((requiring-resolve 'typed.cljs.checker.util/cljs-ns)))
-
-(defn parse-cljs
-  ([s] (parse-cljs s (assoc ((requiring-resolve 'typed.cljs.runtime.env/cljs-opts))
-                            ::parse-type-in-ns (cljs-ns))))
   ([s opts] (parse-type s opts)))
 
 #?(:cljs nil :default
@@ -210,19 +203,13 @@
   (fn [[n] opts]
     {:post [((some-fn nil? symbol?) %)]}
     (when (symbol? n)
-      (or (impl/impl-case opts
-            :clojure (resolve-type-clj->sym n opts)
-            :cljs (or ('#{quote Array Array2} n)
-                      (resolve-type-cljs n opts)))
+      (or (resolve-type->sym n opts)
           n))))
 
 (defmulti parse-type-symbol
   (fn [n opts]
     {:pre [(symbol? n)]}
-    (or (impl/impl-case opts
-          :clojure (resolve-type-clj->sym n opts)
-          ;;FIXME logic is all tangled
-          :cljs (resolve-type-cljs n opts))
+    (or (resolve-type->sym n opts)
         n)))
 
 (def parsed-free-map? (con/hmap-c? :fname symbol?
@@ -352,7 +339,7 @@
   (when-not (symbol? sym)
     (prs-error "Argument to TypeOf must be a symbol." opts))
   (let [uniquified-local (uniquify-local sym opts)
-        vsym (let [r (resolve-type-clj sym opts)]
+        vsym (let [r (resolve-type sym opts)]
                (when (var? r)
                  (coerce/var->symbol r)))]
     (if uniquified-local
@@ -467,7 +454,7 @@
     (prs-error (str "Wrong arguments to t/Instance: " (pr-str all)) opts))
   (when-not (simple-symbol? tsyn)
     (prs-error (str "t/Instance must be passed a simple symbol, given: " (pr-str tsyn)) opts))
-  (let [^#?(:cljr Type :default Class) cls (resolve-type-clj tsyn opts)]
+  (let [^#?(:cljr Type :default Class) cls (resolve-type tsyn opts)]
     (when-not (class? cls)
       (prs-error (str "t/Instance must resolve to a class: " (pr-str tsyn)) opts))
     (-> cls #?(:cljr .FullName :default .getName) symbol r/Instance-maker)))
@@ -480,7 +467,7 @@
     (prs-error (str "Wrong arguments to t/Satisfies: " (pr-str all)) opts))
   (when-not (symbol? tsyn)
     (prs-error (str "t/Satisfies must be passed a symbol, given: " (pr-str tsyn)) opts))
-  (let [protocol-var (resolve-type-clj tsyn opts)
+  (let [protocol-var (resolve-type tsyn opts)
         _ (when-not (var? protocol-var)
             (prs-error (str "t/Satisfies must be passed a symbol naming a protocol: "
                             tsyn " resolves to " (pr-str protocol-var)) opts))]
@@ -1119,48 +1106,70 @@
 (defn parse-in-ns [{::keys [parse-type-in-ns] :as opts}]
   {:post [(symbol? %)]}
   (or parse-type-in-ns
-      (assert nil "parse-type-in-ns unbound")
-      (impl/impl-case opts
-        :clojure (ns-name *ns*)
-        :cljs (cljs-ns))))
+      (assert nil "parse-type-in-ns unbound")))
 
-(def ns-rewrites-clj {'clojure.core.typed 'typed.clojure})
-(def ^:private ns-unrewrites-clj (set/map-invert ns-rewrites-clj))
+;; Namespaces whose names are the canonical names of typed.clojure. Under Scittle,
+;; typed.scittle is the namespace of the typed.clojure macros.
+(def ns-rewrites
+  #?(:scittle {'clojure.core.typed 'typed.clojure
+               'typed.scittle 'typed.clojure}
+     :default {'clojure.core.typed 'typed.clojure}))
+;; The inverse of the JVM names only, on every platform: unparsing does not depend on
+;; the Scittle-only typed.scittle rewrite.
+(def ^:private ns-unrewrites (set/map-invert {'clojure.core.typed 'typed.clojure}))
 
-(defn -resolve-type-clj
-  "Returns a var, class or nil"
+(defn- platform-builtin-sym
+  "The canonical name of a builtin type name that the JVM resolves through the refers of
+  its namespace. Scittle namespaces refer nothing, so under Scittle these names are
+  resolved here. Backwards compatibility."
+  [sym]
+  #?(:scittle (get '{Any typed.clojure/Any
+                     Nothing typed.clojure/Nothing
+                     U typed.clojure/U}
+                   sym)
+     :default nil))
+
+(defn- platform-class?
+  "Whether x is a class. Scittle has no classes, so nothing is."
+  [x]
+  #?(:scittle false :default (class? x)))
+
+(defn -resolve-type
+  "Returns a var, class or nil. A name resolves to what its namespace refers to, or else
+  to the var its alias names. Under Scittle the namespaces hold no vars or classes for
+  type names, so a value that ns-resolve returns is not a var or class and resolves to nil,
+  as an alias does (find-var finds no var)."
   [sym opts]
   {:pre [(symbol? sym)]
-   :post [((some-fn var? class? nil?) %)]}
-  (impl/assert-clojure opts)
+   :post [((some-fn var? platform-class? nil?) %)]}
   (let [nsym (parse-in-ns opts)]
     (if-some [ns (find-ns nsym)]
       (or (when-some [res (ns-resolve ns sym)]
-            (or (when-some [rewrite-nsym (when (var? res)
-                                           (ns-rewrites-clj (some-> res symbol namespace symbol)))]
-                  (find-var (symbol (name rewrite-nsym) (-> res symbol name))))
-                res))
+            (cond
+              (var? res) (or (when-some [rewrite-nsym (ns-rewrites (some-> res symbol namespace symbol))]
+                               (find-var (symbol (name rewrite-nsym) (-> res symbol name))))
+                             res)
+              (platform-class? res) res))
           (when-some [alias-sym (some-> ((ns-aliases ns)
                                          (some-> (namespace sym)
                                                  symbol))
                                         ns-name)]
-            (find-var (symbol (name (ns-rewrites-clj alias-sym alias-sym))
+            (find-var (symbol (name (ns-rewrites alias-sym alias-sym))
                               (name sym)))))
       (err/int-error (str "Cannot find namespace: " sym) opts))))
 
-(defn resolve-type-clj
+(defn resolve-type
   "Returns a var, class or nil"
-  [sym {::keys [resolve-type-clj]
-        :or {resolve-type-clj -resolve-type-clj}
+  [sym {::keys [resolve-type]
+        :or {resolve-type -resolve-type}
         :as opts}]
-  (resolve-type-clj sym opts))
+  (resolve-type sym opts))
 
-(defn- resolve-type-alias-clj
+(defn- resolve-type-alias
   "Returns a symbol if sym maps to a type alias, otherwise nil"
   [sym opts]
   {:pre [(symbol? sym)]
    :post [((some-fn symbol? nil?) %)]}
-  (impl/assert-clojure opts)
   (let [nsym (parse-in-ns opts)
         nsp (some-> (namespace sym) symbol)]
     (if-let [ns (find-ns nsym)]
@@ -1171,81 +1180,47 @@
                         (ns-name ns))]
         (let [_ (assert (and (symbol? qual)
                              (not (namespace qual))))
-              qual (ns-rewrites-clj qual qual)
+              qual (ns-rewrites qual qual)
               qsym (symbol (name qual) (name sym))]
           (when (contains? (nme-env/name-env (env/checker opts)) qsym)
             qsym)))
       (err/int-error (str "Cannot find namespace: " sym) opts))))
 
-(defn -resolve-type-clj->sym
+(defn -resolve-type->sym
   [sym opts]
   {:pre [(symbol? sym)]
    :post [(symbol? %)]}
-  (impl/assert-clojure opts)
   (let [nsym (parse-in-ns opts)]
     (if-some [ns (find-ns nsym)]
       (or (when (special-symbol? sym)
             sym)
           ('#{Array ReadOnlyArray Array2 Array3 Assoc HMap Extends} sym)
-          (when-some [res (ns-resolve ns sym)]
+          ;; the var or class that resolve-type names, qualified by its canonical namespace
+          (let [res (resolve-type sym opts)]
             (or (when (var? res)
-                  (if-some [rewrite-nsym (ns-rewrites-clj (some-> res symbol namespace symbol))]
+                  (if-some [rewrite-nsym (ns-rewrites (some-> res symbol namespace symbol))]
                     (symbol (name rewrite-nsym) (-> res symbol name))
                     (coerce/var->symbol res)))
-                (when (class? res)
+                (when (platform-class? res)
                   (coerce/Class->symbol res))))
           (when-some [alias-sym (or (some-> ((ns-aliases ns)
                                              (some-> (namespace sym)
                                                      symbol))
                                             ns-name)
                                     (some-> sym namespace symbol))]
-            (symbol (name (ns-rewrites-clj alias-sym alias-sym))
+            (symbol (name (ns-rewrites alias-sym alias-sym))
                     (name sym)))
+          (platform-builtin-sym sym)
           (let [sym-nsym (or (some-> sym namespace symbol)
                              nsym)]
-            (symbol (name (ns-rewrites-clj sym-nsym sym-nsym)) (name sym))))
+            (symbol (name (ns-rewrites sym-nsym sym-nsym)) (name sym))))
       (err/int-error (str "Cannot find namespace: " nsym) opts))))
 
-(defn resolve-type-clj->sym
-  [sym {::keys [resolve-type-clj->sym]
-        :or {resolve-type-clj->sym -resolve-type-clj->sym}
+(defn resolve-type->sym
+  [sym {::keys [resolve-type->sym]
+        :or {resolve-type->sym -resolve-type->sym}
         :as opts}]
-  (resolve-type-clj->sym sym opts))
-
-(def ^:private ns-rewrites-cljs {'cljs.core.typed 'typed.clojure
-                                 ;; Scittle's counterpart of typed.clojure
-                                 'typed.scittle 'typed.clojure})
-;; Unparse to the cljs name only: typed.scittle is an alias, not the canonical name.
-(def ^:private ns-unrewrites-cljs (set/map-invert {'cljs.core.typed 'typed.clojure}))
-
-;; ignores both clj and cljs namespace graph (other than to resolve aliases)
-;; TODO reconcile clj/cljs type resolution. neither should really be interning vars (breaking change for clj).
-(defn resolve-type-cljs
-  "Returns a qualified symbol or nil"
-  [sym opts]
-  {:pre [(symbol? sym)]
-   :post [((some-fn symbol?
-                    nil?)
-           %)]}
-  #?(:scittle ((requiring-resolve 'typed.scittle.runtime.resolve/resolve-type-scittle-sym) sym opts)
-     :default
-  (do
-  (impl/assert-cljs opts)
-  (let [nsym (parse-in-ns opts)
-        ;; TODO does this handle imports?
-        res (or ((requiring-resolve 'typed.cljs.checker.util/resolve-var) nsym sym)
-                (when-some [maybe-alias (some-> sym namespace symbol)]
-                  (symbol 
-                    (name
-                      (let [alias-sym (get ((requiring-resolve 'typed.cljs.checker.util/get-aliases)
-                                            nsym)
-                                           maybe-alias
-                                           maybe-alias)]
-                        (ns-rewrites-cljs alias-sym alias-sym)))
-                    (name sym)))
-                (symbol (name (ns-rewrites-cljs nsym nsym))
-                        (name sym)))]
-    res))))
+  (resolve-type->sym sym opts))
 
 (defn parse-Value [[_Value_ syn :as all] opts]
   (when-not (= 2 (count all))
@@ -1386,27 +1361,24 @@
         free (when (symbol? sym) 
                (free-ops/free-in-scope sym opts))
         rsym (when-not free
-               (impl/impl-case opts
-                 :clojure (let [res (when (symbol? sym)
-                                      (resolve-type-clj sym opts))]
-                            (cond
-                              (class? res) (coerce/Class->symbol res)
-                              (var? res) (coerce/var->symbol res)
-                              ;; name doesn't resolve, try declared protocol or datatype
-                              ;; in the current namespace
-                              :else (or (resolve-type-alias-clj sym opts)
-                                        (let [ns (parse-in-ns opts)
-                                              dprotocol (if (namespace sym)
-                                                          sym
-                                                          (symbol (str ns) (str sym)))
-                                              ddatatype (if (some #{\.} (str sym))
-                                                          sym
-                                                          (symbol (str (munge ns)) (str sym)))]
-                                          (cond
-                                            (nme-env/declared-protocol? dprotocol opts) dprotocol
-                                            (nme-env/declared-datatype? ddatatype opts) ddatatype)))))
-                 :cljs (when (symbol? sym)
-                         (resolve-type-cljs sym opts))))
+               (let [res (when (symbol? sym)
+                           (resolve-type sym opts))]
+                 (cond
+                   (platform-class? res) (coerce/Class->symbol res)
+                   (var? res) (coerce/var->symbol res)
+                   ;; name doesn't resolve, try declared protocol or datatype
+                   ;; in the current namespace
+                   :else (or (resolve-type-alias sym opts)
+                             (let [ns (parse-in-ns opts)
+                                   dprotocol (if (namespace sym)
+                                               sym
+                                               (symbol (str ns) (str sym)))
+                                   ddatatype (if (some #{\.} (str sym))
+                                               sym
+                                               (symbol (str (munge ns)) (str sym)))]
+                               (cond
+                                 (nme-env/declared-protocol? dprotocol opts) dprotocol
+                                 (nme-env/declared-datatype? ddatatype opts) ddatatype))))))
         _ (assert ((some-fn symbol? nil?) rsym))]
     ;(prn `parse-type-symbol-default sym rsym)
     (or free
@@ -1424,23 +1396,15 @@
         :as opts}]
   (parse-type-symbol-default sym opts))
 
-#?(:scittle
-   (defn- scittle-atomic-type
-     "The type of the atomic Scittle type name `sym`, as the ClojureScript types it
-     corresponds to. Nil otherwise."
-     [sym]
-     (case sym
-       Nil r/-nil
-       Boolean (r/JSBoolean-maker)
-       Long (r/CLJSInteger-maker)
-       Double (r/JSNumber-maker)
-       String (r/JSString-maker)
-       nil)))
+(defn- declared-name?
+  "Whether the canonical name qsym is a declared type name in the checker's name env."
+  [qsym opts]
+  (contains? (nme-env/name-env (env/checker opts)) qsym))
 
 (defmethod parse-type-symbol :default
-  [sym opts]
-  #?(:scittle (scittle-atomic-type sym)
-     :default nil))
+  [_sym _opts]
+  nil)
+
 
 (declare parse-path-elem parse-proposition*)
 
@@ -1864,11 +1828,7 @@
 (defn unparse-in-ns [{::keys [unparse-type-in-ns] :as opts}]
   {:post [((some-fn nil? symbol?) %)]}
   (or unparse-type-in-ns
-      (throw (ex-info "unparse-type-in-ns unbound" {}))
-      (impl/impl-case opts
-        :clojure (ns-name *ns*)
-        :cljs (cljs-ns)
-        :unknown nil)))
+      (throw (ex-info "unparse-type-in-ns unbound" {}))))
 
 (defn with-unparse-ns [opts sym]
   (assoc opts ::unparse-type-in-ns sym))
@@ -1884,7 +1844,7 @@
   (impl/assert-clojure opts)
   (reduce-kv (fn [earliest alias ans]
                (let [ans-sym (ns-name ans)]
-                 (if (or (= nsym (ns-unrewrites-clj ans-sym))
+                 (if (or (= nsym (ns-unrewrites ans-sym))
                          (= nsym ans-sym)
                          (and (= nsym 'typed.clojure)
                               (= ans-sym 'clojure.core.typed)))

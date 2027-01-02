@@ -11,6 +11,10 @@ const path = require('path');
 const vm = require('vm');
 
 const root = path.resolve(__dirname, '..');
+// The directory script/fetch-scittle printed, which the calling shell script exports.
+const scittleDir = process.env.SCITTLE_DIR
+  ? path.resolve(process.env.SCITTLE_DIR)
+  : (() => { console.error('SCITTLE_DIR is not set. Run script/fetch-scittle and set SCITTLE_DIR to its output.'); process.exit(2); })();
 const read = (p) => fs.readFileSync(path.resolve(root, p), 'utf8');
 
 const args = process.argv.slice(2);
@@ -35,9 +39,9 @@ ctx.navigator = { userAgent: 'node' };
 ctx.location = { href: 'http://localhost/' };
 vm.createContext(ctx);
 for (const f of ['scittle.js', 'scittle.pprint.js']) {
-  const p = path.join(root, 'target/scittle', f);
+  const p = path.join(scittleDir, f);
   if (!fs.existsSync(p)) {
-    console.error(`Missing ${p}. Run script/test-scittle, which fetches Scittle.`);
+    console.error(`Missing ${p}. Run script/fetch-scittle, which fetches Scittle.`);
     process.exit(2);
   }
   vm.runInContext(fs.readFileSync(p, 'utf8'), ctx, { filename: f });

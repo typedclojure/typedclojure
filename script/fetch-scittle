@@ -1,0 +1,80 @@
+#!/usr/bin/env bb
+;; Fetches the Scittle files named by script/scittle.version, and prints the absolute
+;; path of the directory that holds them. Every script that runs Scittle calls this
+;; first, so a version change is picked up by all of them:
+;;
+;;   script/fetch-scittle        ; status on stderr, directory on stdout
+;;
+;; The cache is target/scittle/<version>/. It is valid only when its .complete marker
+;; holds the version it was fetched for, so bumping script/scittle.version fetches the new
+;; version into its own directory, and the other cached versions are removed. A failed
+;; fetch leaves no partial directory behind: the files are downloaded into a temporary
+;; directory that is renamed into place only when complete.
+
+(ns fetch-scittle
+  (:require [babashka.curl :as curl]
+            [babashka.fs :as fs]
+            [clojure.java.io :as io]
+            [clojure.string :as str]))
+
+(def root (-> *file* fs/absolutize fs/normalize fs/parent fs/parent))
+(def files ["scittle.js" "scittle.pprint.js"])
+
+(defn- status [& msgs]
+  (binding [*out* *err*] (apply println msgs)))
+
+(defn- version []
+  (str/trim (slurp (fs/file root "script" "scittle.version"))))
+
+(defn- cached? [dir version]
+  (and (fs/exists? (fs/file dir ".complete"))
+       (= version (str/trim (slurp (fs/file dir ".complete"))))
+       (every? #(fs/exists? (fs/file dir %)) files)))
+
+(defn- download! [version tmp]
+  (let [base (str "https://cdn.jsdelivr.net/npm/scittle@" version "/dist")]
+    (doseq [f files]
+      (let [{:keys [status body]} (curl/get (str base "/" f) {:as :bytes :throw false})]
+        (when-not (= 200 status)
+          (throw (ex-info (str "Could not fetch " base "/" f ": HTTP " status) {:status status})))
+        (with-open [out (io/output-stream (fs/file tmp f))]
+          (.write out ^bytes body))))
+    (spit (fs/file tmp ".complete") version)))
+
+(defn- prune! [cache version]
+  (doseq [d (fs/list-dir cache)
+          :when (and (fs/directory? d)
+                     (not (str/starts-with? (str (fs/file-name d)) ".fetch."))
+                     (not= version (str (fs/file-name d))))]
+    (fs/delete-tree d)))
+
+(defn fetch!
+  "Returns the absolute path of the cache directory for the current version, fetching the
+  release first if the cache does not hold it."
+  []
+  (let [version (version)
+        cache   (fs/path root "target" "scittle")
+        dir     (fs/path cache version)]
+    (if (cached? dir version)
+      (str dir)
+      (do
+        (status (str "Fetching Scittle " version " into " dir))
+        (fs/create-dirs cache)
+        (let [tmp (fs/create-temp-dir {:dir cache :prefix ".fetch."})]
+          (try
+            (download! version tmp)
+            (when (fs/exists? dir) (fs/delete-tree dir))
+            (fs/move tmp dir)
+            (finally
+              (when (fs/exists? tmp) (fs/delete-tree tmp)))))
+        (prune! cache version)
+        (str dir)))))
+
+(defn -main [& _]
+  (try
+    (println (fetch!))
+    (catch Exception e
+      (status (ex-message e))
+      (System/exit 1))))
+
+(when (= *file* (System/getProperty "babashka.file")) (-main))

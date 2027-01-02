@@ -1,18 +1,16 @@
-#!/usr/bin/env bash
+#!/usr/bin/env bb
+;; Runs the tests of typed.scittle.checker under Scittle, in Node (needs Node).
+;; Runs from the repo root. The sources the tests need are found by script/test-scittle.
 
-set -euo pipefail
+(ns typed.scittle.checker.test-scittle
+  (:require [babashka.fs :as fs]
+            [babashka.process :as p]))
 
-# Runs the tests under Scittle, in Node (needs Node). Runs from the repo root.
-# The dependencies are evaluated first, in dependency order.
-cd "$(dirname "$0")/../../.."
-script/test-scittle \
-  typed/clj.runtime/src/typed/cljc/runtime/env.cljc \
-  typed/scittle.runtime/src/typed/scittle/runtime/env.cljc \
-  typed/scittle.runtime/src/typed/scittle/runtime.cljc \
-  typed/cljc.analyzer/src/typed/cljc/analyzer/utils.cljc \
-  typed/cljc.analyzer/src/typed/cljc/analyzer/ast.cljc \
-  typed/cljc.analyzer/src/typed/cljc/analyzer/env.cljc \
-  typed/cljc.analyzer/src/typed/cljc/analyzer.cljc \
-  typed/scittle.analyzer/src/typed/scittle/analyzer.cljc \
-  typed/scittle.checker/src/typed/scittle/checker.cljc \
-  -- typed/scittle.checker/test
+(def root (-> *file* fs/absolutize fs/normalize fs/parent fs/parent fs/parent fs/parent))
+
+(defn -main []
+  (System/exit
+    (:exit (p/shell {:dir (str root) :continue true}
+                    "script/test-scittle" "--" "typed/scittle.checker/test"))))
+
+(when (= *file* (System/getProperty "babashka.file")) (-main))

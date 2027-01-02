@@ -7,9 +7,7 @@
 ;;   You must not remove this notice, or any other, from this software.
 
 (ns ^:typed.clojure ^:no-doc typed.cljc.checker.check-impl
-  (:refer-clojure :exclude [#?(:clj requiring-resolve)])
-  (:require [clojure.core.typed.current-impl :as impl]
-            #?(:clj [io.github.frenchy64.fully-satisfies.requiring-resolve :refer [requiring-resolve]])
+  (:require [clojure.core.typed.errors :as err]
             [typed.cljc.analyzer :as ana2]
             [typed.cljc.checker.check.binding :as binding]
             [typed.cljc.checker.check.catch :as catch]
@@ -59,12 +57,3 @@
 (defmethod -check ::ana2/try       [expr expected opts] (try/check-try             expr expected opts))
 (defmethod -check ::ana2/vector    [expr expected opts] (vec/check-vector          expr expected opts))
 (defmethod -check ::ana2/with-meta [expr expected opts] (with-meta/check-with-meta expr expected opts))
-
-;; TODO
-
-(defmethod -check ::ana2/def
-  [expr expected opts]
-  ((impl/impl-case opts
-    :clojure (requiring-resolve 'typed.clj.checker.check/check-def)
-    :cljs (requiring-resolve 'typed.cljs.checker.check/check-def))
-   expr expected opts))

@@ -16,7 +16,10 @@
         org.typedclojure/typed.clj.runtime {:local/root "typed/clj.runtime"},
         ;; Serves the typed.scittle REPL page (see script/web).
         io.github.babashka/http-server
-        {:git/sha "cec01d1fbbdc5e71d8b548907db330fc7956629e"}}
+        {:git/sha "cec01d1fbbdc5e71d8b548907db330fc7956629e"}
+        ;; The Scittle nREPL server (see script/scittle-nrepl-server.clj).
+        io.github.babashka/sci.nrepl
+        {:git/sha "a47986d247f6b273fa831145506259e97a0d69ea"}}
  :tasks
  {;; Serves the typed.scittle REPL in typed/scittle.checker/web/, from the repository
   ;; root so the page can load the .cljc sources under typed/ (see script/web).

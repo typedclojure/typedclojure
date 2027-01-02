@@ -1,3 +1,16 @@
-#!/bin/sh
+#!/usr/bin/env bb
+;; The tests of typed.scittle.checker are Scittle tests: they need the Scittle checker,
+;; which the JVM classpath of this module does not have. Run them under Scittle.
 
-clojure "$@" -M:test:runner
+(ns typed.scittle.checker.test
+  (:require [babashka.fs :as fs]
+            [babashka.process :as p]))
+
+(def root (-> *file* fs/absolutize fs/normalize fs/parent fs/parent fs/parent fs/parent))
+
+(defn -main [& args]
+  (System/exit
+    (:exit (apply p/shell {:dir (str root "/typed/scittle.checker") :continue true}
+                  "bb" "script/test-scittle" args))))
+
+(when (= *file* (System/getProperty "babashka.file")) (apply -main *command-line-args*))

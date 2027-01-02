@@ -1,44 +1,194 @@
-#!/usr/bin/env bash
-# Runs the given Scittle test files under Node, after the given source files.
-# Usage: script/test-scittle <src.cljc>... -- <test.cljc|dir>...
-# A directory after -- stands for every .clj, .cljs and .cljc file under it
-# (recursively, sorted by path). bb_test_runner.clj is skipped: it is a JVM/bb
-# clojure.test runner, not a Scittle test.
-# Fetches Scittle into target/scittle/ on first run (see script/scittle.version).
-set -euo pipefail
+#!/usr/bin/env bb
+;; Runs the given Scittle test files under Node, after the source files they need.
+;;
+;; Usage: script/test-scittle [src.cljc]... -- <test.cljc|dir>...
+;;
+;; The sources are not listed by hand: the namespaces the tests require (transitively) are
+;; found from their ns forms, and each one is loaded after its own requires, so the load
+;; order is a dependency order. Source files given before -- are loaded first, verbatim.
+;; Namespaces are looked up in every .clj, .cljs and .cljc file under typed/*/src,
+;; typed/*/test, typed/*/test-scittle and target/scittle-deps. Reader conditionals are read
+;; for the :scittle feature. Requires with no file in those places (clojure.core, ...) are
+;; left to Scittle itself.
+;;
+;; A directory after -- stands for every .clj, .cljs and .cljc file under it (recursively,
+;; sorted by path). bb_test_runner.clj is skipped: it is a JVM/bb clojure.test runner, not a
+;; Scittle test. Scittle is fetched by script/fetch-scittle first (see script/scittle.version).
+;; The Scittle host itself is script/scittle-test.js, which runs in Node: Scittle is a
+;; JavaScript library, so babashka cannot run it.
 
-cd "$(dirname "$0")/.."
+(ns test-scittle
+  (:require [babashka.fs :as fs]
+            [babashka.process :as p]
+            [clojure.java.io :as io]
+            [clojure.string :as str])
+  (:import [java.io PushbackReader]))
 
-version=$(cat script/scittle.version)
-dest=target/scittle
-if [ ! -f "$dest/scittle.js" ] || [ ! -f "$dest/scittle.pprint.js" ]; then
-  mkdir -p "$dest"
-  base="https://cdn.jsdelivr.net/npm/scittle@${version}/dist"
-  for f in scittle.js scittle.pprint.js; do
-    curl -sfL -o "$dest/$f" "$base/$f"
-  done
-fi
+(def root (-> *file* fs/absolutize fs/normalize fs/parent fs/parent))
 
-args=()
-tests=()
-after_sep=false
-for arg in "$@"; do
-  if [ "$arg" = "--" ]; then
-    after_sep=true
-    args+=("$arg")
-  elif $after_sep && [ -d "$arg" ]; then
-    while IFS= read -r f; do
-      tests+=("$f")
-    done < <(find "$arg" -type f \( -name '*.clj' -o -name '*.cljs' -o -name '*.cljc' \) \
-               ! -name bb_test_runner.clj | sort)
-  else
-    if $after_sep; then tests+=("$arg"); else args+=("$arg"); fi
-  fi
-done
-if [ "${#tests[@]}" -eq 0 ]; then
-  echo "script/test-scittle: no test files given" >&2
-  exit 2
-fi
-args+=("${tests[@]}")
+(def ^:private source-root-globs ["typed/*/{src,test,test-scittle}" "target/scittle-deps"])
 
-node script/scittle-test.js "${args[@]}"
+(defn- source-file? [f]
+  (re-find #"\.(clj|cljs|cljc)$" (str f)))
+
+(defn- read-forms
+  "The forms of file f, read for Scittle: all of them, or the first n. A file that does not
+  read stops at the last form that did."
+  ([f] (read-forms f Long/MAX_VALUE))
+  ([f n]
+   (with-open [r (PushbackReader. (io/reader (fs/file f)))]
+     (let [opts {:eof ::eof :read-cond :allow :features #{:scittle}}]
+       (loop [forms []]
+         (let [form (if (< (count forms) n)
+                      (try (read opts r) (catch Exception _ ::eof))
+                      ::eof)]
+           (if (= ::eof form)
+             forms
+             (recur (conj forms form)))))))))
+
+(defn- ns-form-of
+  "The ns form of the given forms, or nil when there is none."
+  [forms]
+  (let [form (first forms)]
+    (when (and (seq? form) (= 'ns (first form)))
+      form)))
+
+(defn- required-nses
+  "The namespaces an ns form requires, in order."
+  [ns-form]
+  (->> ns-form
+       (filter #(and (seq? %) (= :require (first %))))
+       (mapcat rest)
+       (keep (fn [spec]
+               (cond
+                 (symbol? spec) spec
+                 (vector? spec) (first spec)
+                 (seq? spec) (first spec)
+                 :else nil)))
+       (filter symbol?)
+       distinct
+       vec))
+
+(def ^:private resolving-fns
+  "Functions that look a var up by a symbol at run time. A namespace used this way is not
+  required by the ns form, so it is found from the symbols these calls are given."
+  '#{requiring-resolve resolve find-var ns-resolve var})
+
+(defn- resolved-nses
+  "The namespaces named by the qualified symbols that the forms look up at run time, e.g.
+  (requiring-resolve 'a.b/c) or #'a.b/c. Other qualified symbols, such as quoted data, are
+  not dependencies."
+  [forms]
+  (let [found (volatile! #{})
+        names (fn names [x]
+                (cond
+                  (symbol? x) (when-let [n (namespace x)] (vswap! found conj (symbol n)))
+                  (map? x) (doseq [[k v] x] (names k) (names v))
+                  (coll? x) (doseq [y x] (names y))
+                  :else nil))
+        walk  (fn walk [x]
+                (cond
+                  (and (seq? x) (resolving-fns (first x))) (names (rest x))
+                  (map? x) (doseq [[k v] x] (walk k) (walk v))
+                  (coll? x) (doseq [y x] (walk y))
+                  :else nil))]
+    (doseq [form forms] (walk form))
+    @found))
+
+(defn- source-index
+  "Map from namespace symbol to the file (relative to root) that declares it."
+  []
+  (->> source-root-globs
+       (mapcat #(fs/glob root %))
+       (filter fs/directory?)
+       (mapcat #(fs/glob % "**.{clj,cljs,cljc}"))
+       (filter #(and (fs/regular-file? %) (source-file? %)))
+       (keep (fn [f]
+               (when-let [ns-form (ns-form-of (read-forms f 1))]
+                 [(second ns-form) (str (fs/relativize root f))])))
+       (into {})))
+
+(defn- expand
+  "Expands a directory argument to its test sources, and leaves a file argument alone."
+  [arg]
+  (if (fs/directory? (fs/path root arg))
+    (->> (fs/glob (fs/path root arg) "**.{clj,cljs,cljc}")
+         (remove #(= "bb_test_runner.clj" (str (fs/file-name %))))
+         (map #(str (fs/relativize root %)))
+         sort)
+    [arg]))
+
+(defn- edges
+  "The files file depends on, as {:hard files, :soft files}. :hard are its requires, which
+  must load first. :soft are the namespaces it looks up at run time, which load first when
+  they can."
+  [index file]
+  (let [forms  (read-forms (fs/path root file))
+        ns-form (ns-form-of forms)
+        files  (fn [nses] (->> nses (keep index) distinct vec))]
+    {:hard (files (when ns-form (required-nses ns-form)))
+     :soft (files (resolved-nses forms))}))
+
+(defn- hard-reaches?
+  "Whether file from requires file to, directly or through other requires."
+  [index from to]
+  (loop [todo [from] seen #{from}]
+    (cond
+      (empty? todo) false
+      (= (first todo) to) true
+      :else (let [f    (first todo)
+                  next (remove seen (:hard (edges index f)))]
+              (recur (into (vec (rest todo)) next) (into seen next))))))
+
+(defn- load-order
+  "The source files the given test files need, dependencies first. The explicit sources
+  are kept as given, at the front, and their own requires are not followed. A soft edge
+  is dropped when its target hard-requires the file that names it: that is a cycle only
+  run-time lookup can make, so the hard requires decide the order."
+  [explicit tests]
+  (let [index (source-index)
+        seen  (volatile! (into (set explicit) tests))
+        out   (volatile! (vec explicit))
+        visit (fn visit [file]
+                (when-not (@seen file)
+                  (vswap! seen conj file)
+                  (let [{:keys [hard soft]} (edges index file)]
+                    (doseq [f hard] (visit f))
+                    (doseq [f soft :when (not (hard-reaches? index f file))]
+                      (visit f)))
+                  (vswap! out conj file)))]
+    (doseq [test tests]
+      (let [{:keys [hard soft]} (edges index test)]
+        (doseq [f hard] (visit f))
+        (doseq [f soft :when (not (hard-reaches? index f test))] (visit f))))
+    @out))
+
+(defn- sources-and-tests
+  "Splits the arguments at --. Directories among the tests are expanded to their sources."
+  [args]
+  (let [[srcs after] (split-with #(not= "--" %) args)
+        after        (rest after)]
+    {:srcs (vec srcs)
+     :tests (vec (mapcat expand after))
+     :sep? (seq after)}))
+
+(defn -main [args]
+  (let [{:keys [srcs tests sep?]} (sources-and-tests args)]
+    (when (empty? tests)
+      (binding [*out* *err*]
+        (println "script/test-scittle: no test files given"))
+      (System/exit 2))
+    (p/shell {:dir (str root)} "bb" "script/scittle-deps")
+    (let [dir (str/trim (:out (p/shell {:out :string :dir (str root)}
+                                       "bb" "script/fetch-scittle")))
+          cmd (concat ["node" "script/scittle-test.js"]
+                      (load-order srcs tests)
+                      (when sep? ["--"])
+                      tests)
+          {:keys [exit]} (apply p/shell {:dir (str root)
+                                         :env {"SCITTLE_DIR" dir}
+                                         :continue true}
+                                cmd)]
+      (System/exit exit))))
+
+(when (= *file* (System/getProperty "babashka.file")) (-main *command-line-args*))

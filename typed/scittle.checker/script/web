@@ -1,27 +1,27 @@
-#!/usr/bin/env bash
-# Serves the typed.scittle REPL in typed/scittle.checker/web/ over HTTP, using
-# babashka (see the web task in this module's bb.edn). The page loads the
-# sources under typed/, so the repository root is served.
-# Usage: script/web [port]   (default 1342)
-# The page needs the Scittle release in web/js/. It is copied from
-# target/scittle/ (see script/test-scittle) or fetched on first run.
-set -euo pipefail
+#!/usr/bin/env bb
+;; Serves the typed.scittle REPL in typed/scittle.checker/web/ over HTTP, using babashka
+;; (the web task in this module's bb.edn). The page loads the sources under typed/, so the
+;; repository root is served. Usage: script/web [port]   (default 1342)
+;; The page needs the Scittle release in web/js/: it is copied from the script/fetch-scittle cache
+;; on every run, so a version bump reaches the page.
 
-cd "$(dirname "$0")/../../.."
+(ns typed.scittle.checker.web
+  (:require [babashka.fs :as fs]
+            [babashka.process :as p]
+            [clojure.string :as str]))
 
-web=typed/scittle.checker/web
-port="${1:-1342}"
-version=$(cat script/scittle.version)
-if [ ! -f "$web/js/scittle.js" ] || [ ! -f "$web/js/scittle.pprint.js" ]; then
-  mkdir -p "$web/js"
-  for f in scittle.js scittle.pprint.js; do
-    if [ -f "target/scittle/$f" ]; then
-      cp "target/scittle/$f" "$web/js/$f"
-    else
-      curl -sfL -o "$web/js/$f" "https://cdn.jsdelivr.net/npm/scittle@${version}/dist/$f"
-    fi
-  done
-fi
+(def root (-> *file* fs/absolutize fs/normalize fs/parent fs/parent fs/parent fs/parent))
+(def module-dir (fs/path root "typed" "scittle.checker"))
+(def files ["scittle.js" "scittle.pprint.js"])
 
-cd typed/scittle.checker
-exec bb web "$port"
+(defn -main [& [port]]
+  (let [scittle (str/trim (:out (p/shell {:out :string :dir (str root)} "bb" "script/fetch-scittle")))
+        js      (fs/path module-dir "web" "js")]
+    (fs/create-dirs js)
+    (doseq [f files]
+      (fs/copy (fs/path scittle f) (fs/path js f) {:replace-existing true})))
+  (System/exit
+    (:exit (p/shell {:dir (str module-dir) :continue true}
+                    "bb" "web" (or port "1342")))))
+
+(when (= *file* (System/getProperty "babashka.file")) (apply -main *command-line-args*))

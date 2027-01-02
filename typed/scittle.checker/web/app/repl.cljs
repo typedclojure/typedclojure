@@ -91,7 +91,7 @@
   [form]
   (let [r (checker/check-form form)]
     (if (contains? r :type)
-      {:kind :type :text (str ": " (pr-str (:type r)))}
+      {:kind :type :text (str ": " (pr-str (checker/unparse (:type r) (checker/default-opts))))}
       {:kind :unchecked :text (str "unchecked: " (:error r))})))
 
 (defn- eval-one
