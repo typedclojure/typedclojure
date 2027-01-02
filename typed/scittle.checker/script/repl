@@ -1,22 +1,24 @@
 #!/usr/bin/env bb
 ;; Starts the typed.scittle.checker Scittle nREPL (see script/scittle-repl).
 ;; Usage: script/repl [nrepl-port]   (default: a random free port)
-;; Needs Node. The checker and the sources it is built from are listed in
-;; script/scittle-checker-sources.txt, in dependency order, and math.combinatorics is
-;; extracted from the bb classpath (script/scittle-deps) first.
+;; Needs Node. The checker and the sources it is built from are found by script/test-scittle,
+;; from the checker's own ns form, in dependency order. script/scittle/testing.cljs is loaded
+;; first, as the test shim. math.combinatorics is extracted from the bb classpath
+;; (script/scittle-deps) first.
 
 (ns typed.scittle.checker.repl
   (:require [babashka.fs :as fs]
-            [babashka.process :as p]
-            [clojure.string :as str]))
+            [babashka.process :as p]))
 
 (def root (-> *file* fs/absolutize fs/normalize fs/parent fs/parent fs/parent fs/parent))
 
 (defn -main [& [port]]
   (p/shell {:dir (str root)} "bb" "script/scittle-deps")
-  (let [srcs (->> (slurp (fs/file root "typed" "scittle.checker" "script" "scittle-checker-sources.txt"))
-                  str/split-lines
-                  (remove str/blank?))]
+  (load-file (str (fs/file root "script" "test-scittle")))
+  (let [entry "typed/scittle.checker/src/typed/scittle/checker.cljc"
+        srcs  (concat ["script/scittle/testing.cljs"]
+                      ((resolve 'test-scittle/load-order) [] [entry])
+                      [entry])]
     (System/exit
       (:exit (apply p/shell {:dir (str root) :continue true}
                     "bb" "script/scittle-repl" "typed/scittle.checker"
