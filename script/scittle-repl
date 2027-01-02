@@ -1,17 +1,23 @@
 #!/usr/bin/env bb
-;; Starts a Scittle nREPL server in Node, for a typed.scittle module. Editors connect to
-;; the nREPL port (CIDER: cider-connect-cljs on that port). Scittle runs in a Node VM, so
-;; no browser is needed.
+;; Starts a Scittle nREPL server for a typed.scittle module, using the official Scittle nREPL
+;; setup (see script/scittle-nrepl-server.clj). Editors connect to the nREPL port (CIDER:
+;; cider-connect-cljs on that port).
 ;;
-;; Usage: script/scittle-repl <module-dir> [nrepl-port] <src.cljc>...
+;; Evaluations run in Scittle in a browser, so a browser must have the page open:
+;;
+;;   script/scittle-repl <module-dir> [nrepl-port] <src.cljc>...
+;;   bb web                     ; serves the repository root on port 1342
+;;   open http://localhost:1342/target/scittle-nrepl/<module-dir with / as _>.html
 ;;
 ;; The sources are evaluated in the order given, paths relative to the repository root.
 ;; The port (default: a random free one, chosen again on each restart) is written to
-;; <module-dir>/.nrepl-port while the server runs. Scittle comes from script/fetch-scittle.
+;; <module-dir>/.nrepl-port while the server runs. The page is written to
+;; target/scittle-nrepl/ and loads Scittle and scittle.nrepl.js at the version in
+;; script/scittle.version.
 ;;
 ;; The server runs under a restart loop: if it exits with the code in
-;; script/restart-exit-code (asked for by script/restart-repls), the whole startup runs
-;; again. Any other exit status ends the loop and is returned.
+;; script/restart-exit-code, the whole startup runs again. Any other exit status ends the
+;; loop and is returned.
 
 (ns scittle-repl
   (:require [babashka.fs :as fs]
@@ -24,25 +30,60 @@
 (defn- restart-code []
   (parse-long (str/trim (slurp (fs/file root "script" "restart-exit-code")))))
 
+(defn- scittle-version []
+  (str/trim (slurp (fs/file root "script" "scittle.version"))))
+
 (defn- free-port []
   (with-open [s (ServerSocket. 0 0 (InetAddress/getByName "127.0.0.1"))]
     (.getLocalPort s)))
 
+(defn- page-file [module]
+  (fs/file root "target" "scittle-nrepl" (str (str/replace module #"[/\\]" "_") ".html")))
+
+(defn- write-page!
+  "Writes the browser page that connects to the websocket port and loads srcs."
+  [module ws-port version srcs]
+  (let [cdn  (str "https://cdn.jsdelivr.net/npm/scittle@" version "/dist/")
+        file (page-file module)
+        ;; The page is in target/scittle-nrepl/, so source paths go up two levels.
+        tags (map #(str "    <script type=\"application/x-scittle\" src=\"../../" % "\"></script>")
+                  srcs)]
+    (fs/create-dirs (fs/parent file))
+    (spit file
+          (str/join "\n"
+                    (concat
+                     ["<!DOCTYPE html>"
+                      "<html>"
+                      "  <head>"
+                      (str "    <script src=\"" cdn "scittle.js\" type=\"application/javascript\"></script>")
+                      (str "    <script>var SCITTLE_NREPL_WEBSOCKET_PORT = " ws-port ";</script>")
+                      (str "    <script src=\"" cdn "scittle.nrepl.js\" type=\"application/javascript\"></script>")
+                      "  </head>"
+                      "  <body>"
+                      "    <h1>Scittle nREPL</h1>"
+                      "  </body>"
+                      "  <!-- The sources, in the order given to script/scittle-repl. -->"]
+                     tags
+                     ["</html>"])))
+    file))
+
 (defn- start
   "Runs one startup of the server, and returns its exit status."
   [module port srcs]
-  (let [dir       (fs/path root module)
-        port      (or port (free-port))
-        port-file (fs/file dir ".nrepl-port")
-        scittle   (str/trim (:out (p/shell {:out :string :dir (str root)} "bb" "script/fetch-scittle")))
-        abs-srcs  (map #(str (fs/path root %)) srcs)]
-    (spit port-file (str port))
+  (let [dir        (fs/path root module)
+        nrepl-port (or port (free-port))
+        ws-port    (free-port)
+        port-file  (fs/file dir ".nrepl-port")
+        page       (write-page! module ws-port (scittle-version) srcs)]
+    (spit port-file (str nrepl-port))
     (.addShutdownHook (Runtime/getRuntime)
                       (Thread. ^Runnable #(fs/delete-if-exists port-file)))
-    (println (str "Scittle nREPL on port " port))
+    (println (str "Scittle nREPL on port " nrepl-port ", websocket on " ws-port))
+    (println (str "Open the page at http://localhost:1342/target/scittle-nrepl/" (fs/file-name page)
+                  " (with bb web running)"))
     (try
-      (:exit (apply p/shell {:dir (str dir) :env {"SCITTLE_DIR" scittle} :continue true}
-                    "node" (str (fs/path root "script" "scittle-nrepl.js")) (str port) abs-srcs))
+      (:exit (p/shell {:dir (str root) :continue true}
+                      "bb" "script/scittle-nrepl-server.clj" (str nrepl-port) (str ws-port)))
       (finally
         (fs/delete-if-exists port-file)))))
 
